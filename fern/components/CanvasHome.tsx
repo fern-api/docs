@@ -86,7 +86,7 @@ type AgentOption = {
 type AgentTab = {
   label: string;
   description: string;
-  href: string;
+  href?: string;
   linkText?: string;
   optionsLabel?: string;
   options: AgentOption[];
@@ -246,9 +246,11 @@ export function AgentConnect({ tabs }: { tabs: AgentTab[] }) {
         <div className="cv-agent-info">
           <p className="cv-agent-title">{tab.label}</p>
           <p className="cv-agent-desc">{option.description ?? tab.description}</p>
-          <a className="cv-agent-link" href={option.href ?? tab.href}>
-            {option.linkText ?? tab.linkText ?? "Read the docs"} <span aria-hidden="true">→</span>
-          </a>
+          {(option.href ?? tab.href) && (
+            <a className="cv-agent-link" href={option.href ?? tab.href}>
+              {option.linkText ?? tab.linkText ?? "Read the docs"} <span aria-hidden="true">→</span>
+            </a>
+          )}
         </div>
         <div className="cv-agent-cmd">
           <div className="cv-agent-select">
