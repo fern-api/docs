@@ -106,89 +106,6 @@ const MCP_ICON = (
   </svg>
 );
 
-/* ── SDKs: language tiles over an install command (SDKsZeroStateImage) ── */
-
-const LANGUAGES = [
-  { name: "TypeScript", short: "TS", color: "#3178c6" },
-  { name: "Python", short: "Py", color: "#3776ab" },
-  { name: "Go", short: "Go", color: "#00add8" },
-];
-
-function SdksArt() {
-  return (
-    <Window label="Example SDKs in multiple languages">
-      <div className="pc-sdk-tiles">
-        {LANGUAGES.map((lang, i) => (
-          <In key={lang.name} step={2 + i} className={i === 0 ? "pc-sdk-tile pc-sdk-tile--active" : "pc-sdk-tile"}>
-            <span className="pc-sdk-badge" style={{ background: lang.color }}>
-              {lang.short}
-            </span>
-            <span className="pc-sdk-name">{lang.name}</span>
-          </In>
-        ))}
-      </div>
-      <span className="pc-divider pc-in" style={{ "--pc-step": 1 }} />
-      <In step={7} className="pc-sdk-install">
-        <span className="pc-mono">
-          <span className="pc-faint">$</span> npm install acme
-        </span>
-        <svg className="pc-copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <rect x="8" y="8" width="13" height="13" rx="2.5" />
-          <path d="M16 4.5C16 3.4 15.1 2.5 14 2.5H5C3.9 2.5 3 3.4 3 4.5V14C3 15.1 3.9 16 5 16" strokeLinecap="round" />
-        </svg>
-      </In>
-    </Window>
-  );
-}
-
-/* ── Docs: a docs site with top bar, sidebar and page (DocsZeroStateImage) ── */
-
-function DocsArt() {
-  return (
-    <Window label="Example documentation site">
-      <div className="pc-docs-top">
-        <In step={2} className="pc-docs-logo">
-          <span className="pc-docs-logo-mark" />
-          <span>Acme</span>
-        </In>
-        <In step={3} className="pc-docs-search">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-            <circle cx="7" cy="7" r="5" />
-            <path d="M11 11l3 3" strokeLinecap="round" />
-          </svg>
-          <span>Search</span>
-        </In>
-      </div>
-      <span className="pc-divider pc-in" style={{ "--pc-step": 1 }} />
-      <div className="pc-docs-body">
-        <In step={4} className="pc-docs-side">
-          <span className="pc-docs-side-head">Getting started</span>
-          <span className="pc-docs-side-item pc-docs-side-item--active">Overview</span>
-          <span className="pc-docs-side-item">Make a request</span>
-          <span className="pc-docs-side-head">Concepts</span>
-          <span className="pc-docs-side-item">Entities</span>
-        </In>
-        <span className="pc-docs-vrule pc-in" style={{ "--pc-step": 1 }} />
-        <div className="pc-docs-page">
-          <In step={5}>
-            <span className="pc-docs-eyebrow">Getting started</span>
-            <span className="pc-docs-title">Overview</span>
-          </In>
-          <In step={6} className="pc-bars">
-            <span style={{ width: "92%" }} />
-            <span style={{ width: "78%" }} />
-            <span style={{ width: "85%" }} />
-          </In>
-          <In step={7} className="pc-docs-code">
-            <span style={{ width: "60%" }} />
-            <span style={{ width: "42%" }} />
-          </In>
-        </div>
-      </div>
-    </Window>
-  );
-}
-
 /* ── CLI Generator: the generated CLI's help output (new, same vocabulary) ── */
 
 const CLI_COMMANDS = [
@@ -362,7 +279,7 @@ function DashboardArt() {
           <span className="pc-dash-nav-item" />
           <span className="pc-dash-nav-item" />
         </In>
-        <span className="pc-docs-vrule pc-in" style={{ "--pc-step": 1 }} />
+        <span className="pc-vrule pc-in" style={{ "--pc-step": 1 }} />
         <div className="pc-dash-list">
           {DASH_ROWS.map((row, i) => (
             <In key={row.name} step={5 + i} className="pc-dash-row">
@@ -415,9 +332,24 @@ function FernCliArt() {
   );
 }
 
+// SDKs and Docs reuse the Rive animations from the previous home page. rive-animation.js (loaded
+// site-wide from docs.yml) finds these canvases by id and mounts the animations into them.
+function RiveArt({ id, label }: { id: string; label: string }) {
+  useEffect(() => {
+    (window as any).fernInitRive?.();
+  }, []);
+  return (
+    <div className="pc-rive" role="img" aria-label={label}>
+      <div className="rive-container">
+        <canvas id={id}></canvas>
+      </div>
+    </div>
+  );
+}
+
 const ART: Record<string, () => any> = {
-  sdks: SdksArt,
-  docs: DocsArt,
+  sdks: () => <RiveArt id="sdk-rive-canvas" label="SDK languages" />,
+  docs: () => <RiveArt id="docs-rive-canvas" label="A docs site" />,
   "cli-generator": CliGeneratorArt,
   mcp: McpArt,
   dashboard: DashboardArt,
