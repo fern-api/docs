@@ -11,6 +11,8 @@ These commands build, preview, and publish a Fern documentation site, and valida
 |---------|-------------|
 | [`fern docs dev`](#fern-docs-dev) | Run local documentation preview server |
 | [`fern docs dev stop`](#fern-docs-dev-stop) | Stop a running local documentation preview server |
+| [`fern docs brand`](#fern-docs-brand) | Apply a company's logo, favicon, and accent color to `docs.yml` |
+| [`fern docs url check`](#fern-docs-url-check) | Check whether a `docs.buildwithfern.com` URL is free to publish to |
 | [`fern docs diff`](#fern-docs-diff) <Badge intent="warning" minimal>Beta</Badge> | Generate visual diffs between preview and production docs |
 | [`fern docs export`](#fern-docs-export) | Download your live docs site as HTML, Markdown, or a PDF |
 | [`fern generate --docs`](#fern-generate---docs) | Build & publish documentation updates |
@@ -23,6 +25,7 @@ These commands build, preview, and publish a Fern documentation site, and valida
 | [`fern docs theme download`](#fern-docs-theme-download) | Download a theme from Fern's registry into a local directory |
 | [`fern docs link check`](#fern-docs-link-check) | Check for broken links on a live documentation site |
 | [`fern docs theme list`](#fern-docs-theme-list) | List all themes for your organization |
+| [`fern docs theme rebuild`](#fern-docs-theme-rebuild) | Rebuild sites built with an older version of a theme |
 | [`fern mcp install`](#fern-mcp-install) | Connect a coding agent to your organization's Fern MCP server |
 
 ## Detailed command documentation
@@ -77,13 +80,13 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
     ### guest
 
-    Use `--guest` to publish without a Fern account. The CLI starts a temporary guest session (or reuses the one saved in `fern/.guest-session`), ignores the `organization` in `fern.config.json` and the instance URL in `docs.yml`, and publishes to a `drop-<id>.docs.buildwithfern.com` site. The output includes a claim link; open it, or run `fern claim` after [`fern login`](/learn/cli-api-reference/cli-reference/general-commands#fern-login), to move the site into an organization before the session expires.
+    Use `--guest` to publish without a Fern account. The CLI starts a temporary guest session (or reuses the one saved in `fern/.guest-session`), ignores the `organization` in `fern.config.json` and the instance URL in `docs.yml`, and publishes to a `temp-<id>.docs.buildwithfern.com` site. The output includes a claim link. Open it, or run `fern claim` after [`fern login`](/learn/cli-api-reference/cli-reference/general-commands#fern-login), to move the site into an organization before the session expires.
 
     ```bash
     fern generate --docs --guest
     ```
 
-    `--guest` can't be combined with `FERN_TOKEN` or a saved login. Add `--new-session` to discard the saved guest session and start a fresh one.
+    With `FERN_TOKEN` set or a login saved, `--guest` still publishes on a guest session and says so; drop `--guest` to use the account. Add `--new-session` to discard the saved guest session and start a fresh one. For the full flow, limits, and expiration, see [Try Fern as a guest](/learn/docs/getting-started/try-without-account).
 
     A guest publish to production (not `--preview`) also uploads your `fern/` folder, the folder that contains `fern.config.json`, with the site. After you claim the site, [connecting a GitHub repository](/learn/dashboard/configuration/github-repo) in the Fern Dashboard writes that folder to the repository. The upload leaves out files ignored by git, `.env` and `.env.*` files, `.guest-session`, `.git`, `node_modules`, and `.DS_Store`. A folder larger than 20 MB or 5,000 files isn't uploaded: the CLI prints a warning and still publishes the site. Pass `--no-source` to publish without uploading the folder.
 
@@ -132,7 +135,7 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
     ### skip-api
 
-    Use `--skip-api` to preview without parsing your API specs, which makes startup much faster on sites with large or many API definitions. API Reference sections keep their overview page and hand-written pages and links, but generated endpoint and schema pages are left out of the preview. Validation checks that depend on API specs, including broken-link and OpenAPI example checks, are also skipped; [`fern check`](/learn/cli-api-reference/cli-reference/general-commands#fern-check) still runs them.
+    Use `--skip-api` to preview without parsing your API specs, which makes startup much faster on sites with large or many API definitions. API Reference sections keep their overview page and hand-written pages and links, but generated endpoint and schema pages are left out of the preview. Validation checks that depend on API specs, including broken-link and OpenAPI example checks, are also skipped, but [`fern check`](/learn/cli-api-reference/cli-reference/general-commands#fern-check) still runs them.
 
     ```bash
     fern docs dev --skip-api
@@ -148,7 +151,7 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
     ### timeout
 
-    By default, the server runs until it's stopped. Use `--timeout <duration>` to stop it cleanly this long after it's ready; startup and bundle download don't count toward the limit. It accepts durations such as `30s`, `10m`, or `1h`; a plain number means seconds. When the timeout is reached, the CLI shuts down the server and exits with code `0`.
+    By default, the server runs until it's stopped. Use `--timeout <duration>` to stop it cleanly this long after it's ready. Startup and bundle download don't count toward the limit. It accepts durations such as `30s`, `10m`, or `1h`. A plain number means seconds. When the timeout is reached, the CLI shuts down the server and exits with code `0`.
 
     ```bash
     fern docs dev --timeout 10m
@@ -232,7 +235,53 @@ These commands build, preview, and publish a Fern documentation site, and valida
     {"stopped":false,"port":3000,"error":"..."}
     ```
 
-    `reason` is `no-server` when nothing is listening and `not-fern-docs-dev` when another process is using the port; both exit with code `0`. `error` is present when the stop fails, which exits with code `1`.
+    `reason` is `no-server` when nothing is listening and `not-fern-docs-dev` when another process is using the port. Both exit with code `0`. `error` is present when the stop fails, which exits with code `1`.
+
+  </Accordion>
+
+  <Accordion title="fern docs brand">
+
+    Use `fern docs brand` to apply a company's logo, favicon, and accent color to your docs, using the same brand lookup as the [Fern Dashboard](https://dashboard.buildwithfern.com/) onboarding. Pass the company's name or website. When several companies match, the CLI asks which one you mean.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern docs brand <company> [--yes] [--json]
+    ```
+    </CodeBlock>
+
+    ```bash
+    fern docs brand buildwithfern.com
+    ```
+
+    The command copies the light and dark logos and the favicon into `fern/docs/assets/` and sets `logo`, `favicon`, and `colors.accent-primary` in `docs.yml`, keeping its comments and other settings. It requires Fern CLI 5.226.0 or later, [`fern login`](/learn/cli-api-reference/cli-reference/general-commands#fern-login), and an existing `fern/docs.yml`, which you can create with [`fern init --docs`](/learn/cli-api-reference/cli-reference/general-commands#fern-init).
+
+    ### yes
+
+    Use `--yes` to take the exact match without asking. If several companies match, the command fails and lists their websites, so pass the one you mean. Outside a terminal, the command behaves as if `--yes` were set.
+
+    ### json
+
+    Use `--json` to print the brand as JSON (`name`, `domain`, `slug`, `primaryColor`, `logos`, and `faviconUrl`) without changing any files. Like `--yes`, it takes the exact match without asking.
+
+  </Accordion>
+
+  <Accordion title="fern docs url check">
+
+    Use `fern docs url check` to see whether `<name>.docs.buildwithfern.com` belongs to your organization, is free, or belongs to another team. Pass a name like `plantstore` or the full URL. When another team owns the URL, the CLI suggests free alternatives. Requires Fern CLI 5.226.0 or later and [`fern login`](/learn/cli-api-reference/cli-reference/general-commands#fern-login).
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern docs url check <name> [--json]
+    ```
+    </CodeBlock>
+
+    ```bash
+    fern docs url check plantstore
+    ```
+
+    ### json
+
+    Use `--json` to output `{ "url": ..., "status": ..., "suggestions": [...] }`. `status` is `mine`, `available`, `taken`, or `unknown` (the check couldn't run).
 
   </Accordion>
 
@@ -265,7 +314,7 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
   <Accordion title="fern docs export">
 
-    Use `fern docs export` to download a copy of your live Fern-hosted docs site. The export reflects the latest published version. Run it from your Fern project after `fern login`; your account must belong to the organization in `fern.config.json`.
+    Use `fern docs export` to download a copy of your live Fern-hosted docs site. The export reflects the latest published version. Run it from your Fern project after `fern login`. Your account must belong to the organization in `fern.config.json`. See [Export your docs](/learn/docs/preview-publish/export) for limits and security.
 
     <CodeBlock title="terminal">
     ```bash
@@ -279,7 +328,7 @@ These commands build, preview, and publish a Fern documentation site, and valida
     - `md`: only each page's Markdown and `llms.txt`.
     - `pdf`: one PDF of the site, the same as [PDF export](/learn/dashboard/configuration/pdf-export) in the Dashboard.
 
-    Pages in an `html` export use root-relative links, so serve the folder with a static file server instead of opening files directly:
+    Links in an `html` export are relative file paths, so any static file server can serve the folder:
 
     ```bash
     fern docs export
@@ -425,6 +474,14 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
     When `--library` is omitted, all configured libraries are processed in parallel.
 
+    ### keep-logs
+
+    Use `--keep-logs` to keep the logs from local parsing for troubleshooting. Each library's parser logs are written to `.fern/library-docs-logs/<library>.log` inside your `fern/` folder. Without the flag, logs go to a temporary file.
+
+    ```bash
+    fern docs md generate --keep-logs
+    ```
+
   </Accordion>
 
   <Accordion title="fern docs theme export">
@@ -521,7 +578,7 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
     <CodeBlock title="terminal">
     ```bash
-    fern docs link check [--url <url>] [--output <format>]
+    fern docs link check [--url <url>] [--output <format>] [--ignore <pattern>]
     ```
     </CodeBlock>
 
@@ -580,6 +637,18 @@ These commands build, preview, and publish a Fern documentation site, and valida
     fern docs link check --output csv
     ```
 
+    ### ignore
+
+    Use `--ignore` to skip URLs that intentionally don't return a 200 response, such as OAuth callbacks, MCP endpoints, or API base URLs. A pattern matches the full URL. `*` matches any run of characters, including `/`, and every other character matches literally. Pass `--ignore` multiple times to skip several URLs or hosts.
+
+    ```bash
+    fern docs link check \
+      --ignore 'https://claude.ai/api/mcp/auth_callback' \
+      --ignore 'https://mcp.docusign.com/*'
+    ```
+
+    Ignored links are removed from the broken and blocked results, so they don't appear in text, JSON, or CSV output and don't cause the command to fail. The summary reports how many links were ignored: an `Ignored` line in text output and an `ignoredLinks` field in JSON output.
+
   </Accordion>
 
   <Accordion title="fern docs theme list">
@@ -608,6 +677,44 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
     ```bash
     fern docs theme list --org my-org
+    ```
+
+  </Accordion>
+
+  <Accordion title="fern docs theme rebuild">
+
+    Use `fern docs theme rebuild` to rebuild every site in your organization that was built with an older version of a [theme](/learn/docs/customization/global-themes#updating-a-theme). Each site is rebuilt from its last publish with the latest uploaded theme, so child repositories don't need to publish again. Running it requires an organization admin.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern docs theme rebuild [--name <name>] [--dry-run] [--org <org>]
+    ```
+    </CodeBlock>
+
+    The command prints each site it rebuilds. Rebuilds run in the background, and each site picks up the theme when its build finishes.
+
+    ### name
+
+    Use `--name` to only rebuild sites using one theme. Defaults to every theme in the organization.
+
+    ```bash
+    fern docs theme rebuild --name my-theme
+    ```
+
+    ### dry-run
+
+    Use `--dry-run` to list the sites that would be rebuilt without rebuilding them.
+
+    ```bash
+    fern docs theme rebuild --dry-run
+    ```
+
+    ### org
+
+    Use `--org` to override the organization ID from `fern.config.json`.
+
+    ```bash
+    fern docs theme rebuild --org my-org
     ```
 
   </Accordion>
