@@ -74,17 +74,25 @@ export function DotField() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    // Unlike the dashboard's gray → green, idle dots here are a dim green so they read as a
-    // translucent texture over the green stage rather than gray specks; lit dots ramp to vivid green.
-    const colorAt = (p: number) => {
-      if (isDark()) {
-        return `rgb(${Math.round(70 + 42 * p)}, ${Math.round(150 + 75 * p)}, ${Math.round(60 + 25 * p)})`;
-      }
-      return `rgb(${Math.round(60 - 60 * p)}, ${Math.round(150 - 15 * p)}, ${Math.round(60 - 60 * p)})`;
+    // Dots take the stage's --cv-accent (Fern green, or the selected agent's color), read each
+    // frame so they follow its transition. Unlike the dashboard's gray → green, idle dots are a
+    // dim accent drawn at low opacity so they read as a translucent texture; lit dots brighten.
+    let accent = [70, 181, 47];
+    const readAccent = () => {
+      const m = getComputedStyle(wrapper).getPropertyValue("--cv-accent").match(/[\d.]+/g);
+      if (m && m.length >= 3) accent = [Number(m[0]), Number(m[1]), Number(m[2])];
     };
+    const colorAt = (p: number) => {
+      const [r, g, b] = accent;
+      // Idle: the accent darkened; lit: the accent lifted toward white (dark mode) or as-is (light).
+      const lo = 0.75;
+      const hi = isDark() ? 0.3 : 0;
+      const mix = (c: number) => Math.round(c * lo + (c + (255 - c) * hi - c * lo) * p);
+      return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+    };
+    const glow = (a: number) => `rgba(${accent[0]}, ${accent[1]}, ${accent[2]}, ${a})`;
     // Idle dots are drawn at a fraction of their opacity; lit ones recover it as they brighten.
     const IDLE_ALPHA = 0.35;
-    const glow = (a: number) => (isDark() ? `rgba(112, 225, 85, ${a})` : `rgba(0, 135, 0, ${a})`);
 
     const drawDot = (col: number, row: number, progress: number, alpha: number) => {
       if (progress > 0.1) {
@@ -101,6 +109,7 @@ export function DotField() {
     };
 
     const render = (elapsed: number, appear: number, hoverAmount: number, twinklePhase: number, cursor: { col: number; row: number; strength: number }) => {
+      readAccent();
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, width, height);

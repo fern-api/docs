@@ -219,7 +219,7 @@ export function AgentConnect({ tabs, variant }: { tabs: AgentTab[]; variant?: "g
   };
 
   return (
-    <div className={variant ? `cv-agent-card cv-agent-card--${variant}` : "cv-agent-card"}>
+    <div className={variant ? `cv-agent-card cv-agent-card--${variant}` : "cv-agent-card"} data-accent={option.icon}>
       <div className="cv-agent-tabs" role="tablist" aria-orientation={vertical ? "vertical" : "horizontal"} aria-label="Setup options" onKeyDown={onKeyDown}>
         {tabs.map((t, i) => (
           <button
