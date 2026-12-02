@@ -72,6 +72,10 @@ navbar-links:
   [`redirects` configuration](/learn/docs/getting-started/global-configuration#redirects-configuration).
 </ParamField>
 
+<ParamField path="remote-paths" type="list of objects" required={false} toc={true}>
+  Path prefixes on your docs domain that Fern reverse-proxies to another HTTPS service you run. Learn more about [remote paths](/learn/docs/preview-publish/remote-paths).
+</ParamField>
+
 <ParamField path="navbar-links" type="list of objects" required={false} toc={true}>
   Array of names and urls of links you want to include as a call to action. Learn more about the
   [`navbar-links` configuration](/learn/docs/getting-started/global-configuration#navbar-links-configuration).
@@ -122,6 +126,22 @@ navbar-links:
 
 <ParamField path="footer" type="string" required={false} toc={true}>
   Path to a custom React component file (TSX or JSX) to replace Fern's default footer. The component must have a default export. Learn more about [custom header and footer components](/learn/docs/customization/header-and-footer).
+</ParamField>
+
+<ParamField path="profiles" type="object" required={false} toc={true}>
+  Named sets of values that fill `${NAME}` placeholders, so one set of pages can publish as several editions. Learn more about [profiles](/learn/docs/configuration/profiles).
+</ParamField>
+
+## Profiles configuration
+
+Profiles fill `${NAME}` placeholders with per-edition values. For examples and precedence rules, see [Profiles](/learn/docs/configuration/profiles).
+
+<ParamField path="profiles.{name}.vars" type="object, string, or list of strings" required={true} toc={true}>
+  The values for this profile. Accepts an inline map, a path to a YAML file, or a list of paths. Paths are relative to `docs.yml`, and each file contains a top-level `vars` map.
+</ParamField>
+
+<ParamField path="profile" type="string" required={false} toc={true}>
+  The name of a profile from `profiles`. Set it at the top level of `docs.yml` or on a product, version, tab, tab variant, section, or page. The closest `profile` to a page applies.
 </ParamField>
 
 ## Instances configuration
@@ -590,12 +610,13 @@ layout:
   hide-nav-links: true
   breadcrumbs:
     current-page: true
+    sticky: true
+    disable-non-page-ancestors: true
   hide-feedback: true
   changelog-layout: timeline
   api-reference-layout: indented
   show-nav-availability-badges: true
   hide-webhook-method-badges: true
-  breadcrumbs.current-page: true
 ```
 
 <ParamField path="layout.header-height" type="string" required={false} toc={true}>
@@ -628,6 +649,10 @@ layout:
   <Note>This setting is ignored when `disable-header` is set to true.</Note>
 </ParamField>
 
+<ParamField path="layout.tab-menu.default-column-height" type="integer | &quot;no-limit&quot;" required={false} toc={true}>
+  Sets the maximum number of entries per column in every [tab menu](/learn/docs/configuration/tabs#tab-menus) that doesn't set its own `tab-menu-column-height`. `no-limit` keeps a single column.
+</ParamField>
+
 <ParamField path="layout.switcher-placement" type="string" required={false} default="header" toc={true}>
   Set the placement of the product and version switchers. Can be one of `header` or `sidebar`. 
 
@@ -650,6 +675,14 @@ layout:
 
 <ParamField path="layout.breadcrumbs.current-page" type="boolean" required={false} default="false" toc={true}>
   When `true`, appends the current page title as a non-clickable final breadcrumb above the page title. Defaults to `false`.
+</ParamField>
+
+<ParamField path="layout.breadcrumbs.sticky" type="boolean" required={false} default="false" toc={true}>
+  When `true`, the breadcrumb row stays pinned below the header while the page scrolls. On pages using the [`guide` and `overview` layouts](/learn/docs/configuration/page-level-settings#layout), the breadcrumbs render as a full-width bar, and the [mobile table of contents bar](/learn/docs/configuration/site-level-settings#layoutmobile-toc) pins below it. Pages without breadcrumbs show no row.
+</ParamField>
+
+<ParamField path="layout.breadcrumbs.disable-non-page-ancestors" type="boolean" required={false} default="false" toc={true}>
+  By default, a breadcrumb for a section, API Reference, or API package without an [overview page](/learn/docs/configuration/navigation#add-a-section) links to the first page inside it. When `true`, these ancestors render as non-clickable text instead. Ancestors with an overview page stay links.
 </ParamField>
 
 <ParamField path="layout.hide-feedback" type="boolean" required={false} default="false" toc={true}>
@@ -690,10 +723,6 @@ layout:
 
 <ParamField path="layout.hide-webhook-method-badges" type="boolean" required={false} default="false" toc={true}>
   If set to true, [webhook](/learn/docs/api-references/generate-webhook-ref) entries in the sidebar are rendered without an HTTP method badge (e.g., `POST`). Endpoint entries keep their method badges, and webhook pages are unchanged.
-</ParamField>
-
-<ParamField path="layout.breadcrumbs.current-page" type="boolean" required={false} default="false" toc={true}>
-  When set to `true`, the current page's title is appended to the page-header breadcrumb trail as a non-clickable item (rendered as a `<span>` with `aria-current="page"`). Ancestor breadcrumb items remain clickable links. Defaults to `false` — no change for existing sites.
 </ParamField>
 
 ## Theme configuration
@@ -796,7 +825,7 @@ settings:
 ```
 
 <ParamField path="settings.search-text" type="string" required={false} default="Search" toc={true}>
-  The text to display in the searchbar.
+  The text to display in the searchbar. On [localized sites](/learn/docs/localization/overview#translate-your-navigation), each locale can set its own placeholder in its translated `docs.yml`.
 </ParamField>
 
 <ParamField path="settings.disable-search" type="boolean" required={false} default="false" toc={true}>
@@ -839,7 +868,7 @@ settings:
 </ParamField>
 
 <ParamField path="settings.search" type="object" required={false} toc={true}>
-  Controls [how search results are scoped to the current product or version](/learn/docs/customization/search#scope-search-by-product-or-version) for sites with multiple products or versions.
+  Controls [how search results are scoped to the current product or version](/learn/docs/customization/search#scope-search-by-product-or-version) for sites with multiple products or versions, and whether the search box shows [popular searches](/learn/docs/customization/search#show-popular-searches).
 
   <Indent>
   <ParamField path="settings.search.prioritize-current-product" type="boolean" required={false} default="true" toc={true}>
@@ -850,6 +879,10 @@ settings:
 
   <ParamField path="settings.search.default-filter-by-current-product" type="boolean" required={false} default="false" toc={true}>
     Auto-selects the current product as a facet filter so only current-product results are shown by default. Users can remove the filter to broaden their search.
+  </ParamField>
+
+  <ParamField path="settings.search.popular-searches" type="boolean" required={false} default="false" toc={true}>
+    Shows your site's most-searched queries from the last 30 days when a reader opens the search box. Requires Fern CLI 5.218.1 or later. See [Show popular searches](/learn/docs/customization/search#show-popular-searches) for which queries qualify.
   </ParamField>
   </Indent>
 </ParamField>
@@ -907,6 +940,8 @@ settings:
   Substitution works in Markdown/MDX files and API specifications (OpenAPI). JavaScript files are excluded to avoid conflicts with template literals.
 
   To output a literal `${VAR}`, escape it as `\$\{VAR\}`.
+
+  For values that change per product, version, or section instead of per build, use [profiles](/learn/docs/configuration/profiles).
 
   <Note>
   During local preview (`fern docs dev`), undefined variables resolve to empty strings. During publishing, undefined variables cause the build to fail.
@@ -972,11 +1007,11 @@ Toggle the built-in actions on or off with a boolean. **Copy Page** (`copy-page`
 </ParamField>
 
 <ParamField path="page-actions.options.claude-code" type="boolean" required={false} default="true" toc={true}>
-  Controls the "Connect to Claude Code" button, which copies a `claude mcp add` command to the clipboard so users can register the docs site's [MCP server](/learn/docs/ai-features/mcp-server) with Claude Code. Displays by default when [Ask Fern](/learn/docs/ai-features/ask-fern/overview) is enabled. Set to `false` to hide it.
+  Controls the "Connect Claude Code to these docs" button, which copies a `claude mcp add` command to the clipboard so users can register the docs site's [MCP server](/learn/docs/ai-features/mcp-server) with Claude Code. Displays by default when [Ask Fern](/learn/docs/ai-features/ask-fern/overview) is enabled. Set to `false` to hide it.
 </ParamField>
 
 <ParamField path="page-actions.options.cursor" type="boolean" required={false} default="true" toc={true}>
-  Controls the "Connect to Cursor" button, which installs the docs site's [MCP server](/learn/docs/ai-features/mcp-server) in Cursor via a deeplink. Displays by default when [Ask Fern](/learn/docs/ai-features/ask-fern/overview) is enabled. Set to `false` to hide it.
+  Controls the "Connect Cursor to these docs" button, which installs the docs site's [MCP server](/learn/docs/ai-features/mcp-server) in Cursor via a deeplink. Displays by default when [Ask Fern](/learn/docs/ai-features/ask-fern/overview) is enabled. Set to `false` to hide it.
 </ParamField>
 
 <ParamField path="page-actions.options.vscode" type="boolean" required={false} default="false" toc={true}>
@@ -984,7 +1019,11 @@ Toggle the built-in actions on or off with a boolean. **Copy Page** (`copy-page`
 </ParamField>
 
 <ParamField path="page-actions.options.mcp" type="boolean" required={false} default="true" toc={true}>
-  Controls the site's [MCP server](/learn/docs/ai-features/mcp-server) endpoint. When set to `false`, the `/_mcp/server` endpoint returns 404, its URL is omitted from [`llms.txt`](/learn/docs/ai-features/llms-txt) and agent prompts, and the **Connect to Claude Code** / **Connect to Cursor** buttons are hidden. Use this on [authenticated sites](/learn/docs/authentication/overview) where unauthenticated AI agents would discover the endpoint but can't access it.
+  Controls the site's [MCP server](/learn/docs/ai-features/mcp-server) endpoint. When set to `false`, the `/_mcp/server` endpoint returns 404, its URL is omitted from [`llms.txt`](/learn/docs/ai-features/llms-txt) and agent prompts, and the **Connect Claude Code to these docs** / **Connect Cursor to these docs** buttons are hidden. Use this on [authenticated sites](/learn/docs/authentication/overview) where unauthenticated AI agents would discover the endpoint but can't access it.
+</ParamField>
+
+<ParamField path="page-actions.options.mcp-auth" type="boolean" required={false} default="false" toc={true}>
+  Lets MCP clients [sign in](/learn/docs/ai-features/mcp-server#sign-in-from-an-mcp-client) to the site's MCP server through the site's password, JWT, or OAuth login, and get results for the pages the user's roles can access. Requires Fern CLI 5.221.0 or later. SSO sites support MCP sign-in without this setting.
 </ParamField>
 
 ### Install skills action
@@ -1368,24 +1407,6 @@ agents:
 
 <ParamField path="agents.robots-txt" type="string" required={false} toc={true}>
   Path to a custom `robots.txt` file, relative to `docs.yml`. When set, this file is served verbatim at `/robots.txt`. See [Custom robots.txt](/learn/docs/seo/robots-txt) for details.
-</ParamField>
-
-## AI examples configuration
-
-Configure [AI-generated examples](/learn/docs/ai-features/ai-examples) for your API Reference pages.
-
-```yaml docs.yml
-ai-examples:
-  enabled: true  # Enabled by default
-  style: "Use names and emails that are inspired by plants."
-```
-
-<ParamField path="ai-examples.enabled" type="boolean" required={false} default="true" toc={true}>
-  Controls AI-generated examples for API Reference pages. When enabled, realistic example values are generated instead of placeholder values like `"string"`. Manual examples in `x-fern-examples` or OpenAPI `example` properties always take priority. Set to `false` to disable AI examples entirely.
-</ParamField>
-
-<ParamField path="ai-examples.style" type="string" required={false} toc={true}>
-  Instructions to guide the content and style of AI-generated examples in your API Reference. Use this to align examples with your brand or domain. Limited to 500 characters.
 </ParamField>
 
 ## Check configuration
