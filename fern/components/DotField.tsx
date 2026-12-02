@@ -74,13 +74,16 @@ export function DotField() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    // gray → green, as in the dashboard.
+    // Unlike the dashboard's gray → green, idle dots here are a dim green so they read as a
+    // translucent texture over the green stage rather than gray specks; lit dots ramp to vivid green.
     const colorAt = (p: number) => {
       if (isDark()) {
-        return `rgb(${Math.round(54 + 58 * p)}, ${Math.round(56 + 169 * p)}, ${Math.round(64 + 21 * p)})`;
+        return `rgb(${Math.round(70 + 42 * p)}, ${Math.round(150 + 75 * p)}, ${Math.round(60 + 25 * p)})`;
       }
-      return `rgb(${Math.round(224 - 224 * p)}, ${Math.round(225 - 90 * p)}, ${Math.round(230 - 230 * p)})`;
+      return `rgb(${Math.round(60 - 60 * p)}, ${Math.round(150 - 15 * p)}, ${Math.round(60 - 60 * p)})`;
     };
+    // Idle dots are drawn at a fraction of their opacity; lit ones recover it as they brighten.
+    const IDLE_ALPHA = 0.35;
     const glow = (a: number) => (isDark() ? `rgba(112, 225, 85, ${a})` : `rgba(0, 135, 0, ${a})`);
 
     const drawDot = (col: number, row: number, progress: number, alpha: number) => {
@@ -90,7 +93,7 @@ export function DotField() {
       } else {
         ctx.shadowBlur = 0;
       }
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = alpha * (IDLE_ALPHA + (1 - IDLE_ALPHA) * Math.min(1, progress * 2.5));
       ctx.beginPath();
       ctx.arc((col + 0.5) * xSpacing, (row + 0.5) * ySpacing, 1, 0, Math.PI * 2);
       ctx.fillStyle = colorAt(progress);
