@@ -1,6 +1,6 @@
 ---
 title: Customize API Reference layout
-description: Customize your API Reference layout with Fern. Configure options, order sections and endpoints, flatten navigation, hide endpoints, display errors, and add custom content.
+description: Customize your API Reference layout with Fern. Configure options, order sections and endpoints, flatten navigation, hide endpoints, display errors, show required scopes, and add custom content.
 ---
 
 
@@ -206,6 +206,43 @@ navigation:
 <Info>
 `paginated` controls page layout only. It's unrelated to [endpoint pagination](/learn/api-definitions/openapi/extensions/pagination), which navigates through a response using cursors or offsets and requires no `docs.yml` configuration.
 </Info>
+
+### Documenting standalone types
+
+By default, the API Reference only documents a schema inline on the pages of the endpoints, webhooks, and WebSockets that reference it. A schema that no operation references doesn't appear anywhere, so a spec whose value lives in its schemas (for example, a `paths: {}` document of XML element schemas, or shared models and event payloads never wired to an operation) renders nothing. Set `types` to `true` to give each of those schemas its own page.
+
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    types: true
+```
+
+Fern adds a `Types` section as the last section of the API Reference, with one page per unreferenced schema sorted by title, at `<api-reference>/types/<type-name>`. Schemas that an operation references, directly or through another schema, stay inline on that operation's page, and enums or objects declared inline inside another schema stay nested on their parent's page.
+
+Each type page lists the schema's properties, enum values, or union variants, and shows an example in the side panel. For an OpenAPI object schema, the example is the schema's first `example` or `examples` entry. A schema without one gets an example assembled from its properties' `example` values, but only when every required property has an `example`. Otherwise, the example uses placeholder values.
+
+```yaml title="openapi.yml"
+components:
+  schemas:
+    Say:
+      type: object
+      xml:
+        name: Say
+      properties:
+        voice:
+          type: string
+          xml:
+            attribute: true
+        message:
+          type: string
+      example:
+        voice: alice
+        message: Thanks for calling.
+```
+
+Types with [XML encoding metadata](/learn/sdks/deep-dives/xml-encoded-types) (the OpenAPI `xml` object or `x-fern-xml-text`) get an XML example; all other types get a JSON example. An XML example built from a schema example writes only the properties the example sets and one element per list item, rendering each item of a `oneOf` list as the variant it matches. Type pages are included in search, `llms.txt`, and the [Markdown version of each page](/learn/docs/ai-features/markdown).
+
+If the API Reference also includes a [GraphQL schema](/learn/docs/api-references/generate-graphql-ref#types), which has its own `Types` section, the standalone section is titled `Schemas` and lives at `<api-reference>/schemas/<type-name>` instead.
 
 ### Styling endpoints
 
@@ -423,6 +460,27 @@ Clicking on an error expands it to show the error name, code, and object returne
 ![Endpoint errors when expanded](https://fern-image-hosting.s3.amazonaws.com/fern/errors-expanded.png)
 </Frame>
 
+### Showing required scopes
+
+Set `show-scopes` to `true` to list the scopes each endpoint requires in its Authentication section. Fern reads the scopes from the endpoint's [`security` requirements](/learn/api-definitions/openapi/authentication#multiple-auth-schemes) in your OpenAPI spec and shows them under the scheme that needs them, for example `Required scopes: plants:read` under the OAuth scheme. Schemes with no scopes, and endpoints with no `security` requirements, are unchanged. This option requires Fern CLI version 5.224.0 or later.
+
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    show-scopes: true
+```
+
+With this `security` requirement, the endpoint's Authentication section lists `plants:write` and `garden:admin` under `oauth`, and nothing extra under `apiKey`:
+
+```yaml title="openapi.yml"
+paths:
+  /plants:
+    post:
+      security:
+        - oauth: [plants:write, garden:admin]
+        - apiKey: []
+```
+
 ## Configuration options reference
 
 The following properties can be set on the `- api` entry in your `docs.yml` navigation.
@@ -472,6 +530,11 @@ The following properties can be set on the `- api` entry in your `docs.yml` navi
 
 </ParamField>
 
+<ParamField path="show-scopes" toc={true} type="boolean">
+  When `true`, lists the [scopes each endpoint requires](#showing-required-scopes) under each scheme in the endpoint's Authentication section, based on the endpoint's `security` requirements. Defaults to `false`.
+
+</ParamField>
+
 <ParamField path="skip-slug" toc={true} type="boolean">
   When `true`, skips slug generation for the API section.
 
@@ -494,6 +557,11 @@ The following properties can be set on the `- api` entry in your `docs.yml` navi
 
 <ParamField path="tag-description-pages" toc={true} type="boolean">
   When `true`, uses OpenAPI tag descriptions as summary pages for each section.
+
+</ParamField>
+
+<ParamField path="types" toc={true} type="boolean">
+  When `true`, gives every schema that no endpoint, webhook, or WebSocket references [its own page](#documenting-standalone-types) under a `Types` section at the end of the API Reference. Defaults to `false`.
 
 </ParamField>
 
