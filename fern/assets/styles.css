@@ -343,6 +343,31 @@ a.fern-breadcrumb-item:hover {
   box-shadow: var(--rz-shadow-raised);
 }
 
+/* Icons drawn in a see-through gray look brighter wherever two of their strokes overlap, because each
+   stroke adds its own transparency. Every shape inside an icon instead takes the solid color the
+   see-through gray makes over the canvas, so overlaps paint the same shade. --rz-icon-matte is the
+   canvas color's channel value in each theme. Opaque colors pass through unchanged. */
+:root {
+  --rz-icon-matte: 240;
+}
+
+:is(.dark) {
+  --rz-icon-matte: 3;
+}
+
+svg * {
+  color: rgb(
+    from currentColor calc(r * alpha + var(--rz-icon-matte) * (1 - alpha))
+      calc(g * alpha + var(--rz-icon-matte) * (1 - alpha)) calc(b * alpha + var(--rz-icon-matte) * (1 - alpha)) / 1
+  );
+}
+
+/* Home sidebar: Dashboard and Fern CLI manage the products above them, so a gap sets them apart
+   from Docs, SDKs, CLI Generator and MCP server within the Products section. */
+#fern-sidebar li:has(> .fern-sidebar-link[href="/learn/dashboard/getting-started/overview"]) {
+  margin-top: 1rem;
+}
+
 #fern-sidebar .fern-sidebar-link[data-state="active"] > :is(svg, .fern-file-icon):first-child {
   color: var(--rz-brand);
 }
@@ -586,7 +611,6 @@ button[class~="bg-(color:--accent)"]:hover {
     grid-template-columns: repeat(3, 1fr);
     gap: 1.5rem;
     padding: 1.25rem;
-    height: 248px;
     
     > a {
       max-width: 320px;
@@ -602,29 +626,45 @@ button[class~="bg-(color:--accent)"]:hover {
 
     }
 
-    > a[href*="home"] {
+    /* Main products fill the first two rows; Dashboard and Fern CLI sit below them after a gap.
+       Home is left out: the logo and the sidebar's Home link already lead there. Hrefs are
+       matched exactly because the MCP server link lives under /learn/docs. */
+    > a[href="/learn/home"] {
+      display: none;
+    }
+
+    > a[href="/learn/docs"] {
       grid-column: 1;
       grid-row: 1;
     }
 
-    > a[href*="sdks"] {
+    > a[href="/learn/sdks"] {
       grid-column: 2;
       grid-row: 1;
     }
 
-    > a[href*="docs"] {
+    > a[href="/learn/cli-generator"] {
       grid-column: 1;
       grid-row: 2;
     }
 
-    > a[href*="dashboard"] {
+    > a[href="/learn/docs/ai-features/mcp-server"] {
       grid-column: 2;
       grid-row: 2;
     }
 
-    > a[href*="cli-api-reference"] {
-      grid-column: 1;
+    > a[href="/learn/dashboard"],
+    > a[href="/learn/cli-api-reference"] {
       grid-row: 3;
+      margin-top: 0.75rem;
+    }
+
+    > a[href="/learn/dashboard"] {
+      grid-column: 1;
+    }
+
+    > a[href="/learn/cli-api-reference"] {
+      grid-column: 2;
     }
 
     > a[href*="openapi"],
@@ -673,7 +713,8 @@ button[class~="bg-(color:--accent)"]:hover {
     > a[href*="grpc"] {
       grid-column: 3;
       grid-row: 4;
-      transform: translateY(-96px);
+      /* Row 3 is 0.75rem taller (the gap above Dashboard and Fern CLI), so gRPC moves up that much more. */
+      transform: translateY(calc(-96px - 0.75rem - 12px));
 
       .fern-selection-item-icon {
         width: 1.5rem;
@@ -3254,16 +3295,29 @@ samp,
     white-space: nowrap;
   }
 
+  /* Search sits centered in the header row, independent of the logo and navbar widths. */
+  #fern-header div:has(> div > div > #fern-search-button) {
+    position: relative;
+  }
+
   #fern-header div:has(> div > #fern-search-button) {
-    flex: 0 1 auto;
-    width: auto;
+    position: absolute;
+    left: 50%;
+    /* Wide screens get 32rem; it narrows so it never reaches the navbar links (~30rem wide). */
+    width: clamp(12rem, 100% - 2 * 30rem, 32rem);
+    max-width: none;
     min-width: 0;
+    transform: translateX(-50%);
+  }
+
+  #fern-header div:has(> #fern-search-button) {
+    max-width: none;
   }
 
   #fern-search-button {
-    flex-shrink: 1;
-    width: 13rem;
-    min-width: 7rem;
+    flex: 1;
+    width: 100%;
+    min-width: 0;
   }
 
   #fern-header .fern-header-navbar-links {
@@ -3333,11 +3387,49 @@ samp,
     clip-path: inset(0 0 -12px 0);
   }
 
-  /* Footer sits under the canvas card and spans the same width. */
+  /* The sidebar reads as the card's left column: it takes the card's fill and outer border, the
+     card's own left border becomes the divider, and only the outer corners are rounded. The
+     sidebar keeps its slot width (1rem of it becomes the outer gutter) so the card and the header
+     search stay where they were, and it spans the same height as the card's pinned edges. */
+  :root [data-body-theme="canvas"] #fern-sidebar.fern-sidebar-desktop {
+    width: calc(var(--sidebar-width) - 1rem);
+    height: calc(100vh - var(--header-height) - 12px) !important;
+    /* Fern's negative bottom margin lets the sidebar stay pinned past the card; 12px (the card's
+       bottom margin) makes it let go exactly where the card ends. */
+    margin-bottom: 12px !important;
+    margin-left: 1rem;
+    border: 1px solid var(--rz-border-default);
+    border-right: 0;
+    border-radius: var(--rz-radius-xl) 0 0 var(--rz-radius-xl);
+    background: var(--rz-bg-page);
+  }
+
+  /* Icons line up with the header logo (2rem from the window edge): 1rem outer gutter + 1px
+     border + 3px here + the group's 4px + the link's 8px. */
+  :root [data-body-theme="canvas"] #fern-sidebar.fern-sidebar-desktop .fern-scroll-area-viewport {
+    padding-left: 3px;
+    /* Same on the right, so a selected row's fill sits as far from the divider as from the edge. */
+    padding-right: 3px;
+  }
+
+  :root [data-body-theme="canvas"] .canvas-wrapper.canvas-wrapper {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  :root [data-body-theme="canvas"] .canvas-wrapper.canvas-wrapper::before {
+    border-top-left-radius: 0;
+  }
+
+  :root [data-body-theme="canvas"] .canvas-wrapper.canvas-wrapper::after {
+    border-bottom-left-radius: 0;
+  }
+
+  /* Footer sits under the canvas card (sidebar column included) and spans the same width. */
   :root [data-body-theme="canvas"] #fern-footer .fern-cf {
     width: auto;
     max-width: none;
-    margin: 0 max(2rem, calc((100vw - var(--page-width)) / 2)) 0 var(--sticky-aside-width);
+    margin: 0 max(2rem, calc((100vw - var(--page-width)) / 2)) 0 1rem;
     padding: 2.5rem 2rem 3rem;
   }
 
@@ -3441,26 +3533,26 @@ body:has(.cv-home) .fern-layout-guide > article > header {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--rz-focus) 50%, transparent);
 }
 
-/* Ghost icon button */
+/* Primary button: the strip's call to action, styled like the header's "Start for free". */
 .cv-copy {
   display: inline-flex;
   flex: none;
+  gap: 0.375rem;
   align-items: center;
   justify-content: center;
-  width: 2rem;
   height: 2rem;
+  padding: 0 0.75rem;
   border-radius: var(--rz-radius-md);
-  color: var(--rz-text-muted);
+  background: var(--rz-bg-inverse);
+  color: var(--rz-text-inverse);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .cv-copy:hover {
-  background: var(--rz-bg-hover);
-  color: var(--rz-text-default);
-}
-
-.cv-copy[aria-label="Copied"] {
-  color: var(--rz-brand);
+  background: color-mix(in srgb, var(--rz-bg-inverse) 90%, transparent);
 }
 
 .cv-copy svg {
@@ -3552,6 +3644,182 @@ body:has(.cv-home) .fern-layout-guide > article > header {
   border-radius: var(--rz-radius-lg);
   background: var(--rz-bg-surface);
   box-shadow: 0 0 0 4px var(--accent-a3), 0 0 32px -8px var(--accent-a6);
+}
+
+/* Green variant: flat, layered tints of the brand green, faintest on the card and strongest on
+   the selected tab. */
+.cv-agent-card--green {
+  --cv-green: var(--rz-brand-solid);
+  border-color: var(--rz-border-default);
+  background: color-mix(in srgb, var(--cv-green) 5%, var(--rz-bg-surface));
+  box-shadow: none;
+}
+
+/* One surface, few lines: the tab column and the panel share the card fill with no divider, and
+   the command sits in an inset code block (picker and copy button in its header row, commands
+   below), like an editor pane. */
+.cv-agent-card--green .cv-agent-tabs {
+  border-right: 0;
+  padding: 1rem 0 1rem 1rem;
+}
+
+.cv-agent-card--green .cv-agent-tab:hover {
+  background: color-mix(in srgb, var(--cv-green) 12%, transparent);
+}
+
+.cv-agent-card--green .cv-agent-tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--cv-green) 18%, transparent);
+}
+
+.cv-agent-card--green .cv-agent-panel {
+  padding: 1rem;
+}
+
+.cv-agent-card--green .cv-agent-info {
+  min-height: 0;
+  padding: 0.25rem 0.5rem 1.25rem;
+}
+
+.cv-agent-card--green .cv-agent-cmd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "select copy" "line line";
+  align-items: center;
+  min-height: 0;
+  padding: 0.75rem 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--cv-green) 16%, transparent);
+  border-radius: var(--rz-radius-lg);
+  background: color-mix(in srgb, var(--cv-green) 4%, var(--rz-bg-page));
+}
+
+.cv-agent-card--green .cv-agent-select {
+  grid-area: select;
+  justify-self: start;
+  min-width: 0;
+  padding: 0;
+  border-right: 0;
+}
+
+.cv-agent-card--green .cv-agent-select .cv-picker {
+  flex: none;
+}
+
+.cv-agent-card--green .cv-agent-select .cv-picker-trigger {
+  width: auto;
+  margin: 0;
+}
+
+.cv-agent-card--green .cv-agent-select .cv-picker-chevron {
+  margin-left: 0.5rem;
+}
+
+.cv-agent-card--green .cv-agent-cmd > .cv-copy {
+  grid-area: copy;
+  margin-top: 0;
+}
+
+.cv-agent-card--green .cv-agent-line {
+  grid-area: line;
+  padding: 0.75rem 0.5rem 0;
+}
+
+.cv-agent-card--green .cv-copy {
+  background: var(--cv-green);
+  color: #0b1a07;
+}
+
+.cv-agent-card--green .cv-copy:hover {
+  background: color-mix(in srgb, var(--cv-green) 88%, white);
+}
+
+/* Stage variant: the card floats on a tinted stage with a line-art globe behind it, tabs run
+   across the top as a segmented bar, and the command block reads as the card's body. */
+.cv-stage {
+  position: relative;
+  overflow: hidden;
+  padding: 3.5rem 2rem 4rem;
+  border: 1px solid color-mix(in srgb, var(--rz-brand-solid) 28%, var(--rz-border-default));
+  border-radius: var(--rz-radius-xl);
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1000' fill='none' stroke='white' stroke-width='1.2' stroke-opacity='0.22'><ellipse cx='600' cy='620' rx='506.7' ry='520'/><ellipse cx='600' cy='620' rx='467.4' ry='520'/><ellipse cx='600' cy='620' rx='404.1' ry='520'/><ellipse cx='600' cy='620' rx='320.1' ry='520'/><ellipse cx='600' cy='620' rx='219.8' ry='520'/><ellipse cx='600' cy='620' rx='108.1' ry='520'/><line x1='600' y1='100' x2='600' y2='1140'/><ellipse cx='600' cy='137.9' rx='194.8' ry='31.2'/><ellipse cx='600' cy='215.9' rx='327.2' ry='52.4'/><ellipse cx='600' cy='329.2' rx='431.1' ry='69.0'/><ellipse cx='600' cy='468.0' rx='497.3' ry='79.6'/><ellipse cx='600' cy='620.0' rx='520.0' ry='83.2'/><ellipse cx='600' cy='772.0' rx='497.3' ry='79.6'/><ellipse cx='600' cy='910.8' rx='431.1' ry='69.0'/><ellipse cx='600' cy='1024.1' rx='327.2' ry='52.4'/><ellipse cx='600' cy='1102.1' rx='194.8' ry='31.2'/><line x1='960' y1='330' x2='1220.0' y2='330.0'/><line x1='960' y1='330' x2='1214.3' y2='361.2'/><line x1='960' y1='330' x2='1197.5' y2='391.0'/><line x1='960' y1='330' x2='1170.3' y2='418.2'/><line x1='960' y1='330' x2='1134.0' y2='441.5'/><line x1='960' y1='330' x2='1090.0' y2='459.9'/><line x1='960' y1='330' x2='1040.3' y2='472.7'/><line x1='960' y1='330' x2='987.2' y2='479.2'/><line x1='960' y1='330' x2='932.8' y2='479.2'/><line x1='960' y1='330' x2='879.7' y2='472.7'/><line x1='960' y1='330' x2='830.0' y2='459.9'/><line x1='960' y1='330' x2='786.0' y2='441.5'/><line x1='960' y1='330' x2='749.7' y2='418.2'/><line x1='960' y1='330' x2='722.5' y2='391.0'/><line x1='960' y1='330' x2='705.7' y2='361.2'/><line x1='960' y1='330' x2='700.0' y2='330.0'/><line x1='960' y1='330' x2='705.7' y2='298.8'/><line x1='960' y1='330' x2='722.5' y2='269.0'/><line x1='960' y1='330' x2='749.7' y2='241.8'/><line x1='960' y1='330' x2='786.0' y2='218.5'/><line x1='960' y1='330' x2='830.0' y2='200.1'/><line x1='960' y1='330' x2='879.7' y2='187.3'/><line x1='960' y1='330' x2='932.8' y2='180.8'/><line x1='960' y1='330' x2='987.2' y2='180.8'/><line x1='960' y1='330' x2='1040.3' y2='187.3'/><line x1='960' y1='330' x2='1090.0' y2='200.1'/><line x1='960' y1='330' x2='1134.0' y2='218.5'/><line x1='960' y1='330' x2='1170.3' y2='241.8'/><line x1='960' y1='330' x2='1197.5' y2='269.0'/><line x1='960' y1='330' x2='1214.3' y2='298.8'/></svg>") right -6rem bottom -14rem / 70rem auto no-repeat,
+    linear-gradient(180deg, var(--rz-bg-page) 0%, color-mix(in srgb, var(--rz-brand-solid) 14%, var(--rz-bg-page)) 55%, color-mix(in srgb, var(--rz-brand-solid) 30%, var(--rz-bg-page)) 100%);
+}
+
+:root:not(.dark) .cv-stage {
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1000' fill='none' stroke='%23166534' stroke-width='1.2' stroke-opacity='0.22'><ellipse cx='600' cy='620' rx='506.7' ry='520'/><ellipse cx='600' cy='620' rx='467.4' ry='520'/><ellipse cx='600' cy='620' rx='404.1' ry='520'/><ellipse cx='600' cy='620' rx='320.1' ry='520'/><ellipse cx='600' cy='620' rx='219.8' ry='520'/><ellipse cx='600' cy='620' rx='108.1' ry='520'/><line x1='600' y1='100' x2='600' y2='1140'/><ellipse cx='600' cy='137.9' rx='194.8' ry='31.2'/><ellipse cx='600' cy='215.9' rx='327.2' ry='52.4'/><ellipse cx='600' cy='329.2' rx='431.1' ry='69.0'/><ellipse cx='600' cy='468.0' rx='497.3' ry='79.6'/><ellipse cx='600' cy='620.0' rx='520.0' ry='83.2'/><ellipse cx='600' cy='772.0' rx='497.3' ry='79.6'/><ellipse cx='600' cy='910.8' rx='431.1' ry='69.0'/><ellipse cx='600' cy='1024.1' rx='327.2' ry='52.4'/><ellipse cx='600' cy='1102.1' rx='194.8' ry='31.2'/><line x1='960' y1='330' x2='1220.0' y2='330.0'/><line x1='960' y1='330' x2='1214.3' y2='361.2'/><line x1='960' y1='330' x2='1197.5' y2='391.0'/><line x1='960' y1='330' x2='1170.3' y2='418.2'/><line x1='960' y1='330' x2='1134.0' y2='441.5'/><line x1='960' y1='330' x2='1090.0' y2='459.9'/><line x1='960' y1='330' x2='1040.3' y2='472.7'/><line x1='960' y1='330' x2='987.2' y2='479.2'/><line x1='960' y1='330' x2='932.8' y2='479.2'/><line x1='960' y1='330' x2='879.7' y2='472.7'/><line x1='960' y1='330' x2='830.0' y2='459.9'/><line x1='960' y1='330' x2='786.0' y2='441.5'/><line x1='960' y1='330' x2='749.7' y2='418.2'/><line x1='960' y1='330' x2='722.5' y2='391.0'/><line x1='960' y1='330' x2='705.7' y2='361.2'/><line x1='960' y1='330' x2='700.0' y2='330.0'/><line x1='960' y1='330' x2='705.7' y2='298.8'/><line x1='960' y1='330' x2='722.5' y2='269.0'/><line x1='960' y1='330' x2='749.7' y2='241.8'/><line x1='960' y1='330' x2='786.0' y2='218.5'/><line x1='960' y1='330' x2='830.0' y2='200.1'/><line x1='960' y1='330' x2='879.7' y2='187.3'/><line x1='960' y1='330' x2='932.8' y2='180.8'/><line x1='960' y1='330' x2='987.2' y2='180.8'/><line x1='960' y1='330' x2='1040.3' y2='187.3'/><line x1='960' y1='330' x2='1090.0' y2='200.1'/><line x1='960' y1='330' x2='1134.0' y2='218.5'/><line x1='960' y1='330' x2='1170.3' y2='241.8'/><line x1='960' y1='330' x2='1197.5' y2='269.0'/><line x1='960' y1='330' x2='1214.3' y2='298.8'/></svg>") right -6rem bottom -14rem / 70rem auto no-repeat,
+    linear-gradient(180deg, var(--rz-bg-page) 0%, color-mix(in srgb, var(--rz-brand-solid) 10%, var(--rz-bg-page)) 55%, color-mix(in srgb, var(--rz-brand-solid) 24%, var(--rz-bg-page)) 100%);
+}
+
+.cv-stage .cv-agent-card--stage {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 48rem;
+  margin: 0 auto;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cv-agent-card--stage .cv-agent-tabs {
+  flex-direction: row;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  padding: 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--rz-brand-solid) 30%, transparent);
+  border-radius: var(--rz-radius-lg);
+  background: color-mix(in srgb, var(--rz-brand-solid) 14%, var(--rz-bg-page));
+}
+
+.cv-agent-card--stage .cv-agent-tab {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  text-align: center;
+}
+
+.cv-agent-card--stage .cv-agent-tab[aria-selected="true"] {
+  background: var(--rz-bg-page);
+  box-shadow: 0 0 0 1px var(--rz-border-default);
+}
+
+.cv-agent-card--stage .cv-agent-panel {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--rz-brand-solid) 22%, var(--rz-border-default));
+  border-radius: var(--rz-radius-lg);
+  background: color-mix(in srgb, var(--rz-bg-page) 92%, transparent);
+  box-shadow: 0 24px 60px -24px rgb(0 0 0 / 0.6);
+}
+
+.cv-agent-card--stage .cv-agent-info {
+  min-height: 0;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px dashed var(--rz-border-default);
+}
+
+.cv-agent-card--stage .cv-agent-cmd {
+  min-height: 0;
+  border-top: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.cv-agent-card--stage .cv-agent-select {
+  border-right: 1px dashed var(--rz-border-default);
+}
+
+.cv-agent-card--stage .cv-copy {
+  background: var(--rz-brand-solid);
+  color: #0b1a07;
+}
+
+.cv-agent-card--stage .cv-copy:hover {
+  background: color-mix(in srgb, var(--rz-brand-solid) 88%, white);
+}
+
+/* Stacked under the original card for comparison. */
+.cv-section:has(.cv-agent-card--green),
+.cv-section:has(.cv-stage) {
+  margin-top: 2.5rem;
 }
 
 .cv-section > .cv-agent-card:first-child {

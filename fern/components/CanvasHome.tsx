@@ -56,7 +56,7 @@ function useCopy() {
 
 function CopyButton({ copied, onClick, label }: { copied: boolean; onClick: () => void; label: string }) {
   return (
-    <button type="button" className="cv-copy" aria-label={copied ? "Copied" : label} onClick={onClick}>
+    <button type="button" className="cv-copy" onClick={onClick}>
       {copied ? (
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M3 8.5l3 3 7-7" />
@@ -67,9 +67,7 @@ function CopyButton({ copied, onClick, label }: { copied: boolean; onClick: () =
           <path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" />
         </svg>
       )}
-      <span className="sr-only" aria-live="polite">
-        {copied ? "Copied" : ""}
-      </span>
+      <span aria-live="polite">{copied ? "Copied" : label}</span>
     </button>
   );
 }
@@ -188,7 +186,7 @@ function AgentPicker({
   );
 }
 
-export function AgentConnect({ tabs }: { tabs: AgentTab[] }) {
+export function AgentConnect({ tabs, variant }: { tabs: AgentTab[]; variant?: "green" | "stage" }) {
   const [active, setActive] = useState(0);
   const [options, setOptions] = useState({} as Record<number, number>);
   const tabRefs = useRef([] as any[]);
@@ -221,7 +219,7 @@ export function AgentConnect({ tabs }: { tabs: AgentTab[] }) {
   };
 
   return (
-    <div className="cv-agent-card">
+    <div className={variant ? `cv-agent-card cv-agent-card--${variant}` : "cv-agent-card"}>
       <div className="cv-agent-tabs" role="tablist" aria-orientation={vertical ? "vertical" : "horizontal"} aria-label="Setup options" onKeyDown={onKeyDown}>
         {tabs.map((t, i) => (
           <button
