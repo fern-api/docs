@@ -76,6 +76,8 @@ function CopyButton({ copied, onClick, label }: { copied: boolean; onClick: () =
 type AgentOption = {
   label: string;
   command: string;
+  // A prompt to paste into a coding agent rather than a shell command: shown without the `$`.
+  prompt?: boolean;
   icon?: string;
   description?: string;
   href?: string;
@@ -251,21 +253,26 @@ export function AgentConnect({ tabs, variant }: { tabs: AgentTab[]; variant?: "g
           )}
         </div>
         <div className="cv-agent-cmd">
-          <div className="cv-agent-select">
-            <AgentPicker
-              key={active}
-              options={tab.options}
-              value={optionIndex}
-              label={tab.optionsLabel ?? "Agent"}
-              onChange={(v) => setOptions({ ...options, [active]: v })}
-            />
-          </div>
+          {/* A tab with a single option (Agent onboarding) has nothing to pick. */}
+          {tab.options.length > 1 ? (
+            <div className="cv-agent-select">
+              <AgentPicker
+                key={active}
+                options={tab.options}
+                value={optionIndex}
+                label={tab.optionsLabel ?? "Agent"}
+                onChange={(v) => setOptions({ ...options, [active]: v })}
+              />
+            </div>
+          ) : null}
           <div className="cv-agent-line">
             {lines.map((line) => (
               <code key={line} className="cv-agent-code">
-                <span className="cv-agent-prompt" aria-hidden="true">
-                  $
-                </span>
+                {option.prompt ? null : (
+                  <span className="cv-agent-prompt" aria-hidden="true">
+                    $
+                  </span>
+                )}
                 {line.split(" ").map((arg, i) => (
                   <span key={i}>
                     {i > 0 ? " " : null}
@@ -275,7 +282,7 @@ export function AgentConnect({ tabs, variant }: { tabs: AgentTab[]; variant?: "g
               </code>
             ))}
           </div>
-          <CopyButton copied={copiedKey === copyKey} onClick={() => copy(option.command, copyKey)} label="Copy command" />
+          <CopyButton copied={copiedKey === copyKey} onClick={() => copy(option.command, copyKey)} label={option.prompt ? "Copy prompt" : "Copy command"} />
         </div>
       </div>
     </div>
