@@ -1,6 +1,6 @@
 ---
 title: Authentication
-description: Require OAuth sign-in on a hosted MCP server, choose what your API receives, and restrict which clients and networks can connect.
+description: Require OAuth sign-in on a hosted MCP server, choose what your API receives, restrict which clients and networks can connect, and reach a private upstream.
 ---
 
 A hosted MCP server authenticates callers in one of two modes, set per server on its **Authentication** tab in the dashboard:
@@ -184,6 +184,25 @@ The address checked is the one Cloudflare sees. Web clients such as Claude.ai an
 
 An allow-list narrows who can try to connect. OAuth sign-in or API credentials still decide who gets in.
 
+## Reach a private upstream
+
+If your API isn't published to the public internet — it only exists inside your own network — the **Private network** card lets a hosted server reach it anyway, without publishing it. This changes what the server itself can reach; every protection above still decides who can reach the server.
+
+Turning it on isn't self-service, since it's a dedicated connection built for your server specifically:
+
+1. Ask your Fern account team to set up private network access for the server.
+2. They'll send you a command to run on a host that can reach your API, such as:
+
+   ```bash
+   cloudflared tunnel run --token <token>
+   ```
+
+   This opens an outbound-only connection from your network to Fern. Nothing can connect into your network through it, and it only ever reaches the one server it's wired to — never any other server, yours or anyone else's.
+3. Once that connection is up, your account team finishes setup on their side. The **Private network** card then shows a switch instead of **Not set up for this server**.
+4. Turn the switch on. It takes effect within about 60 seconds, the same as Network access.
+
+Turning it off keeps the connection in place for next time — you won't need to reconnect anything to turn it back on later.
+
 ## Connect a client
 
 <Tabs>
@@ -251,6 +270,7 @@ A missing or invalid value stops the server with a message that names the variab
 | `403` with `insufficient_scope` | The token lacks a scope listed under **Required scopes**. |
 | `403` with `This MCP client is not allowed on this server.` | [Client access](#allow-or-block-mcp-clients) refuses the token's `azp` or `client_id`. |
 | `403` with `Your IP address is not allowed to reach this server.` | The caller's address is outside [Network access](#limit-network-access). |
+| Tool error: your API doesn't respond, only after turning on [Private network](#reach-a-private-upstream) | The connection needs to be reconnected on Fern's side. Contact your Fern account team. |
 | Client: `Incompatible auth server: does not support dynamic client registration` | The provider advertises no `registration_endpoint`. Turn DCR on, or configure a client ID in the client. |
 | Client: `Server OAuth metadata invalid` | The issuer's metadata is missing required fields such as `authorization_endpoint`. Check **Issuer URL**. |
 | Auth0: "Oops!, something went wrong" on `/authorize` | See **Monitoring** > **Logs**. Usually the `resource` matches no API identifier, the connection isn't promoted to domain level, or the client has no access to the API. |
