@@ -5,36 +5,59 @@ subtitle: 'Commands that apply across SDKs and docs.'
 hideOnThisPage: true
 ---
 
-These commands apply to every Fern project, whether it publishes [docs](/learn/cli-api-reference/cli-reference/docs-commands), [SDKs](/learn/cli-api-reference/cli-reference/sdk-commands), or both. They create and validate a project, authenticate the CLI, update your API definition, and set the CLI version your organization runs. Each one accepts the [global options](/learn/cli-api-reference/cli-reference/options).
+These commands apply to every Fern project, whether it publishes [docs](/learn/cli-api-reference/cli-reference/docs-commands), [SDKs](/learn/cli-api-reference/cli-reference/sdk-commands), or both. They create and validate a project, authenticate the CLI, manage your organization's API keys, update your API definition, and set the CLI version your organization runs. Each one accepts the [global options](/learn/cli-api-reference/cli-reference/options).
 
 | Command | Description |
 |---------|-------------|
-| [`fern init`](#fern-init) | Create new Fern project from OpenAPI spec or scratch |
+| [`fern init`](#fern-init) | Start the setup wizard, or create a new Fern project from an OpenAPI spec, a gRPC proto, or scratch |
+| [`fern detect`](#fern-detect) | Show the API specs, frameworks, docs tools, and coding agents Fern finds in a repo |
+| [`fern agent setup`](#fern-agent-setup) | Add Fern's skills for your coding agents |
 | [`fern check`](#fern-check) | Validate API definition & configuration |
 | [`fern upgrade`](#fern-upgrade) | Update Fern CLI & generators to latest versions |
 | [`fern downgrade`](#fern-downgrade) | Move the Fern CLI version in `fern.config.json` back to an older version |
 | [`fern login`](#fern-login) | Login to Fern CLI via GitHub, Google, Postman, or enterprise SSO |
 | [`fern logout`](#fern-logout) | Log out of the Fern CLI |
 | [`fern token`](#fern-token) | Generate an organization-scoped API key for CI/CD |
+| [`fern whoami`](#fern-whoami) | Show the login, `FERN_TOKEN`, or guest session the CLI is using |
+| [`fern instructions`](#fern-instructions) | Print task-scoped instructions for coding agents working in a Fern project |
+| [`fern claim`](#fern-claim) | Move a guest session's work (from `fern generate --guest`) into your organization |
 | [`fern export`](#fern-export) | Export an OpenAPI spec for your API |
 | [`fern api update`](#fern-api-update) | Manually update your OpenAPI spec |
 | [`fern api enrich`](#fern-api-enrich) | Merge `x-fern-examples` from an overrides file into native OpenAPI examples |
+| [`fern org check`](#fern-org-check) | Check whether an organization name is yours, free, or taken |
+| [`fern org create`](#fern-org-create) | Create a Fern organization |
 | [`fern org get`](#fern-org-get) | View your organization's CLI version policy |
 | [`fern org set cli-version`](#fern-org-set-cli-version) | Set a minimum, maximum, or exact CLI version for your organization |
 | [`fern org unset cli-version`](#fern-org-unset-cli-version) | Clear your organization's CLI version policy |
+| [`fern org token list`](#fern-org-token-list) | List your organization's API keys as a table, JSON, or CSV |
+| [`fern org token create`](#fern-org-token-create) | Create an organization API key |
+| [`fern org token revoke`](#fern-org-token-revoke) | Revoke an organization API key by its token ID |
 
 ## Detailed command documentation
 
 <AccordionGroup>
   <Accordion title="fern init">
 
-    Use `fern init` to initialize a new Fern workspace in the current folder. By default, it creates a sample Petstore OpenAPI API with an `sdk-config.yml` and a `docs.yml`.
+    Use `fern init` to initialize a new Fern workspace in the current folder.
 
     <CodeBlock title="terminal">
     ```bash
-    fern init [--docs] [--openapi <path/url>]
+    fern init [--docs [--template <layout>]] [--openapi <path/url>] [--grpc] [--proto <path>] [--guest]
     ```
     </CodeBlock>
+
+    ### Setup wizard
+
+    Run `fern init` with no flags in a terminal to start the setup wizard (Fern CLI 5.226.0 or later). The wizard scans the repo (the same scan as [`fern detect`](#fern-detect)), asks whether to set up SDKs, Docs, a CLI, or a combination, then runs these steps, asking before each one:
+
+    1. **Set up Fern**: Checks your organization name and creates the organization if the name is free. Then creates the `fern/` folder from your API spec and a docs site from Fern's docs starter, with your company's logo, favicon, and accent color. The wizard shows the brand it found and asks before using it.
+    2. **Set up your coding agent**: Adds the Fern and `fern-docs` skills, and optionally connects [Fern's MCP server](/learn/docs/ai-features/fern-mcp-servers).
+    3. **Preview and publish your docs**: Creates a preview link, then asks whether to publish.
+    4. **Generate your SDKs**: Generates the SDK targets, and the CLI if you picked it, that the wizard added to `sdk-config.yml` (or `generators.yml` in older projects).
+
+    When you aren't logged in, the first step asks whether to log in, continue without an account (see [`--guest`](#guest)), or skip. Each step is also available as a standalone command: [`fern detect`](#fern-detect), [`fern org check`](#fern-org-check), [`fern org create`](#fern-org-create), [`fern docs brand`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-brand), [`fern docs url check`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-url-check), and [`fern agent setup`](#fern-agent-setup).
+
+    The wizard always runs the installed CLI, even in projects whose `fern.config.json` pins an older version, and pins new projects to the latest CLI release. With any flag other than `--guest`, or outside a terminal (CI, scripts, coding agents), `fern init` skips the wizard and creates the project directly. By default, you'll see the IMDb API example.
 
     When initializing with OpenAPI, your project structure will look like this:
 
@@ -60,6 +83,24 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
     fern init --openapi https://petstore3.swagger.io/api/v3/openapi.json
     ```
 
+    ### grpc
+
+    Use `--grpc` to initialize a sample gRPC service and a `generators.yml` that generates a C# SDK. See [gRPC](/learn/api-definitions/grpc/overview).
+
+    ```bash
+    fern init --grpc
+    ```
+
+    ### proto
+
+    Use `--proto` to initialize from your own `.proto` file or a directory of them. The files are copied into `fern/proto/`.
+
+    ```bash
+    fern init --proto ./proto
+    ```
+
+    `--grpc` and `--proto` cannot be combined with each other or with `--openapi`, `--fern-definition`, `--docs`, `--mintlify`, or `--readme`.
+
     ### docs
 
     By adding `--docs`, you'll also get a sample documentation website for your API with an API Reference section.
@@ -82,6 +123,26 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
     ```
 
     To publish the API docs, run [`fern generate --docs`](/learn/cli-api-reference/cli-reference/docs-commands#fern-generate---docs).
+
+    ### template
+
+    Use `--template` with `--docs` to start from Fern's docs starter, the template the [Fern Dashboard](https://dashboard.buildwithfern.com/) onboarding uses. Pick a layout: `stacked`, `side-by-side`, or `minimal`. Requires Fern CLI 5.226.0 or later.
+
+    ```bash
+    fern init --docs --template side-by-side
+    ```
+
+    The CLI downloads the starter on first use and caches it in `~/.fern/docs-starter`. If the download fails, it creates the basic `--docs` site instead. Run [`fern docs brand`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-brand) afterward to apply your company's logo and colors.
+
+    ### guest
+
+    Use `--guest` to run the [setup wizard](#setup-wizard) without a Fern account. The wizard publishes your docs to a temporary site and generates your SDKs with [`fern generate --guest`](/learn/cli-api-reference/cli-reference/sdk-commands#guest), then prints the link that claims both into your organization and the session's expiry.
+
+    ```bash
+    fern init --guest
+    ```
+
+    `--guest` works only on its own, in a terminal. In scripts and coding agents, run `fern init --organization <name>` and then `fern generate --guest`.
 
     ### mintlify
 
@@ -125,6 +186,65 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
     <Tip>
     For more information on getting started, check out our [Quickstart Guide](/learn/docs/getting-started/quickstart)
     </Tip>
+  </Accordion>
+
+  <Accordion title="fern detect">
+
+    Use `fern detect` to see what Fern finds in the current folder: API specs, frameworks, docs tools, coding agents, the package manager, an existing Fern project, and the installed Fern CLI version. The [setup wizard](#setup-wizard) runs the same scan to plan its steps. Requires Fern CLI 5.226.0 or later.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern detect [--json]
+    ```
+    </CodeBlock>
+
+    ```plaintext
+    Directory: ~/plant-store
+    API specs: openapi/plants.yml (openapi 3.1.0)
+    Frameworks: FastAPI
+    Docs: none
+    Coding agents: claude-code, cursor
+    Package manager: npm
+    Fern project: not initialized
+    Fern CLI: 5.226.0
+    ```
+
+    ### json
+
+    Use `--json` to print the full scan result as JSON.
+
+  </Accordion>
+
+  <Accordion title="fern agent setup">
+
+    Use `fern agent setup` (Fern CLI 5.226.0 or later) to give the repo's coding agents Fern's instructions. It adds the Fern skill (`fern/SKILL.md`) to each detected agent's project skills folder, and leaves existing copies alone:
+
+    | Agent | Folder |
+    |-------|--------|
+    | Claude Code | `.claude/skills/` |
+    | Cursor, Codex, GitHub Copilot | `.agents/skills/` |
+    | Windsurf | `.windsurf/skills/` |
+
+    When no agent is detected, it adds the skill for Claude Code, Cursor, and Codex. If the repo has a docs site (`fern/docs.yml`), it also installs the [`fern-docs` skill](/learn/docs/ai-features/agent-skills).
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern agent setup [--mcp] [--skip-skill]
+    ```
+    </CodeBlock>
+
+    ### mcp
+
+    Use `--mcp` to also connect [Fern's MCP server](/learn/docs/ai-features/fern-mcp-servers) to your coding agents, as [`fern mcp install`](/learn/cli-api-reference/cli-reference/docs-commands#fern-mcp-install) does. This logs you in to Fern if you aren't already.
+
+    ```bash
+    fern agent setup --mcp
+    ```
+
+    ### skip-skill
+
+    Use `--skip-skill` to skip the `fern-docs` skill and add only the Fern skill.
+
   </Accordion>
 
   <Accordion title="fern export">
@@ -275,7 +395,7 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
 
     ### version
 
-    Use `--version` to upgrade to a specific published version of the [`fern-api` package](https://www.npmjs.com/package/fern-api?activeTab=versions) instead of the latest release. The version must be ahead of the version in `fern.config.json`; use [`fern downgrade`](#fern-downgrade) to move to an older version.
+    Use `--version` to upgrade to a specific published version of the [`fern-api` package](https://www.npmjs.com/package/fern-api?activeTab=versions) instead of the latest release. The version must be ahead of the version in `fern.config.json`. Use [`fern downgrade`](#fern-downgrade) to move to an older version.
 
     ```bash
     fern upgrade --version 5.45.0
@@ -283,7 +403,7 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
 
     ### from
 
-    Use `--from` to set the version that migrations run from. Fern infers this from `fern.config.json` and git history; pass it when that inference is wrong, such as after `fern.config.json` was edited by hand.
+    Use `--from` to set the version that migrations run from. Fern infers this from `fern.config.json` and git history. Pass it when that inference is wrong, such as after `fern.config.json` was edited by hand.
 
     ```bash
     fern upgrade --from 4.20.0
@@ -369,6 +489,98 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
 
   </Accordion>
 
+  <Accordion title="fern whoami">
+
+    Use `fern whoami` to see which credential the CLI acts as in the current directory. Running it before generating or publishing confirms which account or API key a permission error applies to.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern whoami
+    fern whoami --json
+    ```
+    </CodeBlock>
+
+    The report shows which login is in use:
+
+    - **Organization token**: a `FERN_TOKEN` environment variable is set. It takes precedence over a saved login.
+    - **User login**: a credential saved by [`fern login`](#fern-login), shown with the account's email (or username) and user ID. If Fern can't verify the saved login, for example because it expired, the report says so and suggests running `fern login` again.
+    - **Not logged in**: neither a `FERN_TOKEN` nor a saved login is present.
+
+    If the repo has a guest session saved by [`fern generate --guest`](/learn/cli-api-reference/cli-reference/docs-commands#guest), the report also shows its session ID, organization, and expiry, plus the claim link while the session is live. An expired guest session is replaced by the next `fern generate --guest` run.
+
+    `fern whoami` always runs on the installed CLI, even in projects whose `fern.config.json` pins an older CLI version.
+
+    ### json
+
+    Use `--json` to print the report as a JSON object, for scripts and CI checks. The `login.kind` field is `user`, `user-unverified`, `organization-token`, or `none`. The `guestSession` field is present only when the repo has a saved guest session, and never includes the session token.
+
+    ```bash
+    fern whoami --json
+    ```
+
+    ```json
+    {
+      "login": {
+        "kind": "user",
+        "userId": "<user-id>",
+        "username": "<username>",
+        "email": "user@example.com"
+      },
+      "guestSession": {
+        "sessionId": "<session-id>",
+        "organizationId": "<organization-id>",
+        "expiresAt": "2026-11-12T00:00:00.000Z",
+        "claimUrl": "<claim-url>",
+        "live": true,
+        "venusOrigin": "https://venus.buildwithfern.com"
+      }
+    }
+    ```
+
+  </Accordion>
+
+  <Accordion title="fern instructions">
+
+    Use `fern instructions` to print short, task-scoped Fern instructions for a coding agent (Claude Code, Cursor, Codex, or similar) or a developer working in a Fern project. Each topic covers the steps for one task, the rules agents most often break, and how to verify the result. The topics are maintained in the Fern docs, so they stay current without a CLI upgrade.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern instructions [topic..]
+    ```
+    </CodeBlock>
+
+    Run it without a topic to print the list of topics and when to use each one. Pass a topic's words to print that topic as Markdown:
+
+    ```bash
+    # List topics
+    fern instructions
+
+    # Set up a custom domain
+    fern instructions docs publish domain
+    ```
+
+    Each word maps to a path segment, so `fern instructions docs publish domain` fetches `https://buildwithfern.com/learn/home/fern-instructions/docs/publish/domain.md` and prints it starting at the page title. Topic words can contain only lowercase letters, numbers, and hyphens. An unknown topic exits with code 1 and the message ``Run `fern instructions` to list topics.``
+
+    `fern instructions` needs no login and no Fern project, and it always runs on the installed CLI, even in projects whose `fern.config.json` pins an older CLI version.
+
+  </Accordion>
+
+  <Accordion title="fern claim">
+
+    Use `fern claim` to keep the work published from a guest session. Run it after [`fern login`](#fern-login) in the repo that ran [`fern generate --guest`](/learn/cli-api-reference/cli-reference/docs-commands#guest). By default it turns the guest organization into your own, or pass `--org` to move the work into an organization you administer.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern claim [--org <organization>] [--docs-url <slug>] [--sdk-name <name>]
+    ```
+    </CodeBlock>
+
+    `fern claim` moves the session's docs site and SDK builds into the organization and removes the temporary-site banner and guest expiry. `--docs-url` gives the site a `<slug>.docs.buildwithfern.com` address, and `--sdk-name` names the SDK. When `docs.yml` has a single instance, its URL is set to the claimed site. If a move fails, the guest session is kept, so running `fern claim` again retries the move. See [Try Fern as a guest](/learn/docs/getting-started/try-without-account) for the full guest workflow.
+
+    The claim link printed by `fern generate --guest` does the same from the Fern Dashboard. After claiming, [connecting a GitHub repository](/learn/dashboard/configuration/github-repo) adds the `fern/` folder that the guest publish uploaded.
+
+  </Accordion>
+
   <Accordion title="fern token">
 
     <Markdown src="/snippets/fern-token.mdx" />
@@ -400,7 +612,7 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
   <llms-only>
   ### "Missing file" error
 
-  `fern api update` downloads the remote spec and overwrites the local file referenced by the `openapi:` path in `generators.yml`. The target file must already exist on disk before the command runs — the command updates an existing file in place and does not create new files.
+  `fern api update` downloads the remote spec and overwrites the local file referenced by the `openapi:` path in `generators.yml`. The target file must already exist on disk before the command runs — the command updates an existing file in place and doesn't create new files.
 
   If the file doesn't exist yet, create an empty placeholder at that path first, then run `fern api update`:
 
@@ -415,7 +627,7 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
 
   <Accordion title="fern api enrich">
 
-    Use `fern api enrich` to convert [AI-generated examples](/learn/docs/ai-features/ai-examples) or manually authored [`x-fern-examples`](/learn/api-definitions/openapi/extensions/request-response-examples) into portable OpenAPI examples that any OpenAPI-compatible tool can consume.
+    Use `fern api enrich` to convert examples from an overrides file, such as manually authored [`x-fern-examples`](/learn/api-definitions/openapi/extensions/request-response-examples) or an `ai_examples_override.yml` file, into portable OpenAPI examples that any OpenAPI-compatible tool can consume.
 
     <CodeBlock title="terminal">
     ```bash
@@ -445,6 +657,46 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
     - `headers` → `parameters[].example` (where `in: header`)
     - `request` → `requestBody.content.*.example`
     - `response.body` → `responses.<status>.content.*.example`
+
+  </Accordion>
+
+  <Accordion title="fern org check">
+
+    Use `fern org check` to see whether an organization name belongs to you, is free, or belongs to another team. When another team owns it, the CLI suggests free alternatives. Organization names use lowercase letters, numbers, and hyphens. Requires Fern CLI 5.226.0 or later and [`fern login`](#fern-login).
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern org check <name> [--json]
+    ```
+    </CodeBlock>
+
+    ```bash
+    fern org check plant-store
+    ```
+
+    ### json
+
+    Use `--json` to output `{ "organization": ..., "status": ..., "suggestions": [...] }`. `status` is `mine`, `available`, `taken`, or `unknown` (the check couldn't run).
+
+  </Accordion>
+
+  <Accordion title="fern org create">
+
+    Use `fern org create` to create a Fern organization, with you as its first member. If you already belong to the organization, the command says so and changes nothing. If another team owns the name, it fails and suggests free names. Requires Fern CLI 5.226.0 or later and [`fern login`](#fern-login).
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern org create <name> [--json]
+    ```
+    </CodeBlock>
+
+    ```bash
+    fern org create plant-store
+    ```
+
+    ### json
+
+    Use `--json` to output `{ "organization": ..., "created": true }`. `created` is `false` when you already belong to the organization.
 
   </Accordion>
 
@@ -523,6 +775,90 @@ These commands apply to every Fern project, whether it publishes [docs](/learn/c
     ```bash
     fern org unset cli-version --max
     ```
+
+  </Accordion>
+
+  <Accordion title="fern org token list">
+
+    Use `fern org token list` to list your organization's [API keys](/learn/dashboard/configuration/api-keys), including revoked and expired keys. Each row shows the key's name, token ID, status, creator, creation time, and last use. The secret value isn't included, because it's shown only once, at creation.
+
+    The `fern org token` commands require a user session from [`fern login`](#fern-login). They reject an organization API key set as `FERN_TOKEN`, so unset `FERN_TOKEN` before running them. Any member of the organization can list keys.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern org token list [--json] [--csv] [--org <org>]
+    ```
+    </CodeBlock>
+
+    ### json
+
+    Use `--json` to output the keys as a JSON array with ISO 8601 timestamps.
+
+    ```bash
+    fern org token list --json
+    ```
+
+    ### csv
+
+    Use `--csv` to export the keys as CSV, for example to audit them in a spreadsheet. The columns are `Name`, `Token ID`, `Status`, `Created by`, `Created at`, and `Last used at`.
+
+    ```bash
+    fern org token list --csv > api-keys.csv
+    ```
+
+    ### org
+
+    Use `--org` to override the organization ID from `fern.config.json`.
+
+    ```bash
+    fern org token list --org my-org
+    ```
+
+  </Accordion>
+
+  <Accordion title="fern org token create">
+
+    Use `fern org token create` to create an organization API key for CI/CD. Requires the [Admin](/learn/dashboard/configuration/permissions#admin) role.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern org token create [--description <description>] [--json] [--org <org>]
+    ```
+    </CodeBlock>
+
+    The CLI prints the token ID and the secret. The secret is shown only once, so store it immediately (for example as a `FERN_TOKEN` secret in your CI/CD provider). Only the secret goes to stdout, so it can be piped:
+
+    ```bash
+    fern org token create --description "GitHub Actions" | gh secret set FERN_TOKEN
+    ```
+
+    ### description
+
+    Use `--description` to name the key. In an interactive terminal, the CLI prompts for an optional description when the flag is omitted.
+
+    ### json
+
+    Use `--json` to output `{ "tokenId": ..., "token": ... }`.
+
+    ### org
+
+    Use `--org` to override the organization ID from `fern.config.json`.
+
+  </Accordion>
+
+  <Accordion title="fern org token revoke">
+
+    Use `fern org token revoke` to revoke an API key by its token ID, which `fern org token list` shows. Revoked keys stop working immediately and can't be restored. Requires the [Admin](/learn/dashboard/configuration/permissions#admin) role.
+
+    <CodeBlock title="terminal">
+    ```bash
+    fern org token revoke <token-id> [--json]
+    ```
+    </CodeBlock>
+
+    ### json
+
+    Use `--json` to output `{ "success": true, "tokenId": ... }`.
 
   </Accordion>
 </AccordionGroup>

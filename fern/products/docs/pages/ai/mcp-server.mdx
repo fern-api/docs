@@ -5,7 +5,7 @@ description: Give your readers' AI clients an MCP server that answers questions 
 
 Fern automatically generates and hosts a production-ready [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for every documentation site with [Ask Fern](/learn/docs/ai-features/ask-fern/overview) enabled. The server connects AI clients like Claude Code, Cursor, and Windsurf to your documentation as an external data source, so your readers can get instant answers about your product directly within their development environment.
 
-This is the server your readers connect to, and it serves your content. To point your own agent at Fern's product documentation while you build your site, or at your organization's Fern data, use [Fern's MCP server](/learn/docs/ai-features/fern-mcp-servers).
+This is the server your readers connect to, and it serves your content. To point your own agent at Fern's product documentation while you build your site, or at your organization's Fern data, use [Fern's MCP server](/learn/docs/ai-features/fern-mcp-servers). To give agents tools that call your API, generate one with the [MCP Generator](/learn/mcp-generator/get-started/quickstart).
 
 Your MCP server is available at `your-documentation-site.com/_mcp/server`. For example, the MCP server for this site is at [https://buildwithfern.com/learn/_mcp/server](https://buildwithfern.com/learn/_mcp/server).
 
@@ -15,12 +15,21 @@ The server exposes a single tool that answers questions about your documentation
 
 Each message sent through the MCP server runs Ask Fern under the hood and consumes 2 [AI credits](/learn/docs/ai-features/overview#ai-credits), the same as an Ask Fern query.
 
+## Self-hosted containers
+
+[Self-hosted](/learn/docs/self-hosted/overview) containers also serve `/_mcp/server`, without Ask Fern or AI credits. Instead of the RAG pipeline, the self-hosted server exposes two tools:
+
+- **`searchDocs`** runs keyword search against the container's built-in search index and returns matching pages rather than a synthesized answer.
+- **`fetchPage`** returns a page's [Markdown](/learn/docs/ai-features/markdown).
+
+Both tools enforce the same access control as a browser request. A result is only returned for a page the caller could open, based on their roles and credentials (including a [`FERN_TOKEN` header](#authenticated-sites)). Setting `mcp: false` [disables the server](#disable-the-mcp-server) on self-hosted containers too.
+
 ## Connect to your MCP server
 
 For Claude Code and Cursor, [page action](/learn/docs/configuration/site-level-settings#page-actions-configuration) buttons let users connect in one click:
 
-- **Connect to Claude Code** copies a `claude mcp add` command to the clipboard to register the server.
-- **Connect to Cursor** opens Cursor with the server URL pre-filled for one-click install.
+- **Connect Claude Code to these docs** copies a `claude mcp add` command to the clipboard to register the docs site's MCP server.
+- **Connect Cursor to these docs** opens Cursor with the docs site's MCP server URL pre-filled for one-click install.
 
 Both buttons are enabled by default on sites with Ask Fern.
 
@@ -45,7 +54,28 @@ claude mcp add --transport http \
 
 ## Authenticated sites
 
-On sites with [authentication](/learn/docs/authentication/overview) enabled, MCP clients must include a `FERN_TOKEN` header containing a valid JWT. Without it, the server only returns publicly visible content (if any).
+On sites with [authentication](/learn/docs/authentication/overview) enabled, a client that isn't signed in only gets publicly visible content (if any), plus instructions for signing in. A signed-in client gets the same pages its user could open in a browser, based on their [roles](/learn/docs/authentication/features/rbac).
+
+### Sign in from an MCP client
+
+MCP clients that support OAuth sign-in can sign in through your site's own login. Sign-in is available on:
+
+- [SSO](/learn/docs/authentication/setup/sso) sites, with no extra configuration.
+- [Password](/learn/docs/authentication/setup/password-protection), [JWT](/learn/docs/authentication/setup/jwt), and [OAuth](/learn/docs/authentication/setup/oauth) sites, after you set `mcp-auth` to `true` and publish with Fern CLI 5.221.0 or later:
+
+```yaml docs.yml
+page-actions:
+  options:
+    mcp-auth: true
+```
+
+To sign in, the user picks the client's **Sign in** or **Authenticate** option for the server, or connects the client to `your-documentation-site.com/_mcp/server?sign_in=true`. The client opens the site's login page in the browser and then refreshes its access automatically. A sign-in lasts up to 30 days, and never longer than the site's own login session. Role changes take effect the next time the user signs in.
+
+On OAuth sites, users only get roles if your provider's access token includes them in a claim. See [Add a custom claim](/learn/docs/authentication/setup/oauth#add-a-custom-claim).
+
+### Pass a token manually
+
+Clients without OAuth sign-in, and scripts, can include a `FERN_TOKEN` header containing a valid JWT instead.
 
 <Steps>
 <Step title="Get a token">
@@ -91,7 +121,7 @@ For Cursor, VS Code, and other clients, add `FERN_TOKEN: <jwt>` to the `headers`
 </Steps>
 
 <Note>
-  JWTs expire. Re-run the token exchange when the token lapses. There is no automatic refresh mechanism in the MCP transport.
+  JWTs expire. Re-run the token exchange when the token lapses. A manually passed token isn't refreshed automatically.
 </Note>
 
 ## Exclude test and eval traffic from analytics
@@ -119,6 +149,8 @@ page-actions:
 ```
 
 This is especially useful on [authenticated sites](/learn/docs/authentication/overview) because unauthenticated agents can discover the MCP endpoint but can't read its content. Disabling the server returns 404 from the endpoint, hides the connection buttons, and stops agents from discovering it through `llms.txt` or agent prompts.
+
+The server answers through Ask Fern, so it's also off on sites with Ask Fern disabled: the endpoint returns 404 and agents aren't pointed to it. Self-hosted containers serve the server without Ask Fern and are unaffected.
 
 ## Other ways agents can access your docs
 
