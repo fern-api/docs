@@ -1,16 +1,14 @@
 ---
 title: Tabs
-subtitle: Group content into switchable tabs with optional variants
-description: Learn how to configure tabs and tab variants in Fern documentation. Group content sections with custom icons and display multiple perspectives.
+subtitle: Group content into switchable tabs with optional variants and menus
+description: Learn how to configure tabs, tab variants, and tab menus in Fern documentation. Group content sections with custom icons and display multiple perspectives.
 max-toc-depth: 3
 ---
 
 
 Tabs split a product or version into parallel bodies of content, each with its own sidebar. Tab variants give a single tab more than one version of its content, such as REST versus GraphQL or beginner versus advanced.
 
-With tabs in the header, a [tab menu](#tab-menus) groups several tabs under one header tab, such as a product switcher.
-
-Two tabs make sense when the content is unrelated, like guides and an API Reference. Variants of one tab make sense when it covers the same ground for a different reader.
+Two tabs make sense when the content is unrelated, like guides and an API Reference. Variants of one tab make sense when it covers the same ground for a different reader. A [tab menu](#tab-menus) collects several tabs under one header tab, such as a Products tab with one tab per product.
 
 ## Tabs
 
@@ -77,6 +75,8 @@ theme:
 ```
 </CodeBlock>
 
+When header tabs don't fit in the header, the tab row scrolls horizontally. A scrollable edge fades out and shows a chevron button that scrolls the row by one tab, and the active tab scrolls into view when the page loads. The chevrons are hidden when the row can't scroll further in that direction. Style the row with the [`.fern-header-tabs-*` selectors](/learn/docs/customization/css-selectors-reference#header-components).
+
 ### Tab properties
 
 <ParamField path="display-name" type="string" required={true} toc={true}>
@@ -107,16 +107,16 @@ theme:
   List of [tab variants](#tab-variants). Use instead of `layout`.
 </ParamField>
 
+<ParamField path="tab-menu" type="list" toc={true}>
+  Turns the tab into a [tab menu](#tab-menus) of other tabs that opens from the header. Set on the tab's entry under `tabs`, not in `navigation`. Each tab in the menu still needs its own `- tab:` entry in `navigation`.
+</ParamField>
+
+<ParamField path="tab-menu-column-height" type="integer | &quot;no-limit&quot;" toc={true}>
+  Maximum number of entries per column in the tab's menu. `no-limit` keeps a single column. Overrides [`layout.tab-menu.default-column-height`](/learn/docs/configuration/site-level-settings#layouttab-menudefault-column-height). Only applies when the tab has a `tab-menu`.
+</ParamField>
+
 <ParamField path="href" type="string" toc={true}>
   External URL. When set, clicking the tab redirects to this URL. Tabs with `href` must not include `layout` or `variants`.
-</ParamField>
-
-<ParamField path="tab-menu" type="list" toc={true}>
-  Turns the tab into a [tab menu](#tab-menus) of other tabs, groups, and links. A tab with a `tab-menu` has no `layout` or `variants` of its own.
-</ParamField>
-
-<ParamField path="tab-menu-column-height" type="integer | 'no-limit'" toc={true}>
-  Maximum number of entries per column in this tab's menu. `no-limit` keeps a single column. Overrides [`layout.tab-menu.default-column-height`](/learn/docs/configuration/site-level-settings#layouttab-menudefault-column-height). Only applies to tabs with a `tab-menu`.
 </ParamField>
 
 <ParamField path="target" type="string" toc={true}>
@@ -187,6 +187,18 @@ navigation:
           - page: My page
             path: my-page.mdx
 ```
+
+#### Tab "X" has a tab-menu, so its navigation entry can't also have a layout or variants
+
+The navigation entry of a [tab menu](#tab-menus) only sets where the menu sits in the header. Remove its `layout` or `variants` and put pages under each menu tab's own `- tab:` entry.
+
+#### Tab "X" is in the tab-menu of "Y" but has no entry in navigation
+
+Every tab listed in a [`tab-menu`](#tab-menus) needs its own `- tab: X` entry in `navigation` with a `layout` or `variants`.
+
+#### Tab "X" has a tab-menu, but header tabs are off
+
+Tab menus open from the header. Set `layout.tabs-placement: header` (or `theme.tabs.placement: header`); otherwise the menu's tabs show in a selector at the top of the sidebar.
 </llms-only>
 
 ## Tab variants
@@ -246,9 +258,9 @@ navigation:
   </video>
 </Frame>
 
-### Grouped variants
+### Variant groups and links
 
-A `variants` list can also hold `group` entries and `link` entries. A `group` has a header and an `items` list of variants and links. A `link` adds an external URL to the selector. When the list has groups or links, the sidebar selector shows every entry in one stacked list under its group header.
+A `variants` list also accepts `group` entries and links. A group adds a header above its `items` in the variant selector, and a link (`link` and `href`) points at an external URL. Groups hold variants and links, not other groups.
 
 ```yaml title="docs.yml"
 navigation:
@@ -257,25 +269,16 @@ navigation:
       - group: Server SDKs
         items:
           - title: Python
-            default: true
             layout:
               - page: Quickstart
-                path: ./pages/python/quickstart.mdx
+                path: ./pages/python-quickstart.mdx
           - title: TypeScript
             layout:
               - page: Quickstart
-                path: ./pages/typescript/quickstart.mdx
-      - group: Mobile SDKs
-        items:
-          - title: Swift
-            layout:
-              - page: Quickstart
-                path: ./pages/swift/quickstart.mdx
-      - link: Community SDKs
-        href: https://github.com/example/community-sdks
+                path: ./pages/typescript-quickstart.mdx
+      - link: SDK status
+        href: https://status.example.com
 ```
-
-Link entries take `link` (display text), `href`, and optional `icon` and `target`.
 
 ### Variant properties
 
@@ -325,70 +328,97 @@ Link entries take `link` (display text), `href`, and optional `icon` and `target
 
 ## Tab menus
 
-A tab menu turns a header tab into a dropdown that lists other tabs, grouped into columns, along with external links. Use it to build a product switcher in the header instead of a long row of tabs. Tab menus require [tabs in the header](#tabs-placement-and-styling). With tabs in the sidebar, the menu's tabs show in a selector at the top of the sidebar instead.
+A tab menu turns a header tab into a menu of other tabs. The menu opens when a reader hovers over the tab, and each entry opens a tab with its own sidebar. Use a tab menu when a site has more top-level areas than fit in the header, such as one tab per product.
 
 To configure a tab menu:
 
-- Declare the menu tab under `tabs` with a `tab-menu` list. Each entry is a tab, a `group` of tabs and links, or a link.
-- Declare each tab in the menu only inside its menu entry, not under `tabs`.
-- In `navigation`, add `- tab:` for the menu tab with no `layout` or `variants`. Its position sets where the menu sits in the header.
-- In `navigation`, give each tab in the menu its own `- tab:` entry with a `layout`, or with `variants` to show a selector at the top of that tab's sidebar.
+- Add a `tab-menu` to the menu tab's entry under `tabs`. Each entry declares a menu tab with a `tab` ID and a `display-name`. Menu tabs aren't also declared under `tabs`.
+- In `navigation`, add a `- tab:` entry for the menu tab with no `layout` or `variants`. Its position sets where the menu sits in the header.
+- Menu tabs still need to be defined in `navigation`. Add a `- tab:` entry for each one with a `layout`, or with `variants` that show in a selector at the top of that tab's sidebar.
 
-```yaml title="docs.yml"
+Tab menus require header tabs (`layout.tabs-placement: header` or `theme.tabs.placement: header`). Without header tabs, the menu's tabs show in a selector at the top of the sidebar instead, and `fern check` warns.
+
+<Frame>
+  <img src="./images/tab-menu-open.png" alt="Products tab menu open in the header, with Platform and Data groups, a Status link, and a Legacy tab" />
+</Frame>
+
+```yaml title="docs.yml" {9-20,27}
 layout:
   tabs-placement: header
 
 tabs:
+  guides:
+    display-name: Guides
   products:
     display-name: Products
-    tab-menu-column-height: 2
     tab-menu:
-      - group: Platform
+      - group: Platform # Header above a group of tabs
         tabs:
           - tab: agents
             display-name: Agents
             subtitle: Build AI agents
-            icon: fa-solid fa-robot
           - tab: studio
             display-name: Studio
-      - link: Status
+      - link: Status # External link
         href: https://status.example.com
-  guides:
-    display-name: Guides
+      - tab: legacy
+        display-name: Legacy
 
 navigation:
-  - tab: products # Menu tab: no layout or variants
+  - tab: guides
+    layout:
+      - page: Overview
+        path: ./pages/overview.mdx
+  - tab: products # Places the menu in the header, so no layout
   - tab: agents
-    variants: # Selector at the top of the Agents sidebar
-      - title: Python
-        default: true
-        layout:
-          - page: Quickstart
-            path: ./pages/agents/python.mdx
-      - title: TypeScript
-        layout:
-          - page: Quickstart
-            path: ./pages/agents/typescript.mdx
+    layout:
+      - page: Overview
+        path: ./pages/agents.mdx
   - tab: studio
     layout:
       - page: Overview
-        path: ./pages/studio/overview.mdx
-  - tab: guides
+        path: ./pages/studio.mdx
+  - tab: legacy
     layout:
-      - page: Getting started
-        path: ./pages/guides/getting-started.mdx
+      - page: Overview
+        path: ./pages/legacy.mdx
 ```
 
-URLs for tabs in a menu nest under the menu tab, for example `/products/agents/python/quickstart`. Selecting a tab with variants opens its `default: true` variant, or the first variant.
+Menu tab URLs nest under the menu tab, so the Agents overview is served at `/products/agents/overview`. Two menu tabs in one menu can't share a slug; set `slug` on one of them when their display names match.
 
-Each `group` starts a new column, and ungrouped entries share one column. A column continues into a new one after the number of entries set by the tab's [`tab-menu-column-height`](#tab-menu-column-height), or the site-wide [`layout.tab-menu.default-column-height`](/learn/docs/configuration/site-level-settings#layouttab-menudefault-column-height). Menus open on hover by default. Set [`layout.tab-menu.interact-on-click-only`](/learn/docs/configuration/site-level-settings#layouttab-menuinteract-on-click-only) to `true` to open and close them only when the tab is selected, with no animation. To restyle menus, use the [tab menu CSS selectors](/learn/docs/customization/css-selectors-reference#tab-menu-components).
+<Frame>
+  <img src="./images/tab-menu-tab-page.png" alt="Agents menu tab selected, with the Products header tab highlighted and the Agents sidebar shown" />
+</Frame>
 
-### Tab menu entry properties
+### Groups and links
 
-Tabs in a `tab-menu`, directly or inside a `group`, accept these properties. The `tab` value is the ID that the tab's `- tab:` entry in `navigation` uses.
+A `tab-menu` entry is a menu tab, a `group`, or a link. A group has a header and a `tabs` list of menu tabs and links. A link has `link` and `href`, plus an optional `icon` and `target`. Groups can't contain other groups. Menu tabs inside a group still need their own `- tab:` entry in `navigation`.
+
+### Columns and behavior
+
+Long menus split into columns. Set the maximum number of entries per column with `tab-menu-column-height` on the tab, or for every menu with [`layout.tab-menu.default-column-height`](/learn/docs/configuration/site-level-settings#layouttab-menudefault-column-height). Use `no-limit` for a single column.
+
+Menus open on hover and close when the pointer leaves the tab and menu.
+
+```yaml title="docs.yml"
+layout:
+  tabs-placement: header
+  tab-menu:
+    default-column-height: 6
+
+tabs:
+  products:
+    display-name: Products
+    tab-menu-column-height: no-limit # Overrides the default for this menu
+    tab-menu:
+      - tab: agents
+        display-name: Agents
+```
+
+### Menu tab properties
 
 <ParamField path="tab-menu[].tab" type="string" required={true} toc={true}>
-  ID of the tab. Must match a `- tab:` entry in `navigation`.
+  ID of the menu tab. Each menu tab needs a matching `- tab:` entry in `navigation` that holds its pages.
 </ParamField>
 
 <ParamField path="tab-menu[].display-name" type="string" required={true} toc={true}>
@@ -396,7 +426,7 @@ Tabs in a `tab-menu`, directly or inside a `group`, accept these properties. The
 </ParamField>
 
 <ParamField path="tab-menu[].subtitle" type="string" toc={true}>
-  Text displayed below the name
+  Text displayed below the name in the menu
 </ParamField>
 
 <ParamField path="tab-menu[].icon" type="string" toc={true}>
@@ -404,41 +434,29 @@ Tabs in a `tab-menu`, directly or inside a `group`, accept these properties. The
 </ParamField>
 
 <ParamField path="tab-menu[].slug" type="string" toc={true}>
-  Custom URL slug for the tab
+  Custom URL slug for the menu tab
 </ParamField>
 
 <ParamField path="tab-menu[].skip-slug" type="boolean" toc={true}>
-  Exclude the tab slug from URLs
+  Exclude the menu tab slug from URLs
 </ParamField>
 
 <ParamField path="tab-menu[].hidden" type="boolean" toc={true}>
-  Hide the tab from the menu
+  Hide the menu tab from the menu. See [Hiding content](/learn/docs/navigation/hiding-content#hiding-a-section-tab-tab-variant-or-version) for details.
 </ParamField>
 
 <ParamField path="tab-menu[].default" type="boolean" toc={true}>
-  When true, this tab displays by default for the menu tab. If not specified, the first tab is used.
+  When true, this menu tab displays by default. If not specified, the first tab in the menu is used.
 </ParamField>
 
 <ParamField path="tab-menu[].viewers" type="string | list" toc={true}>
-  Role-based access control for the tab
+  Role-based access control for the menu tab
+</ParamField>
+
+<ParamField path="tab-menu[].orphaned" type="boolean" toc={true}>
+  When true, roles don't inherit from parent elements
 </ParamField>
 
 <ParamField path="tab-menu[].feature-flag" type="string | object" toc={true}>
   Conditional display configuration
 </ParamField>
-
-A `group` entry takes `group` (the column header) and a `tabs` list of tab and link entries. A link entry takes `link` (display text), `href`, and optional `icon` and `target`.
-
-<llms-only>
-### Tab menu errors
-
-`fern check` reports these errors for tab menus:
-
-- A tab in a `tab-menu` has no `- tab:` entry in `navigation`, or its entry has neither `layout` nor `variants`.
-- A tab is listed in more than one `tab-menu`, or is both in a `tab-menu` and under `tabs`.
-- The menu tab's `navigation` entry has its own `layout` or `variants`. Put pages under each menu entry's own `- tab:` entry.
-- A menu entry's tab is in `navigation`, but its menu tab isn't. Add `- tab: <menu tab>` where the menu sits in the header.
-- Two tabs in one menu get the same URL slug. Give each a different `display-name` or `slug`.
-
-`fern check` warns when a tab has a `tab-menu` but tabs aren't in the header, and when `tab-menu-column-height` is set on a tab without a `tab-menu`.
-</llms-only>
