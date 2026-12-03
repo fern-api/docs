@@ -258,12 +258,14 @@ With `FERN_AUTH_TYPE="oauth2"`, the container signs users in through any identit
 
 ### How it works
 
-1. An unauthenticated user visits a protected page and is redirected to your IdP's authorize endpoint.
-2. The user signs in with the IdP, which redirects back to the container's callback endpoint (`/api/fern-docs/oauth2/callback`) with an authorization code.
-3. The container exchanges the code at your IdP's token endpoint and reads the user's roles from a claim in the access token.
+1. An unauthenticated user visits a protected page. The container redirects them to your IdP's authorize endpoint with a random `state` and `nonce`, which it also stores in a short-lived `HttpOnly` cookie in the user's browser.
+2. The user signs in with the IdP, which redirects back to the container's callback endpoint (`/api/fern-docs/oauth2/callback`) with an authorization code. The container rejects the callback unless its `state` matches the cookie, so a login can only finish in the browser that started it.
+3. The container exchanges the code at your IdP's token endpoint and verifies the returned ID token against the IdP's signing keys (signature, issuer, audience, expiry, and `nonce`). It reads the user's roles from the ID token, and from the access token when that's a JWT carrying the same claim.
 4. The container sets a session cookie signed with `OAUTH_JWT_SECRET` and sends the user back to the page they requested.
 
 ### Configuration
+
+Set `FERN_AUTH_ISSUER` to your IdP's issuer URL. When the container starts, it reads the issuer's `/.well-known/openid-configuration` to find the authorize endpoint, token endpoint, and signing keys, so you don't configure them yourself.
 
 ```dockerfile
 FROM fernenterprise/fern-self-hosted:latest
@@ -271,10 +273,9 @@ FROM fernenterprise/fern-self-hosted:latest
 COPY fern/ /fern/
 
 ENV FERN_AUTH_TYPE="oauth2"
+ENV FERN_AUTH_ISSUER="https://idp.example.com"
 ENV FERN_AUTH_CLIENT_ID="<CLIENT ID>"
 ENV FERN_AUTH_CLIENT_SECRET="<CLIENT SECRET>"
-ENV FERN_AUTH_ENDPOINT="https://idp.example.com/oauth2/default/v1/authorize"
-ENV FERN_AUTH_TOKEN_ENDPOINT="https://idp.example.com/oauth2/default/v1/token"
 ENV FERN_AUTH_SCOPE="openid profile groups"
 ENV FERN_AUTH_ROLES_CLAIM="groups"
 ENV OAUTH_JWT_SECRET="<RANDOM STRING, AT LEAST 32 CHARACTERS>"
@@ -289,46 +290,42 @@ Authentication settings are read when the container starts, so you can also pass
 | `FERN_AUTH_TYPE` | Yes | Must be `oauth2`. |
 | `FERN_AUTH_CLIENT_ID` | Yes | The client ID of the application registered with your IdP. |
 | `FERN_AUTH_CLIENT_SECRET` | Yes | The client secret of that application. |
-| `FERN_AUTH_ENDPOINT` | Yes | Your IdP's authorize endpoint. |
-| `FERN_AUTH_TOKEN_ENDPOINT` | Yes | Your IdP's token endpoint. |
 | `OAUTH_JWT_SECRET` | Yes | Signs the docs session cookie. Must be at least 32 characters, for example the output of `openssl rand -hex 32`. Use the same value on every replica. |
+| `FERN_AUTH_ISSUER` | Yes, for roles from the ID token | Your IdP's issuer URL, exactly as it appears in the `iss` claim of its tokens. The container discovers the endpoints from it. |
+| `FERN_AUTH_ENDPOINT` | Only without `FERN_AUTH_ISSUER` | Your IdP's authorize endpoint. Overrides the discovered value. |
+| `FERN_AUTH_TOKEN_ENDPOINT` | Only without `FERN_AUTH_ISSUER` | Your IdP's token endpoint. Overrides the discovered value. |
+| `FERN_AUTH_JWKS_URI` | No | The URL of your IdP's signing keys. Overrides the discovered value. Without signing keys, the container ignores the ID token. |
+| `FERN_AUTH_TOKEN_ENDPOINT_AUTH_METHOD` | No | How the container sends the client secret to the token endpoint: `client_secret_basic` (an HTTP Basic header) or `client_secret_post` (form fields). Defaults to `client_secret_basic`, or to `client_secret_post` when that's the only method your IdP lists. |
 | `FERN_AUTH_SCOPE` | No | Space-separated scopes to request. Defaults to `openid`. |
-| `FERN_AUTH_ROLES_CLAIM` | No | The access token claim that lists the user's roles, as an array or a space-separated string. Defaults to `roles`. |
+| `FERN_AUTH_ROLES_CLAIM` | No | The claim that lists the user's roles, as an array or a space-separated string. Defaults to `roles`. |
 | `FERN_AUTH_REDIRECT` | No | The callback URL registered with your IdP. Defaults to `<docs origin>/api/fern-docs/oauth2/callback`. Set it when a proxy in front of the container changes the public host or scheme. |
 | `FERN_AUTH_LOGOUT` | No | Where to send users after they sign out of the docs, such as your IdP's logout endpoint. Without it, signing out only clears the docs session. |
 
-If a required variable is missing, or `OAUTH_JWT_SECRET` is shorter than 32 characters, the container responds with `503` instead of serving your docs.
+If a required variable is missing, discovery fails and the endpoints aren't set explicitly, or `OAUTH_JWT_SECRET` is shorter than 32 characters, the container responds with `503` instead of serving your docs. If the ID token fails verification, the login fails and no session is created.
 
-Roles from `FERN_AUTH_ROLES_CLAIM` work with [role-based access control](/learn/docs/authentication/features/rbac): a user whose access token lists `admin` can see pages whose `viewers` include `admin`.
-
-<Note>
-Roles are read only from the access token, so your IdP must issue access tokens as JWTs that include the roles claim.
-</Note>
+Roles from `FERN_AUTH_ROLES_CLAIM` work with [role-based access control](/learn/docs/authentication/features/rbac): a user whose ID token lists `admin` can see pages whose `viewers` include `admin`. Roles apply even when `FERN_AUTH_ALLOWLIST` makes every page public, so pages restricted to a role stay hidden from users without it.
 
 ### Okta example
 
-Okta's org authorization server issues access tokens that aren't meant to be read by applications, so use a [custom authorization server](https://developer.okta.com/docs/concepts/auth-servers/) such as `default`.
+Okta's standard org authorization server is enough, because the roles come from the ID token. You don't need a custom authorization server or the API Access Management add-on.
 
 1. In the Okta Admin Console, go to **Applications** > **Create App Integration** and create an **OIDC - OpenID Connect** **Web Application**.
 2. Under **Sign-in redirect URIs**, add `https://<your docs domain>/api/fern-docs/oauth2/callback`. Assign the users or groups who should have access.
-3. Go to **Security** > **API** > **Authorization Servers** and open `default` (or your own custom authorization server).
-4. On the **Claims** tab, add a claim named `groups` with **Include in token type** set to **Access Token**, **Value type** set to **Groups**, and a filter such as **Matches regex** `.*` (or a narrower filter for only the groups you use as docs roles).
-5. On the **Scopes** tab, add a `groups` scope and include it in the claim from the previous step, or set the claim to be included in any scope.
-6. Configure the container with the application's credentials and the authorization server's endpoints:
+3. On the application's **Sign On** tab, edit **OpenID Connect ID Token** and set the **Groups claim type** to **Filter**, with the claim name `groups` and a filter such as **Matches regex** `.*` (or a narrower filter for only the groups you use as docs roles).
+4. Configure the container with the application's credentials and your Okta domain as the issuer:
 
 ```dockerfile
 ENV FERN_AUTH_TYPE="oauth2"
+ENV FERN_AUTH_ISSUER="https://<your Okta domain>"
 ENV FERN_AUTH_CLIENT_ID="<OKTA CLIENT ID>"
 ENV FERN_AUTH_CLIENT_SECRET="<OKTA CLIENT SECRET>"
-ENV FERN_AUTH_ENDPOINT="https://<your Okta domain>/oauth2/default/v1/authorize"
-ENV FERN_AUTH_TOKEN_ENDPOINT="https://<your Okta domain>/oauth2/default/v1/token"
 ENV FERN_AUTH_SCOPE="openid profile groups"
 ENV FERN_AUTH_ROLES_CLAIM="groups"
-ENV FERN_AUTH_LOGOUT="https://<your Okta domain>/oauth2/default/v1/logout"
+ENV FERN_AUTH_LOGOUT="https://<your Okta domain>/oauth2/v1/logout"
 ENV OAUTH_JWT_SECRET="<RANDOM STRING, AT LEAST 32 CHARACTERS>"
 ```
 
-Okta group names become docs roles, so a user in the Okta group `partners` can see pages restricted to the `partners` role.
+Okta group names become docs roles, so a user in the Okta group `partners` can see pages restricted to the `partners` role. If you use a custom authorization server instead, set `FERN_AUTH_ISSUER` to its issuer, such as `https://<your Okta domain>/oauth2/default`.
 
 ## Page-level access control
 
