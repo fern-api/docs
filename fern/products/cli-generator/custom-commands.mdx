@@ -98,6 +98,42 @@ config:
   rootGroup: api
 ```
 
+## Keep hand-written code across regenerations
+
+`fern generate` overwrites every generated file and deletes any file that isn't listed in `.fernignore`. The generator writes a `.fernignore` that lists `cli/<binaryName>/custom.rs`.
+
+To split your commands across several files, put them in a `cli/<binaryName>/custom/` directory, declare them with `mod <name>;` in `custom.rs`, and list the directory in `.fernignore`:
+
+```text title=".fernignore"
+cli/plant/custom.rs
+cli/plant/custom/
+```
+
+`main.rs`, `sdk.rs`, and everything under `src/` are regenerated. Listing one of them in `.fernignore` keeps your edits but also stops it from picking up generator changes, such as new auth or spec wiring.
+
+<Warning>
+If the repository already has a `.fernignore`, `fern generate` uses it as-is instead of the generator's. Keep the `cli/<binaryName>/custom.rs` line in it, or regeneration resets `custom.rs` to the generated stub.
+</Warning>
+
+## Validate server variables
+
+Each variable in your spec's server URLs, such as `{region}` in `https://api.{region}.example.com`, becomes a global flag and environment variable (`--region`, `PLANT_REGION`). Before sending a request, the CLI rejects a value that isn't in the variable's `enum`, or a host value with characters that would change the host, such as `/ ? # @ :` or whitespace.
+
+For rules an `enum` can't express, register a resolver in `custom.rs`. `app.server_var` adds a variable that has no placeholder in the spec, and `app.server_url_resolver` sees every server URL with the variables the user set. It returns `Ok(None)` to keep the URL, `Ok(Some(url))` to replace it, or `Err(message)` to fail the command before anything is sent:
+
+```rust title="cli/plant/custom.rs"
+pub fn register(app: CliApp) -> CliApp {
+    app.server_var("region", Some("PLANT_REGION"), Some("Region: us1 or eu1"))
+        .server_url_resolver(|server| match server.vars.get("region").map(String::as_str) {
+            None => Ok(None),
+            Some(r @ ("us1" | "eu1")) => Ok(Some(server.url.replacen("https://api.", &format!("https://api.{r}."), 1))),
+            Some(other) => Err(format!("unknown region {other:?}")),
+        })
+}
+```
+
+Named servers (`x-fern-server-name`) don't add a `--server <name>` flag. Use `--base-url` or a server variable to choose a host.
+
 ## Things to know
 
 - **Regeneration doesn't touch `custom.rs`**, but everything it calls is regenerated from your spec. If a spec change renames an endpoint or resource, update `custom.rs` to match. `cargo build` reports every call that no longer exists.
