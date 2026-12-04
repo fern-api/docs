@@ -206,6 +206,18 @@ export function AgentConnect({ tabs, variant }: { tabs: AgentTab[]; variant?: "g
   const tab = tabs[active];
   const optionIndex = Math.min(options[active] ?? 0, tab.options.length - 1);
   const copyKey = `${active}-${optionIndex}`;
+
+  // Switching tab or option sends a pulse through the dot field behind the card (DotField
+  // listens for it on the stage). Skipped on first render.
+  const cardRef = useRef(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    cardRef.current?.closest?.(".cv-stage")?.dispatchEvent(new CustomEvent("cv-pulse"));
+  }, [copyKey]);
   const option = tab.options[optionIndex];
   const lines = option.command.split("\n");
 
@@ -221,7 +233,7 @@ export function AgentConnect({ tabs, variant }: { tabs: AgentTab[]; variant?: "g
   };
 
   return (
-    <div className={variant ? `cv-agent-card cv-agent-card--${variant}` : "cv-agent-card"} data-accent={option.icon}>
+    <div ref={cardRef} className={variant ? `cv-agent-card cv-agent-card--${variant}` : "cv-agent-card"} data-accent={option.icon}>
       <div className="cv-agent-tabs" role="tablist" aria-orientation={vertical ? "vertical" : "horizontal"} aria-label="Setup options" onKeyDown={onKeyDown}>
         {tabs.map((t, i) => (
           <button

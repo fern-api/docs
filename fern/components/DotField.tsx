@@ -19,6 +19,7 @@ const WIND_SWEEP_MS = 2600;
 const WIND_BAND = 0.09;
 const WIND_MIN_GAP_MS = 6000;
 const WIND_MAX_GAP_MS = 16000;
+const PULSE_MS = 2200;
 
 function smoothstep(edge0: number, edge1: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -38,6 +39,7 @@ export function DotField() {
     pointer: null as null | { x: number; y: number },
     wave: null as null | { start: number; x: number; y: number },
     windStart: 3000,
+    pulseStart: -1e9,
     origin: null as null | number,
     appeared: false,
   });
@@ -130,6 +132,11 @@ export function DotField() {
         s.windStart = elapsed + WIND_MIN_GAP_MS + Math.random() * (WIND_MAX_GAP_MS - WIND_MIN_GAP_MS);
       }
       const diagSpan = cols + rows * 0.6;
+      // A pulse (the card's tab or option changed) fades out over PULSE_MS. While it lasts, more
+      // dots twinkle, they twinkle brighter, and the wave and sweep light dots up as they pass.
+      const pulseT = (elapsed - s.pulseStart) / PULSE_MS;
+      const pulse = pulseT >= 0 && pulseT < 1 ? (1 - pulseT) * (1 - pulseT) : 0;
+      const twinkleCut = 0.85 - 0.3 * pulse;
 
       for (let row = 0; row < rows; row++) {
         // Distance from the bottom edge, so the field is dense at the bottom and thins upward.
@@ -154,11 +161,13 @@ export function DotField() {
 
           const seed = noise(col, row, 42);
           const lift = 1 + halo * 0.8 + wind * 0.9;
-          if (seed > 0.85) {
+          const flash = Math.min(1, wind) * pulse;
+          if (seed > twinkleCut) {
             const twinkle = Math.max(0, Math.sin(twinklePhase + seed * 120));
-            drawDot(col, row, twinkle * (0.4 + hoverAmount * 0.12), Math.min(1, appear * 0.55 * (0.4 + 0.6 * fade) * lift));
+            const progress = Math.min(1, twinkle * (0.4 + hoverAmount * 0.12 + pulse * 0.5) + flash * 0.8);
+            drawDot(col, row, progress, Math.min(1, appear * 0.55 * (0.4 + 0.6 * fade) * lift));
           } else {
-            drawDot(col, row, 0, Math.min(1, appear * 0.4 * (0.4 + 0.6 * fade) * lift));
+            drawDot(col, row, flash * 0.7, Math.min(1, appear * 0.4 * (0.4 + 0.6 * fade) * lift));
           }
         }
       }
@@ -250,6 +259,16 @@ export function DotField() {
       if ((e.target as HTMLElement).closest?.(".cv-agent-card")) return;
       s.wave = { start: performance.now() - s.origin, ...local(e) };
     };
+    // The setup card asks for a pulse when its tab or option changes: a wave out from the
+    // middle of the stage plus a wind sweep, so the whole field lights up for a moment.
+    const onPulse = () => {
+      if (s.origin == null) return;
+      const elapsed = performance.now() - s.origin;
+      s.wave = { start: elapsed, x: width / 2, y: height / 2 };
+      s.windStart = elapsed;
+      s.pulseStart = elapsed;
+    };
+    stage.addEventListener("cv-pulse", onPulse);
     stage.addEventListener("pointerenter", onEnter);
     stage.addEventListener("pointermove", onMove);
     stage.addEventListener("pointerleave", onLeave);
@@ -260,6 +279,7 @@ export function DotField() {
       cancelAnimationFrame(raf);
       io?.disconnect();
       ro?.disconnect();
+      stage.removeEventListener("cv-pulse", onPulse);
       stage.removeEventListener("pointerenter", onEnter);
       stage.removeEventListener("pointermove", onMove);
       stage.removeEventListener("pointerleave", onLeave);
