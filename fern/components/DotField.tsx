@@ -19,7 +19,10 @@ const WIND_SWEEP_MS = 2600;
 const WIND_BAND = 0.09;
 const WIND_MIN_GAP_MS = 6000;
 const WIND_MAX_GAP_MS = 16000;
-const PULSE_MS = 2200;
+const PULSE_MS = 2600;
+// Share of dots that spark during a pulse, and the window their sparks start in.
+const SPARK_SHARE = 0.6;
+const SPARK_SPREAD_MS = 900;
 
 function smoothstep(edge0: number, edge1: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -132,11 +135,20 @@ export function DotField() {
         s.windStart = elapsed + WIND_MIN_GAP_MS + Math.random() * (WIND_MAX_GAP_MS - WIND_MIN_GAP_MS);
       }
       const diagSpan = cols + rows * 0.6;
-      // A pulse (the card's tab or option changed) fades out over PULSE_MS. While it lasts, more
-      // dots twinkle, they twinkle brighter, and a scattering of the rest glow with them.
-      const pulseT = (elapsed - s.pulseStart) / PULSE_MS;
-      const pulse = pulseT >= 0 && pulseT < 1 ? (1 - pulseT) * (1 - pulseT) : 0;
+      // A pulse (the card's tab or option changed): the whole field brightens quickly and eases
+      // back over PULSE_MS, and individual dots spark one after another (each flares on its own
+      // schedule, then fades) before everything settles.
+      const pulseMs = elapsed - s.pulseStart;
+      const pulseOn = pulseMs >= 0 && pulseMs < PULSE_MS;
+      const pulse = pulseOn ? smoothstep(0, 220, pulseMs) * (1 - smoothstep(220, PULSE_MS, pulseMs)) : 0;
       const twinkleCut = 0.85 - 0.3 * pulse;
+      const sparkAt = (col: number, row: number) => {
+        if (!pulseOn || noise(col, row, 29) > SPARK_SHARE) return 0;
+        const local = (pulseMs - noise(col, row, 31) * SPARK_SPREAD_MS) / (450 + noise(col, row, 37) * 900);
+        if (local <= 0 || local >= 1) return 0;
+        const env = local < 0.12 ? local / 0.12 : (1 - (local - 0.12) / 0.88) ** 2;
+        return env * (0.7 + 0.3 * noise(col, row, 41));
+      };
 
       for (let row = 0; row < rows; row++) {
         // Distance from the bottom edge, so the field is dense at the bottom and thins upward.
@@ -160,14 +172,14 @@ export function DotField() {
           }
 
           const seed = noise(col, row, 42);
-          const lift = 1 + halo * 0.8 + wind * 0.9;
-          const flash = pulse * noise(col, row, 29);
+          const spark = sparkAt(col, row);
+          const lift = 1 + halo * 0.8 + wind * 0.9 + pulse * 0.9 + spark * 1.5;
           if (seed > twinkleCut) {
             const twinkle = Math.max(0, Math.sin(twinklePhase + seed * 120));
-            const progress = Math.min(1, twinkle * (0.4 + hoverAmount * 0.12 + pulse * 0.5) + flash * 0.8);
+            const progress = Math.max(spark, Math.min(1, twinkle * (0.4 + hoverAmount * 0.12 + pulse * 0.5)));
             drawDot(col, row, progress, Math.min(1, appear * 0.55 * (0.4 + 0.6 * fade) * lift));
           } else {
-            drawDot(col, row, flash * 0.7, Math.min(1, appear * 0.4 * (0.4 + 0.6 * fade) * lift));
+            drawDot(col, row, Math.max(spark, pulse * 0.2), Math.min(1, appear * 0.4 * (0.4 + 0.6 * fade) * lift));
           }
         }
       }
@@ -260,7 +272,7 @@ export function DotField() {
       s.wave = { start: performance.now() - s.origin, ...local(e) };
     };
     // The setup card asks for a pulse when its tab or option changes: the whole field brightens
-    // and twinkles harder for a moment, with no ripple or sweep.
+    // and dots spark across it for a moment, with no ripple or sweep.
     const onPulse = () => {
       if (s.origin == null) return;
       s.pulseStart = performance.now() - s.origin;
