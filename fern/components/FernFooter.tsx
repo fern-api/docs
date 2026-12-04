@@ -176,6 +176,51 @@ function FernStatusWidget() {
   );
 }
 
+/* ─── Language switcher (replaces the header's language selector) ─── */
+
+const LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'zh', label: '中文' },
+];
+
+/* Pages live at /learn/<path> in English and /learn/zh/<path> in Chinese. */
+function pathFor(code: string, pathname: string) {
+  const base = pathname.replace(/^\/learn\/zh(?=\/|$)/, '/learn');
+  if (code === 'en') return base;
+  return base.replace(/^\/learn(?=\/|$)/, `/learn/${code}`);
+}
+
+function LanguageSwitcher() {
+  const [current, setCurrent] = useState('en');
+
+  useEffect(() => {
+    setCurrent(/^\/learn\/zh(\/|$)/.test(window.location.pathname) ? 'zh' : 'en');
+  }, []);
+
+  const onChange = (e: any) => {
+    const code = e.target.value;
+    const { pathname, search, hash } = window.location;
+    window.location.assign(pathFor(code, pathname) + search + hash);
+  };
+
+  return (
+    <label className="fern-cf-lang">
+      <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21c-2.5-2.6-3.75-5.6-3.75-9S9.5 5.6 12 3z" />
+      </svg>
+      <select className="fern-cf-lang-select" value={current} onChange={onChange} aria-label="Language">
+        {LANGUAGES.map((l) => (
+          <option key={l.code} value={l.code}>{l.label}</option>
+        ))}
+      </select>
+      <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </label>
+  );
+}
+
 /* ─── Footer Component ─── */
 
 export default function FernFooter() {
@@ -337,6 +382,48 @@ export default function FernFooter() {
           width: fit-content;
         }
 
+        .fern-cf-brand {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 1.25rem;
+        }
+
+        .fern-cf-lang {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          gap: 0.375rem;
+          height: 2rem;
+          padding: 0 0.625rem;
+          border: 1px solid var(--grayscale-a5);
+          border-radius: 9999px;
+          color: var(--grayscale-a11);
+          cursor: pointer;
+          transition: border-color 150ms ease, color 150ms ease;
+        }
+
+        .fern-cf-lang:hover,
+        .fern-cf-lang:focus-within {
+          border-color: var(--grayscale-a7);
+          color: var(--grayscale-a12);
+        }
+
+        .fern-cf-lang-select {
+          appearance: none;
+          border: 0;
+          background: transparent;
+          color: inherit;
+          font: inherit;
+          font-size: 0.875rem;
+          cursor: pointer;
+          outline: none;
+        }
+
+        .fern-cf-lang-select option {
+          color: initial;
+        }
+
         /* Dark mode toggling */
         .fern-cf-light { display: block; }
         .fern-cf-dark { display: none; }
@@ -414,14 +501,18 @@ export default function FernFooter() {
 
       <footer className="fern-cf">
         <div className="fern-cf-top">
-          <a className="fern-cf-logo" href="https://buildwithfern.com" aria-label="Built with Fern">
-            <span className="fern-cf-light">
-              <BuiltWithFernLight className="fern-cf-logo-img" />
-            </span>
-            <span className="fern-cf-dark">
-              <BuiltWithFernDark className="fern-cf-logo-img" />
-            </span>
-          </a>
+          <div className="fern-cf-brand">
+            <a className="fern-cf-logo" href="https://buildwithfern.com" aria-label="Built with Fern">
+              <span className="fern-cf-light">
+                <BuiltWithFernLight className="fern-cf-logo-img" />
+              </span>
+              <span className="fern-cf-dark">
+                <BuiltWithFernDark className="fern-cf-logo-img" />
+              </span>
+            </a>
+
+            <LanguageSwitcher />
+          </div>
 
           <div className="fern-cf-status">
             <FernStatusWidget />

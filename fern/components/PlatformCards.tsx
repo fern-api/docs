@@ -9,11 +9,13 @@ export function PlatformCard({
   title,
   description,
   href,
+  badge,
   children,
 }: {
   title: string;
   description: string;
   href: string;
+  badge?: string;
   children?: any;
 }) {
   return (
@@ -24,6 +26,7 @@ export function PlatformCard({
       <div className="pc-text">
         <span className="pc-title">
           {title}
+          {badge ? <span className="pc-badge">{badge}</span> : null}
           <span className="pc-arrow" aria-hidden="true">
             →
           </span>

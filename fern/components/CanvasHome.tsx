@@ -253,7 +253,7 @@ export function AgentConnect({ tabs, variant }: { tabs: AgentTab[]; variant?: "g
           )}
         </div>
         <div className="cv-agent-cmd">
-          {/* A tab with a single option (Agent onboarding) has nothing to pick. */}
+          {/* A tab with a single option has nothing to pick. */}
           {tab.options.length > 1 ? (
             <div className="cv-agent-select">
               <AgentPicker
