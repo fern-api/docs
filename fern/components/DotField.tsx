@@ -133,7 +133,7 @@ export function DotField() {
       }
       const diagSpan = cols + rows * 0.6;
       // A pulse (the card's tab or option changed) fades out over PULSE_MS. While it lasts, more
-      // dots twinkle, they twinkle brighter, and the wave and sweep light dots up as they pass.
+      // dots twinkle, they twinkle brighter, and a scattering of the rest glow with them.
       const pulseT = (elapsed - s.pulseStart) / PULSE_MS;
       const pulse = pulseT >= 0 && pulseT < 1 ? (1 - pulseT) * (1 - pulseT) : 0;
       const twinkleCut = 0.85 - 0.3 * pulse;
@@ -161,7 +161,7 @@ export function DotField() {
 
           const seed = noise(col, row, 42);
           const lift = 1 + halo * 0.8 + wind * 0.9;
-          const flash = Math.min(1, wind) * pulse;
+          const flash = pulse * noise(col, row, 29);
           if (seed > twinkleCut) {
             const twinkle = Math.max(0, Math.sin(twinklePhase + seed * 120));
             const progress = Math.min(1, twinkle * (0.4 + hoverAmount * 0.12 + pulse * 0.5) + flash * 0.8);
@@ -259,14 +259,11 @@ export function DotField() {
       if ((e.target as HTMLElement).closest?.(".cv-agent-card")) return;
       s.wave = { start: performance.now() - s.origin, ...local(e) };
     };
-    // The setup card asks for a pulse when its tab or option changes: a wave out from the
-    // middle of the stage plus a wind sweep, so the whole field lights up for a moment.
+    // The setup card asks for a pulse when its tab or option changes: the whole field brightens
+    // and twinkles harder for a moment, with no ripple or sweep.
     const onPulse = () => {
       if (s.origin == null) return;
-      const elapsed = performance.now() - s.origin;
-      s.wave = { start: elapsed, x: width / 2, y: height / 2 };
-      s.windStart = elapsed;
-      s.pulseStart = elapsed;
+      s.pulseStart = performance.now() - s.origin;
     };
     stage.addEventListener("cv-pulse", onPulse);
     stage.addEventListener("pointerenter", onEnter);

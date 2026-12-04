@@ -146,7 +146,7 @@ function FernStatusWidget() {
       rel="noopener noreferrer"
       style={{ textDecoration: 'none', color: 'inherit' }}
     >
-      <div style={{
+      <div className="fern-cf-status-pill" style={{
         display: 'flex',
         alignItems: 'center',
         gap: '0.5rem',
@@ -291,6 +291,11 @@ export default function FernFooter() {
         }
 
         .fern-cf-soc2:hover {
+          background-color: var(--grayscale-a4);
+        }
+
+        /* The status link gets the same pill hover as the Soc 2 badge next to it. */
+        .fern-cf-status-pill:hover {
           background-color: var(--grayscale-a4);
         }
 

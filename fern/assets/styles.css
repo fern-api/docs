@@ -657,31 +657,30 @@ button[class~="bg-(color:--accent)"]:hover {
       grid-row: 3 / 5;
     }
 
-    /* Each product card fills its two spec rows, with a larger title. */
+    /* Each product card sits at the top of its two spec rows with a larger title. Its 8px top
+       padding puts the icon level with the spec tile beside it (a 32px tile centered in a 50px
+       row), and the same padding below keeps the hover fill even around the content. */
     > a[href="/learn/docs"],
     > a[href="/learn/sdks"],
     > a[href="/learn/cli-generator"],
     > a[href="/learn/mcp-generator"] {
-      .fern-product-item {
-        height: 100%;
-      }
+      align-self: start;
 
-      /* The icon-and-text group sits in the middle of the card; within it, the icon lines up
-         with the top of the title. */
       .fern-selection-item {
-        height: 100%;
-        align-items: center;
-        padding-top: 0.5rem;
-        padding-bottom: 0.5rem;
+        align-items: flex-start;
+        padding-top: 8px;
+        padding-bottom: 8px;
 
         > div {
           align-items: flex-start;
         }
       }
 
+      /* The image sits 4px below the title's top; lift it so both start on the same line. */
       .fern-selection-item-icon {
         height: auto;
         align-items: flex-start;
+        transform: translateY(-4px);
       }
 
       .fern-selection-item-title {
@@ -730,7 +729,8 @@ button[class~="bg-(color:--accent)"]:hover {
       grid-row: 5;
       /* 1rem lower than the row, along with the tools, so it clears the products' hover fill. */
       margin: 0.5rem -0.5rem -0.5rem;
-      border-radius: var(--rz-radius-lg);
+      /* Concentric with the items' 10px hover fill, 0.5rem inside it. */
+      border-radius: calc(var(--rz-radius-lg) + 0.5rem);
       background-color: var(--rz-bg-inset);
     }
 
@@ -792,6 +792,12 @@ button[class~="bg-(color:--accent)"]:hover {
   }
 }
 
+/* At every width: the menu lists the four specs on their own, so the "API Definitions" overview
+   entry is left out (the desktop grid also drops Home). */
+.fern-product-selector-radio-group > a[href="/learn/api-definitions"] {
+  display: none;
+}
+
 /* Product icons: Hairline-style flat tiles with Fern design-system glyphs, inverted for dark mode. */
 .fern-product-selector-radio-group img[src*="ps-"] {
   width: 44px;
@@ -800,6 +806,12 @@ button[class~="bg-(color:--accent)"]:hover {
 }
 
 :is(.dark) .fern-product-selector-radio-group img[src*="ps-"] {
+  filter: invert(1) brightness(0.92);
+}
+
+/* The mobile product button shows the product's `icon` (a currentColor SVG). As an <img> it can't
+   inherit a color and draws black, so in dark mode flip it to light like the tiles above. */
+:is(.dark) .product-dropdown-trigger .fern-selection-item-icon img {
   filter: invert(1) brightness(0.92);
 }
 
@@ -3297,8 +3309,11 @@ samp,
 /* Below the desktop breakpoint the page panel is the whole app: header, panel, changelog and
    footer all take the page fill. */
 @media (max-width: 1023px) {
+  /* The hairline under the header belongs to the header, so it stays put while the page (and
+     the panel's own top edge) scrolls away under the sticky contents bar. */
   #fern-header {
     background-color: var(--rz-bg-page) !important;
+    border-bottom: 1px solid var(--rz-border-default) !important;
   }
 
   /* No card and no scroll area of its own: the content grows with the page and the page is the
@@ -3309,7 +3324,7 @@ samp,
     max-height: none;
     overflow: visible;
     margin: 0;
-    border-width: 1px 0 0;
+    border-width: 0;
     border-radius: 0;
   }
 
@@ -3318,9 +3333,10 @@ samp,
     background-color: var(--rz-bg-page);
   }
 
-  /* The page scrolls now (not the panel), so the contents bar sticks below the fixed header. */
+  /* The page scrolls now (not the panel), so the contents bar sticks below the fixed header and
+     its 1px hairline. */
   :root [data-body-theme="canvas"] .toc-mobile-bar {
-    top: var(--header-height);
+    top: calc(var(--header-height) + 1px);
   }
 
   :root [data-body-theme="canvas"] .fern-layout-changelog {
@@ -3419,8 +3435,9 @@ samp,
     align-items: stretch;
   }
 
+  /* The changelog's wrapper has no flex-1 of its own, so grow it explicitly or it stays 1px. */
   :root [data-body-theme="canvas"] .canvas-wrapper.canvas-wrapper > .fern-layout-content-wrapper {
-    flex-basis: 1px;
+    flex: 1 1 1px;
   }
 
   /* Below the width where the TOC collapses into a bar, the bar sticks at the same height as the
@@ -3538,17 +3555,21 @@ samp,
   }
 
   /* Changelog pages render outside the canvas wrapper; give them the same panel. Their TOC column is empty. */
-  :root [data-body-theme="canvas"] main:has(> .fern-layout-changelog) > #fern-toc {
+  /* Single entries nest the panel inside a content wrapper, so match it at any depth. */
+  :root [data-body-theme="canvas"] main:has(.fern-layout-changelog) > #fern-toc {
     display: none;
   }
 
+  /* Like the canvas card, the panel's left edge is the sidebar divider: no left border or
+     left corners. */
   :root [data-body-theme="canvas"] .fern-layout-changelog {
     flex: 1 1 0;
     min-width: 0;
     margin: 0 max(12px, calc((100vw - var(--page-width)) / 2)) 12px 0;
     padding: 2rem;
     border: 1px solid var(--rz-border-default);
-    border-radius: var(--rz-radius-xl);
+    border-left-width: 0;
+    border-radius: 0 var(--rz-radius-xl) var(--rz-radius-xl) 0;
     background: var(--rz-bg-page);
   }
 }
@@ -3981,6 +4002,11 @@ body:has(.cv-home) .fern-layout-guide > article > header {
   background: color-mix(in srgb, var(--cv-accent) 88%, white);
 }
 
+/* The Fern CLI tab takes Fern blue, so the stage and its dots change color with the tab. */
+.cv-stage:has([data-tab="fern-cli"]) {
+  --cv-accent: #0090ff;
+}
+
 .cv-stage:has([data-accent="claude"]) {
   --cv-accent: #d97757;
 }
@@ -4389,7 +4415,7 @@ body:has(.cv-home) .fern-layout-guide > article > header {
 
 /* "New" badge on MCP Generator: product menu title, home sidebar link, and the home page card. */
 .fern-product-selector-radio-group > a[href="/learn/mcp-generator"] .fern-selection-item-title::after,
-#fern-sidebar a[href="/learn/mcp-generator/get-started/overview"] .fern-sidebar-link-title-inner::after,
+#fern-sidebar a[href="/learn/mcp-generator/get-started/overview"][title="MCP Generator"] .fern-sidebar-link-title-inner::after,
 .pc-badge {
   content: "New";
   display: inline-block;
@@ -4405,8 +4431,9 @@ body:has(.cv-home) .fern-layout-guide > article > header {
   vertical-align: 0.125em;
 }
 
-/* The language switcher lives in the footer (components/FernFooter.tsx), not the header. */
-#fern-header .fern-language-selector {
+/* The language switcher lives in the footer (components/FernFooter.tsx), not the header or the
+   mobile menu. */
+.fern-language-selector {
   display: none !important;
 }
 
@@ -4461,3 +4488,11 @@ body:has(.cv-home) .fern-layout-guide > article > header {
   border-bottom: 0;
 }
 
+
+/* Long dotted parameter names (settings.search.default-filter-by-current-product) break onto the
+   next line instead of pushing the page wider than a phone screen. */
+.fern-api-property-key {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
