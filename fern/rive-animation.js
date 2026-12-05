@@ -16,8 +16,9 @@
         } = config;
 
         const canvas = document.querySelector(canvasSelector);
-        if (!canvas) {
-            console.warn(`Canvas not found: ${canvasSelector}`);
+        // A canvas may not be rendered yet (components mount after this script runs); the
+        // component calls window.fernInitRive() once it mounts.
+        if (!canvas || canvas._riveInstance) {
             return;
         }
 
@@ -315,6 +316,8 @@
         // switchRiveThemes(false); // Switch to light theme
     }
 
+    window.fernInitRive = initializeAnimations;
+
     // Cleanup function to dispose of Rive instances
     function cleanupRiveInstances() {
         document.querySelectorAll('canvas[id$="rive-canvas"]').forEach(canvas => {
@@ -420,8 +423,9 @@
         const initialIsDark = detectSiteTheme();
         switchAllRiveThemes(initialIsDark);
         
-        // Watch for class changes on html element
-        const observer = new MutationObserver((mutations) => {
+        // Watch for class changes on html element (once, however often init runs)
+        if (window._fernRiveThemeObserver) return window._fernRiveThemeObserver;
+        const observer = window._fernRiveThemeObserver = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
                 if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
                     const isDark = detectSiteTheme();
