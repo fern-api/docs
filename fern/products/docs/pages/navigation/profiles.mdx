@@ -4,7 +4,7 @@ subtitle: Publish one set of pages as several editions
 description: Write a page once and publish it in several editions. Profiles swap in each edition's product name, CLI command, or other values.
 ---
 
-A profile is a named set of values, such as a product name or CLI command. Write `${NAME}` in a page, and Fern swaps in the value from the profile. Give each product, version, or tab its own profile, and one page shows the right values in every edition, with no copies to maintain. The [two-product example](#example-two-product-editions) walks through a site from the profile definitions to the rendered pages.
+A profile is a named set of values, such as a product name or CLI command. Write `${NAME}` in a page, and Fern swaps in the value from the profile. Give each product, version, or tab its own profile, and one page shows the right values in every edition, with no copies to maintain. To include a sentence, table row, or heading in only some editions, wrap it in a [conditional](#conditional-content). The [two-product example](#example-two-product-editions) walks through a site from the profile definitions to the rendered pages.
 
 ## Define profiles
 
@@ -68,6 +68,34 @@ Run `${CLI} install`.
 When both product files list `install.mdx`, Fern builds one page per product, each at its own URL. Each edition also gets its own canonical URL and sitemap entry, so search engines index every edition. Copies of a page with identical values (or no values) share one canonical URL. Under Enterprise, the page reads "Install Acme Enterprise" and "Run `acme-ent install`".
 
 Values fill page content and frontmatter, navigation titles, navbar links, the announcement banner, and footer text. Search, Markdown output, and [`llms.txt`](/learn/docs/ai-features/llms-txt) get the same filled text. Endpoint and webhook descriptions from an API definition aren't filled.
+
+## Conditional content
+
+Wrap content in `{% if %}` tags that test a profile value to include it in only some editions. Fern resolves the tags at build time, so each edition's page, table of contents, frontmatter, search records, Markdown output, and `llms.txt` contain only that edition's content. Conditionals require Fern CLI 5.239.1 or later.
+
+```mdx pages/install.mdx
+Install the `${CLI}` command-line tool{% if PRODUCT == 'Acme Enterprise' %}, then activate your license{% endif %}.
+
+| Command | Description |
+| --- | --- |
+| `${CLI} login` | Sign in |
+{% if PRODUCT == 'Acme Enterprise' %}
+| `${CLI} license activate` | Activate your Enterprise license |
+{% endif %}
+
+{% if PRODUCT == 'Acme Enterprise' %}
+## Connect to your license server
+{% else %}
+## Upgrade to Enterprise
+{% endif %}
+```
+
+Under Community, the page skips the license step and the `license activate` row, and its table of contents lists only "Upgrade to Enterprise". A tag alone on its line is removed with the line, so table rows and list items stay contiguous. Tags inside code blocks resolve too, so code samples can differ per edition.
+
+- **Tags**: `{% if %}`, `{% elif %}` (also written `elseif` or `elsif`), `{% else %}`, and `{% endif %}`. Blocks can nest.
+- **Conditions**: `==`, `!=`, `and`, `or`, `not`, parentheses, quoted strings, and `true` or `false`. A bare name, such as `{% if BETA %}`, is true unless its value is empty, `0`, or `false`.
+
+Fern resolves a block only when its condition names at least one value in the page's profile. Other names in that condition count as empty. A block that names no profile value, such as a Jinja or Liquid code sample, stays as written, and so does a malformed block: an unclosed `{% if %}`, a condition Fern can't parse, `{% else if %}` in place of `{% elif %}`, or text after `endif`. Conditionals resolve before `${NAME}` placeholders are filled and have no effect on pages without a profile.
 
 ## Which profile applies
 
