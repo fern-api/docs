@@ -71,6 +71,134 @@
     }
   });
 
+  // Open the consent manager's Shadow DOM so we can patch layout and hover issues in
+  // Postman's shared cm.css (clipped button focus ring, border-color hover flash, and
+  // the language list overlapping the footer).
+  var CM_STYLE_OVERRIDES = [
+    '.modal-container {',
+    '  display: flex;',
+    '  flex-direction: column;',
+    '  overflow: hidden;',
+    '  max-width: 440px;',
+    '  max-height: 75vh;',
+    '  padding: 20px 24px 16px 24px;',
+    '  border: 1px solid rgba(0, 0, 0, 0.14);',
+    '  border-radius: 12px;',
+    '  background-color: #ffffff;',
+    '  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);',
+    '  backdrop-filter: none;',
+    '  -webkit-backdrop-filter: none;',
+    '}',
+    '.modal-container-inner {',
+    '  display: flex;',
+    '  flex-direction: column;',
+    '  min-height: 0;',
+    '  max-height: 100%;',
+    '  padding-bottom: 0;',
+    '  gap: 12px;',
+    '}',
+    '.inner-container {',
+    '  flex: 1 1 auto;',
+    '  min-height: 0;',
+    '  overflow-y: auto;',
+    '  margin-bottom: 0 !important;',
+    '  padding: 2px 2px 4px 2px;',
+    '}',
+    '.footer-container {',
+    '  position: relative;',
+    '  bottom: auto;',
+    '  left: auto;',
+    '  flex-shrink: 0;',
+    '  height: auto;',
+    '  min-height: 20px;',
+    '  padding: 4px 28px 0 28px;',
+    '}',
+    '.language-button {',
+    '  top: 50%;',
+    '  bottom: auto;',
+    '  right: 0;',
+    '  transform: translateY(-50%);',
+    '}',
+    '.language-button svg:hover {',
+    '  fill: #111111 !important;',
+    '  opacity: 0.7;',
+    '}',
+    '.accept-or-reject-all-button-row {',
+    '  gap: 8px;',
+    '  margin-top: 8px;',
+    '}',
+    '.accept-or-reject-all-button-row button:not(:first-of-type) {',
+    '  margin-left: 0;',
+    '}',
+    '.button {',
+    '  min-height: 34px;',
+    '  width: auto;',
+    '  flex: 1 1 0;',
+    '  padding: 6px 10px;',
+    '  border-radius: 6px;',
+    '  background-color: #111111;',
+    '  border: 1px solid #111111;',
+    '  transition: none;',
+    '}',
+    '.button:hover {',
+    '  background-color: #2e2e32;',
+    '  border: 1px solid #2e2e32;',
+    '}',
+    '.button-base-text {',
+    '  transition: none;',
+    '}',
+    'button:focus, a:focus {',
+    '  outline: none;',
+    '}',
+    'button:focus-visible, a:focus-visible {',
+    '  outline: 2px solid rgba(51, 157, 255, 0.7);',
+    '  outline-offset: 2px;',
+    '}',
+    '.language-options-container {',
+    '  height: auto;',
+    '  gap: 2px;',
+    '}',
+    '.language-item-container {',
+    '  padding: 6px 10px;',
+    '}',
+    '.complete-options-toggle-close, .do-not-sell-explainer-close {',
+    '  top: 14px;',
+    '  right: 14px;',
+    '}',
+    '@media (min-width: 640px) {',
+    '  .modal-container {',
+    '    padding: 24px 28px 18px 28px;',
+    '  }',
+    '  .button {',
+    '    flex: 1 1 0;',
+    '    width: auto;',
+    '  }',
+    '  .accept-or-reject-all-button-row button:not(:first-of-type) {',
+    '    margin-left: 0;',
+    '  }',
+    '}'
+  ].join('\n');
+
+  var injectConsentStyles = function () {
+    var container = document.getElementById('transcend-consent-manager');
+    var root = container && container.shadowRoot;
+    if (!root || root.getElementById('fern-transcend-ui-overrides')) {
+      return;
+    }
+    var style = document.createElement('style');
+    style.id = 'fern-transcend-ui-overrides';
+    style.textContent = CM_STYLE_OVERRIDES;
+    root.appendChild(style);
+  };
+
+  var transcend = (self.transcend = self.transcend || {
+    readyQueue: [],
+    ready: function (callback) {
+      this.readyQueue.push(callback);
+    }
+  });
+  transcend.ready(injectConsentStyles);
+
   if (document.querySelector('script[src*="transcend-cdn.com"]')) {
     return;
   }
@@ -80,6 +208,7 @@
   script.setAttribute('data-cfasync', 'false');
   script.setAttribute('data-local-sync', 'allow-network-observable');
   script.setAttribute('data-more-choices-view', 'CompleteOptionsToggles');
+  script.setAttribute('data-ui-shadow-root', 'open');
   script.setAttribute('data-sites', sites);
 
   var firstScript = document.getElementsByTagName('script')[0];
