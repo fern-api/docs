@@ -157,6 +157,7 @@
     '.language-options-container {',
     '  height: auto;',
     '  gap: 2px;',
+    '  padding-top: 24px;',
     '}',
     '.language-item-container {',
     '  padding: 6px 10px;',
@@ -225,7 +226,10 @@
     var viewState = tm && typeof tm.getViewState === 'function' ? tm.getViewState() : null;
     var modal = root.querySelector('.modal-container');
     var existing = root.getElementById('fern-cm-back-button');
-    var showBack = viewState === 'CompleteOptionsToggles' || viewState === 'CompleteOptions';
+    var showBack =
+      viewState === 'CompleteOptionsToggles' ||
+      viewState === 'CompleteOptions' ||
+      viewState === 'LanguageOptions';
     if (modal) {
       modal.classList.toggle('fern-cm-has-back', showBack);
     }
@@ -250,6 +254,11 @@
       btn.title = 'Go back';
       btn.innerHTML = BACK_ARROW_SVG;
       btn.addEventListener('click', function () {
+        var nativeBack = root.querySelector('.bottom-menu-container button.bottom-menu-item');
+        if (nativeBack) {
+          nativeBack.click();
+          return;
+        }
         if (window.transcend && typeof window.transcend.showConsentManager === 'function') {
           window.transcend.showConsentManager({ viewState: 'AcceptOrRejectAll' });
         }
