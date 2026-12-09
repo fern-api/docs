@@ -197,6 +197,9 @@
     '.fern-cm-back-button-solo {',
     '  right: 14px;',
     '}',
+    '.modal-container.fern-cm-has-back .bottom-menu-container button.bottom-menu-item {',
+    '  display: none;',
+    '}',
     '@media (min-width: 640px) {',
     '  .modal-container {',
     '    padding: 24px 28px 18px 28px;',
@@ -220,15 +223,18 @@
   var syncBackButton = function (root) {
     var tm = window.transcend;
     var viewState = tm && typeof tm.getViewState === 'function' ? tm.getViewState() : null;
+    var modal = root.querySelector('.modal-container');
     var existing = root.getElementById('fern-cm-back-button');
     var showBack = viewState === 'CompleteOptionsToggles' || viewState === 'CompleteOptions';
+    if (modal) {
+      modal.classList.toggle('fern-cm-has-back', showBack);
+    }
     if (!showBack) {
       if (existing) {
         existing.remove();
       }
       return;
     }
-    var modal = root.querySelector('.modal-container');
     if (!modal) {
       return;
     }
