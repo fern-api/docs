@@ -5,15 +5,23 @@ on:
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
+    inputs:
+      locale:
+        description: 'Locale to sync (e.g. zh, ja, or all)'
+        required: false
+        default: 'all'
+        type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   sync:
+    # Remove or update this check if you copy this workflow into your own repository.
     if: github.repository == 'fern-api/docs'
     name: Update stale translations
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,39 +40,56 @@ jobs:
       - name: Find and re-translate stale translation files
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LOCALE_FILTER: ${{ inputs.locale || 'all' }}
         run: |
-          set -euo pipefail
-
-          # For each zh translation file, check if its EN source has a newer
-          # commit than the zh file. If so, the translation is stale.
-          export STALE_EN_FILES=""
-          for zh_file in $(find fern/translations/zh/products -name '*.mdx' 2>/dev/null); do
-            en_file="fern/${zh_file#fern/translations/zh/}"
-            [ -f "$en_file" ] || continue
-
-            en_date=$(git log -1 --format=%ct -- "$en_file" 2>/dev/null || echo 0)
-            zh_date=$(git log -1 --format=%ct -- "$zh_file" 2>/dev/null || echo 0)
-
-            if [ "$en_date" -gt "$zh_date" ]; then
-              echo "Stale: $zh_file (EN updated $(date -d @"$en_date" -u +%Y-%m-%d), zh last updated $(date -d @"$zh_date" -u +%Y-%m-%d))"
-              STALE_EN_FILES="$STALE_EN_FILES $en_file"
-            fi
-          done
-          export STALE_EN_FILES
-
-          if [ -z "$STALE_EN_FILES" ]; then
-            echo "No stale translation files found"
-            exit 0
-          fi
-
           python3 << 'PYEOF'
-          import os, sys, time
+          import os
+          import subprocess
+          import sys
+          import time
+          from datetime import datetime, timezone
+          from pathlib import Path
+
           import anthropic
 
-          SYSTEM_PROMPT = """You are translating Fern developer documentation from English to Simplified Chinese (zh).
+          # Configure each locale maintained under fern/translations/<locale>/.
+          LOCALES = {
+              "zh": {
+                  "name": "Simplified Chinese",
+                  "example_title": ("Getting started", "开始使用"),
+                  "terminology_notes": (
+                      "For technical terms commonly kept in English in Chinese tech docs, "
+                      "keep them in English or use the standard Chinese translation with the "
+                      "English term in parentheses on first use. Examples:\n"
+                      "   - SDK, API, CLI, MDX, YAML, JSON, OpenAPI, gRPC → keep in English\n"
+                      "   - endpoint → 端点 or keep as endpoint\n"
+                      "   - middleware → 中间件"
+                  ),
+              },
+              "ja": {
+                  "name": "Japanese",
+                  "example_title": ("Getting started", "はじめに"),
+                  "terminology_notes": (
+                      "Use natural, polite Japanese technical documentation style (です/ます). "
+                      "Keep standard acronyms and identifiers in English and use standard "
+                      "Japanese technical terms where idiomatic. Examples:\n"
+                      "   - SDK, API, CLI, MDX, YAML, JSON, OpenAPI, gRPC → keep in English\n"
+                      "   - endpoint → エンドポイント\n"
+                      "   - middleware → ミドルウェア"
+                  ),
+              },
+          }
+
+          MODEL = "claude-sonnet-4-20250514"
+          TRANSLATION_SUBDIRS = ("products", "snippets")
+
+
+          def build_system_prompt(locale_code: str, cfg: dict) -> str:
+              en_ex, localized_ex = cfg["example_title"]
+              return f"""You are translating Fern developer documentation from English to {cfg["name"]} ({locale_code}).
 
           Rules:
-          1. Translate ALL prose, headings, frontmatter (title, description, sidebar-title, headline), callout text, and step titles to Chinese.
+          1. Translate ALL prose, headings, frontmatter (title, description, sidebar-title, headline), callout text, and step titles to {cfg["name"]}.
           2. DO NOT translate:
              - Code blocks (content inside ``` fences)
              - Component tag names (<Steps>, <Accordion>, <Note>, <Frame>, <CodeBlock>, <Tabs>, <Tab>, etc.)
@@ -76,62 +101,135 @@ jobs:
              - <llms-only> and <llms-ignore> tags (keep them as-is)
              - Content inside <llms-only> blocks (keep in English as it's for AI agents)
           3. Translate component prop values ONLY when they contain human-readable display text:
-             - Translate: title="Getting started" → title="开始使用"
+             - Translate: title="{en_ex}" → title="{localized_ex}"
              - Do NOT translate: href="/learn/docs/...", src="./image.png", language="python"
           4. Keep the same MDX structure, whitespace, and formatting as the original.
           5. Keep frontmatter YAML structure exactly the same (same keys, just translate values).
-          6. For technical terms commonly kept in English in Chinese tech docs, keep them in English or use the standard Chinese translation with the English term in parentheses on first use. Examples:
-             - SDK, API, CLI, MDX, YAML, JSON, OpenAPI, gRPC → keep in English
-             - endpoint → 端点 or keep as endpoint
-             - middleware → 中间件
+          6. {cfg["terminology_notes"]}
           7. Output ONLY the translated MDX content. No explanations, no markdown fences around the output."""
 
+
+          def git_last_commit_ts(path: Path) -> int:
+              result = subprocess.run(
+                  ["git", "log", "-1", "--format=%ct", "--", str(path)],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              out = result.stdout.strip()
+              return int(out) if out.isdigit() else 0
+
+
+          def format_date(ts: int) -> str:
+              return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+
+
+          def find_stale_files(locale_code: str) -> list[tuple[Path, Path]]:
+              locale_root = Path("fern/translations") / locale_code
+              if not locale_root.is_dir():
+                  print(f"[{locale_code}] Directory {locale_root} not found; skipping")
+                  return []
+
+              stale: list[tuple[Path, Path]] = []
+              for subdir in TRANSLATION_SUBDIRS:
+                  base = locale_root / subdir
+                  if not base.is_dir():
+                      continue
+                  for translated_file in sorted(base.rglob("*.mdx")):
+                      rel = translated_file.relative_to(locale_root)
+                      en_file = Path("fern") / rel
+                      if not en_file.is_file():
+                          continue
+
+                      en_ts = git_last_commit_ts(en_file)
+                      tr_ts = git_last_commit_ts(translated_file)
+                      if en_ts > tr_ts:
+                          print(
+                              f"[{locale_code}] Stale: {translated_file} "
+                              f"(EN updated {format_date(en_ts)}, {locale_code} last updated {format_date(tr_ts)})"
+                          )
+                          stale.append((en_file, translated_file))
+              return stale
+
+
+          locale_filter = os.environ.get("LOCALE_FILTER", "all").strip()
+          if locale_filter == "all" or not locale_filter:
+              target_locales = list(LOCALES.keys())
+          elif locale_filter in LOCALES:
+              target_locales = [locale_filter]
+          else:
+              print(f"Unknown locale '{locale_filter}'. Configured: {', '.join(LOCALES)}", file=sys.stderr)
+              sys.exit(1)
+
+          stale_by_locale: dict[str, list[tuple[Path, Path]]] = {}
+          for locale_code in target_locales:
+              stale_files = find_stale_files(locale_code)
+              if stale_files:
+                  stale_by_locale[locale_code] = stale_files
+
+          if not stale_by_locale:
+              print("No stale translation files found")
+              sys.exit(0)
+
           client = anthropic.Anthropic()
-          stale = os.environ.get("STALE_EN_FILES", "").split()
-          updated = 0
+          updated_locales: list[str] = []
+          total_updated = 0
+          total_stale = sum(len(files) for files in stale_by_locale.values())
 
-          for en_file in stale:
-              zh_file = "fern/translations/zh/" + en_file.removeprefix("fern/")
-              with open(en_file) as f:
-                  en_content = f.read()
+          for locale_code, files in stale_by_locale.items():
+              cfg = LOCALES[locale_code]
+              system_prompt = build_system_prompt(locale_code, cfg)
+              locale_updated = 0
 
-              print(f"Translating: {en_file} -> {zh_file}")
-              try:
-                  resp = client.messages.create(
-                      model="claude-sonnet-4-20250514",
-                      max_tokens=16000,
-                      system=SYSTEM_PROMPT,
-                      messages=[{"role": "user", "content": f"Translate this MDX documentation page to Simplified Chinese:\n\n{en_content}"}],
-                  )
-                  zh_content = resp.content[0].text
+              for en_file, translated_file in files:
+                  en_content = en_file.read_text(encoding="utf-8")
+                  print(f"[{locale_code}] Translating: {en_file} -> {translated_file}")
+                  try:
+                      resp = client.messages.create(
+                          model=MODEL,
+                          max_tokens=16000,
+                          system=system_prompt,
+                          messages=[
+                              {
+                                  "role": "user",
+                                  "content": f"Translate this MDX documentation page to {cfg['name']}:\n\n{en_content}",
+                              }
+                          ],
+                      )
+                      translated_content = resp.content[0].text
+                      translated_file.parent.mkdir(parents=True, exist_ok=True)
+                      if not translated_content.endswith("\n"):
+                          translated_content += "\n"
+                      translated_file.write_text(translated_content, encoding="utf-8")
+                      locale_updated += 1
+                      total_updated += 1
+                      time.sleep(1)
+                  except Exception as exc:
+                      print(f"  ERROR translating {en_file} ({locale_code}): {exc}", file=sys.stderr)
 
-                  os.makedirs(os.path.dirname(zh_file), exist_ok=True)
-                  with open(zh_file, "w") as f:
-                      f.write(zh_content)
-                      if not zh_content.endswith("\n"):
-                          f.write("\n")
-                  updated += 1
-                  time.sleep(1)
-              except Exception as e:
-                  print(f"  ERROR translating {en_file}: {e}", file=sys.stderr)
+              if locale_updated > 0:
+                  updated_locales.append(locale_code)
+              print(f"[{locale_code}] Updated {locale_updated}/{len(files)} translation files")
 
-          print(f"Updated {updated}/{len(stale)} translation files")
-          if updated > 0:
-              with open(os.environ["GITHUB_ENV"], "a") as f:
-                  f.write("stale_found=true\n")
+          print(f"Updated {total_updated}/{total_stale} translation files across {updated_locales}")
+          if total_updated > 0:
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+                  env_file.write("stale_found=true\n")
+                  env_file.write(f"updated_locales={','.join(updated_locales)}\n")
           PYEOF
 
       - name: Commit and push
         if: env.stale_found == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATED_LOCALES: ${{ env.updated_locales }}
         run: |
-          git add fern/translations/zh/
+          git add fern/translations/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: re-translate stale zh translations for updated EN pages
+          git commit -m "chore: re-translate stale translations (${UPDATED_LOCALES}) for updated EN pages
 
-          Automatically re-translates zh translation files whose EN source was
+          Automatically re-translates translation files whose EN source was
           updated, keeping pre-computed translations in sync with the latest
           English content."
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
