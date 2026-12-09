@@ -79,7 +79,7 @@
     '  display: flex;',
     '  flex-direction: column;',
     '  overflow: hidden;',
-    '  max-width: 440px;',
+    '  max-width: 460px;',
     '  max-height: 75vh;',
     '  padding: 20px 24px 16px 24px;',
     '  border: 1px solid rgba(0, 0, 0, 0.14);',
@@ -144,8 +144,21 @@
     '  background-color: #2e2e32;',
     '  border: 1px solid #2e2e32;',
     '}',
+    '.fern-cm-secondary-button {',
+    '  background-color: #ffffff;',
+    '  border: 1px solid rgba(0, 0, 0, 0.22);',
+    '  color: #111111;',
+    '}',
+    '.fern-cm-secondary-button .button-base-text {',
+    '  color: #111111;',
+    '}',
+    '.fern-cm-secondary-button:hover {',
+    '  background-color: #f3f3f5;',
+    '  border: 1px solid rgba(0, 0, 0, 0.32);',
+    '}',
     '.button-base-text {',
     '  transition: none;',
+    '  white-space: nowrap;',
     '}',
     'button:focus, a:focus {',
     '  outline: none;',
@@ -198,7 +211,10 @@
     '.fern-cm-back-button-solo {',
     '  right: 14px;',
     '}',
-    '.modal-container.fern-cm-has-back .bottom-menu-container button.bottom-menu-item {',
+    '.modal-container.fern-cm-has-back .bottom-menu-container button.bottom-menu-item,',
+    '.modal-container.fern-cm-has-more-btn .bottom-menu-container button.bottom-menu-item,',
+    '.modal-container.fern-cm-has-back .bottom-menu-container .bottom-menu-item-container:has(> button.bottom-menu-item),',
+    '.modal-container.fern-cm-has-more-btn .bottom-menu-container .bottom-menu-item-container:has(> button.bottom-menu-item) {',
     '  display: none;',
     '}',
     '@media (min-width: 640px) {',
@@ -230,8 +246,43 @@
       viewState === 'CompleteOptionsToggles' ||
       viewState === 'CompleteOptions' ||
       viewState === 'LanguageOptions';
+    var showMoreBtn = viewState === 'AcceptOrRejectAll';
     if (modal) {
       modal.classList.toggle('fern-cm-has-back', showBack);
+      modal.classList.toggle('fern-cm-has-more-btn', showMoreBtn);
+    }
+    var existingMore = root.getElementById('fern-cm-more-choices-button');
+    if (showMoreBtn) {
+      var row = root.querySelector('.accept-or-reject-all-button-row');
+      var nativeMore = root.querySelector('.bottom-menu-container button.bottom-menu-item');
+      var label = (nativeMore && nativeMore.textContent && nativeMore.textContent.trim()) || 'More choices';
+      if (row) {
+        if (!existingMore) {
+          existingMore = document.createElement('button');
+          existingMore.id = 'fern-cm-more-choices-button';
+          existingMore.type = 'button';
+          existingMore.className = 'button fern-cm-secondary-button';
+          var span = document.createElement('span');
+          span.className = 'button-base-text';
+          span.textContent = label;
+          existingMore.appendChild(span);
+          existingMore.addEventListener('click', function () {
+            var target = root.querySelector('.bottom-menu-container button.bottom-menu-item');
+            if (target) {
+              target.click();
+              return;
+            }
+            if (window.transcend && typeof window.transcend.showConsentManager === 'function') {
+              window.transcend.showConsentManager({ viewState: 'CompleteOptionsToggles' });
+            }
+          });
+          row.appendChild(existingMore);
+        } else if (existingMore.firstChild && existingMore.firstChild.textContent !== label) {
+          existingMore.firstChild.textContent = label;
+        }
+      }
+    } else if (existingMore) {
+      existingMore.remove();
     }
     if (!showBack) {
       if (existing) {
