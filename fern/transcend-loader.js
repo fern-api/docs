@@ -170,7 +170,11 @@
     '.language-options-container {',
     '  height: auto;',
     '  gap: 2px;',
-    '  padding-top: 24px;',
+    '  padding-top: 8px;',
+    '}',
+    '.fern-cm-lang-title {',
+    '  margin: 0 32px 4px 32px;',
+    '  text-align: center;',
     '}',
     '.language-item-container {',
     '  padding: 6px 10px;',
@@ -217,7 +221,8 @@
     '.modal-container.fern-cm-has-back .bottom-menu-container button.bottom-menu-item,',
     '.modal-container.fern-cm-has-more-btn .bottom-menu-container button.bottom-menu-item,',
     '.modal-container.fern-cm-has-back .bottom-menu-container .bottom-menu-item-container:has(> button.bottom-menu-item),',
-    '.modal-container.fern-cm-has-more-btn .bottom-menu-container .bottom-menu-item-container:has(> button.bottom-menu-item) {',
+    '.modal-container.fern-cm-has-more-btn .bottom-menu-container .bottom-menu-item-container:has(> button.bottom-menu-item),',
+    '.modal-container.fern-cm-is-lang .language-button {',
     '  display: none;',
     '}',
     '@media (min-width: 640px) {',
@@ -245,14 +250,38 @@
     var viewState = tm && typeof tm.getViewState === 'function' ? tm.getViewState() : null;
     var modal = root.querySelector('.modal-container');
     var existing = root.getElementById('fern-cm-back-button');
+    var isLangView = viewState === 'LanguageOptions';
     var showBack =
       viewState === 'CompleteOptionsToggles' ||
       viewState === 'CompleteOptions' ||
-      viewState === 'LanguageOptions';
+      isLangView;
     var showMoreBtn = viewState === 'AcceptOrRejectAll';
     if (modal) {
       modal.classList.toggle('fern-cm-has-back', showBack);
       modal.classList.toggle('fern-cm-has-more-btn', showMoreBtn);
+      modal.classList.toggle('fern-cm-is-lang', isLangView);
+    }
+    var existingLangTitle = root.getElementById('fern-cm-lang-title');
+    if (isLangView) {
+      var inner = root.querySelector('.inner-container');
+      var langBtn = root.querySelector('.language-button');
+      var langTitleText =
+        (langBtn && (langBtn.getAttribute('aria-label') || '').trim()) || 'Switch language';
+      if (inner) {
+        if (!existingLangTitle) {
+          existingLangTitle = document.createElement('p');
+          existingLangTitle.id = 'fern-cm-lang-title';
+          existingLangTitle.setAttribute('role', 'heading');
+          existingLangTitle.setAttribute('aria-level', '2');
+          existingLangTitle.className = 'text-title fern-cm-lang-title';
+          existingLangTitle.textContent = langTitleText;
+          inner.insertBefore(existingLangTitle, inner.firstChild);
+        } else if (existingLangTitle.textContent !== langTitleText) {
+          existingLangTitle.textContent = langTitleText;
+        }
+      }
+    } else if (existingLangTitle) {
+      existingLangTitle.remove();
     }
     var existingMore = root.getElementById('fern-cm-more-choices-button');
     if (showMoreBtn) {
