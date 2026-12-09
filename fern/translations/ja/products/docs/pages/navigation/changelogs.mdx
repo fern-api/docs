@@ -1,0 +1,327 @@
+---
+title: 変更履歴ページ
+subtitle: タグ付け、検索、RSSを使って、プロジェクトの変更を時系列で記録します
+description: Fernで変更履歴ページを設定する方法を説明します。エントリファイル、タイムライン・クラシック・ブログの各レイアウト、タグによるフィルタリング、RSSフィードについて解説します。
+---
+
+
+変更履歴は、日付付きのエントリを表示するナビゲーション項目です。`changelog`キーにフォルダを指定すると、そのフォルダ内のすべてのMarkdownファイルがエントリになり、日付ごとにグループ化されます。検索とタグによるフィルタリングも標準で利用できます。変更履歴は、独立したタブとして、またはサイドバーの項目として、セクションを配置できる場所であればどこにでも配置できます。
+
+<Frame
+    caption="プロジェクトの進化に合わせて、ユーザーに最新情報を届けましょう"
+    background="subtle"
+  >
+  <video
+    src="assets/changelog-timeline.mp4"
+    autoPlay
+    loop
+    playsInline
+    muted
+>
+</video>
+  </Frame>
+
+## 変更履歴を設定する
+
+<Steps>
+<Step title="`changelog`フォルダを追加する">
+
+プロジェクトに`changelog`フォルダを追加します。このフォルダ名は必ず`changelog`にしてください。ほかの名前ではFernが認識しません。
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="fern.config.json" />
+    <File name="docs.yml" />
+    <Folder name="changelog" defaultOpen highlighted>
+      <File name="2024-07-08.md" />
+      <File name="2024-07-31.mdx" />
+    </Folder>
+  </Folder>
+</Files>
+
+<Note>
+`changelog`フォルダ内のサブディレクトリはサポートされていません。すべての変更履歴エントリファイルは、`changelog`フォルダの直下に配置する必要があります。
+</Note>
+
+</Step>
+<Step title="`docs.yml`で参照する">
+
+`docs.yml`でフォルダを参照します。変更履歴は、独立したタブとして、またはナビゲーション内のセクションとして配置できます。
+
+`blog:`は、トップレベルとタブレベルの両方で`changelog:`のエイリアスです。動作、URL、フィードは同じですが、ナビゲーションタイトルの既定値が`Changelog`ではなく`Blog`になります。
+
+<Tabs>
+<Tab title="タブとして">
+<CodeBlock title="docs.yml">
+```yaml {8-11,17}
+tabs:
+  guides:
+    display-name: Guides
+    icon: light book-open
+  api:
+    display-name: API Reference
+    icon: light code
+  changelog:
+    display-name: Changelog
+    icon: light clock
+    changelog: ./changelog
+
+navigation:
+  - tab: guides
+    layout:
+      ...
+  - tab: changelog
+```
+</CodeBlock>
+
+ElevenLabsの変更履歴で、実際の表示例を[確認できます](https://elevenlabs.io/docs/changelog)。
+</Tab>
+<Tab title="セクションとして">
+<CodeBlock title="docs.yml">
+```yaml {9-11}
+navigation:
+  - section: Introduction
+    contents:
+      - page: Authentication
+        path: ./pages/authentication.mdx
+      - page: Versioning
+        path: ./pages/versioning.mdx
+  - api: API Reference
+  - changelog: ./changelog
+    title: Release Notes
+    slug: api-release-notes
+```
+</CodeBlock>
+
+<Note>
+セクションレベルの変更履歴は、`api`エントリ内にネスト**できません**。
+</Note>
+</Tab>
+</Tabs>
+
+</Step>
+</Steps>
+
+## 複数プロダクトサイト向けのサイトレベルの変更履歴
+
+[プロダクト](/learn/docs/navigation/products)を使用しているサイトでは、`docs.yml`のトップレベルに`changelog`キーを指定すると、すべてのプロダクトで共有される単一の変更履歴を追加できます。この変更履歴はプロダクトのスラッグプレフィックスなしで`/changelog`に配信され、プロダクトスイッチャーには表示されません。
+
+<CodeBlock title="docs.yml">
+```yaml {6-7}
+products:
+  - display-name: Ferns
+    path: ./products/ferns.yml
+  - display-name: Cacti
+    path: ./products/cacti.yml
+changelog:
+  changelog: ./changelog
+```
+</CodeBlock>
+
+トップレベルの`changelog`キーは、`navigation`内の変更履歴と同じオプション(`title`、`slug`、`icon`など)を受け付けます。このキーには`products`が必要です。`products`のないサイトでは、`fern check`がエラーとして報告します。
+
+## 変更履歴エントリを書く
+
+各エントリは、`changelog`フォルダ内の1つのMarkdownファイルです。
+
+<Steps>
+<Step title="日付付きのファイルを作成する">
+
+ファイル名には、次のいずれかの形式でエントリの日付を使用します。Fernはこの日付に基づいてエントリを時系列に並べます。
+
+- MM-DD-YYYY(例: 10-06-2024)
+- MM-DD-YY(例: 10-06-24)
+- YYYY-MM-DD(例: 2024-04-21)
+
+`.md`と`.mdx`の両方がサポートされています。エントリ内でFernの組み込み[コンポーネントライブラリ](/learn/docs/writing-content/components/overview)を活用するには、`.mdx`を使用してください。
+
+</Step>
+<Step title="エントリの内容を書く">
+
+エントリはMarkdownで記述します。トップレベルの`##`見出しごとにタイムライン上の個別のカードになるため、1つの日付付きファイルで同じ日の複数の更新を記載できます。
+
+<Markdown src="/products/docs/snippets/changelog-example.mdx" />
+
+</Step>
+<Step title="タグを追加する">
+
+タグを使用すると、読者はタイムラインを特定のトピックに絞り込めます。タグは各エントリカードとフィルターバーにバッジとして表示され、クリックするとフィルタリングされたタイムラインにリンクします。
+
+機能の種類、プロダクト領域、リリース段階、影響を受けるプラットフォーム、ユーザーへの影響など、読者が検索しそうな、具体的で説明的なタグを使用してください。タグはファイルごとにフロントマターで指定することも、見出しの下でエントリごとに指定することもできます。エントリごとのタグは、そのエントリのカードではフロントマターのタグを置き換えます。独自のタグを持たないエントリは、フロントマターのタグを継承します。
+
+<AccordionGroup>
+<Accordion title="ファイルごとのタグ(フロントマター)">
+
+ファイルのYAMLフロントマターに`tags`配列を追加すると、その日付のすべてのエントリにタグを付けられます。
+
+<CodeBlock>
+```mdx fern/changelog/2024-07-31.mdx
+---
+tags: ["plants-api", "breaking-change", "inventory-management"]
+---
+
+## New plant endpoints
+
+Added `POST /plant` to add a plant to your inventory.
+
+## Bug fixes
+
+Resolved an issue with inventory counts.
+```
+</CodeBlock>
+
+</Accordion>
+<Accordion title="エントリごとのタグ">
+
+各`##`見出しの直下に`<ChangelogTags>`コンポーネントを配置すると、個々のエントリにタグを付けられます。
+
+<CodeBlock>
+```mdx fern/changelog/2024-07-31.mdx
+## New plant endpoints
+<ChangelogTags>plants-api, inventory-management</ChangelogTags>
+
+Added `POST /plant` to add a plant to your inventory.
+
+## Bug fixes
+<ChangelogTags>bug-fix</ChangelogTags>
+
+Resolved an issue with inventory counts.
+```
+</CodeBlock>
+
+`<ChangelogTags>`は、カンマ区切りの子要素または`tags`プロパティ(`<ChangelogTags tags={["plants-api", "inventory-management"]} />`)を受け付けます。
+
+</Accordion>
+</AccordionGroup>
+
+<Note>
+フィルターUIは、[変更履歴フィルターのCSSセレクター](/learn/docs/customization/css-selectors-reference#changelog-filter-components)を使ってカスタマイズできます。これらのセレクターは、タグが設定されている場合にのみ適用されます。
+</Note>
+
+</Step>
+<Step title="概要ページを追加する(任意)">
+
+`changelog`フォルダに`overview.mdx`ファイルを追加すると、変更履歴の先頭に概要を表示できます。主要なテーマの要約、外部のリリースノートへのリンク、個別のエントリを読む前の背景説明などに便利です。このファイルがある場合、変更履歴エントリの一覧の上に自動的に表示されます。
+
+</Step>
+</Steps>
+
+## レイアウトをカスタマイズする
+
+変更履歴は3つのレイアウトをサポートしています。
+
+- `timeline`(既定) — プレーンテキストの抜粋を含む簡潔なエントリカードの検索可能なタイムラインです。トップレベルの`##`見出しごとに1枚のカードが表示されます。
+- `classic` — コードの書式、コピーボタン、リンクを保持したまま、完全なエントリをインラインで積み重ねて表示します。
+- `blog` — エントリファイルごとに1枚のカードを表示するブログ形式の一覧です。変更履歴ごとの上書き設定としてのみ利用できます。
+
+### サイト全体の設定
+
+すべての変更履歴の既定のレイアウトを[`docs.yml`で](/learn/docs/configuration/site-level-settings#layoutchangelog-layout)設定します。
+
+<CodeBlock title="docs.yml">
+```yaml
+layout:
+  changelog-layout: classic
+```
+</CodeBlock>
+
+### 変更履歴ごとの上書き
+
+サイト全体のレイアウトを1つの変更履歴だけ上書きするには、その変更履歴の`overview.mdx`のフロントマターに`layout`プロパティを追加します。
+
+<CodeBlock title="changelog/overview.mdx">
+```mdx
+---
+layout: classic
+---
+
+Release history for the self-hosted Docker image.
+```
+</CodeBlock>
+
+変更履歴ごとの上書き設定は、サイト全体の`layout.changelog-layout`設定よりも優先されます。
+
+## ブログレイアウト
+
+`blog`レイアウトでは、日付付きのエントリファイルごとに1枚のカードが表示されます。
+
+<Frame caption="ブログのカード、タグフィルター、検索。投稿ページには著者のバイラインが表示されます。[ライブサンプルサイト](https://blog.docs.buildwithfern.com/blog)をご覧ください。" background="subtle">
+  <video
+    src="assets/blog.mp4"
+    autoPlay
+    loop
+    playsInline
+    muted
+>
+</video>
+</Frame>
+
+変更履歴フォルダの`overview.mdx`のフロントマターに`layout: blog`を設定します。既定のカードグリッドには`blog-layout: grid`を、画像をテキストの横に配置した全幅の行表示には`blog-layout: list`を使用します。
+
+<CodeBlock title="changelog/overview.mdx">
+```mdx
+---
+layout: blog
+blog-layout: list
+authors:
+  garden-editor:
+    name: Garden editor
+    role: Horticulture
+---
+
+Updates from the Fern Garden team.
+```
+</CodeBlock>
+
+概要のフロントマターにある任意の`authors`マップで、IDを指定して著者を登録できます。各著者には`name`が必須で、`role`、`avatar`、`url`を含めることもできます。
+
+各エントリファイルは、フロントマターで独自の投稿メタデータを設定します。
+
+<Accordion title="投稿のプロパティ">
+<ParamField path="title" type="string" required={false} default="Entry title">
+  投稿のタイトルを設定します。
+</ParamField>
+
+<ParamField path="slug" type="string" required={false} default="Date-derived URL">
+  投稿のURLを上書きします。値は、サイトのベース(該当する場合はプロダクトまたはバージョンのベース)を基準とした完全なスラッグです。そのため、`/blog`のブログ配下の投稿には`slug: blog/my-post`と指定する必要があります。`blog/`プレフィックスを省略すると、投稿はブログ配下ではなく`/my-post`で公開されます。
+</ParamField>
+
+<ParamField path="tags" type="list of strings" required={false}>
+  投稿にタグを追加します。
+</ParamField>
+
+<ParamField path="description" type="string" required={false} default="First ~200 characters of the body">
+  カードの抜粋を設定します。`subtitle`と`excerpt`も使用でき、優先順位はこの順です。
+</ParamField>
+
+<ParamField path="thumbnail" type="string" required={false}>
+  カードとヒーローに使用する画像のパスです。`image`も使用できます。
+</ParamField>
+
+<ParamField path="author" type="string | object" required={false}>
+  概要の`authors`レジストリのキー、または`name`、`role`、`avatar`、`url`を持つインラインの著者オブジェクトを指定します。`authors`には、どちらの形式のリストも指定できます。
+</ParamField>
+
+<ParamField path="draft" type="boolean" required={false} default="false">
+  投稿を一覧から除外します。`hidden: true`も同じ動作をします。
+</ParamField>
+</Accordion>
+
+## リンクと共有
+
+各変更履歴エントリには固有のURLがあり、ユーザーを直接案内できます。例: `https://elevenlabs.io/docs/changelog/2025/3/31`
+
+検索クエリは`?q=`URLパラメーターと同期されるため、検索結果をリンクとして共有できます。
+
+## RSSフィード
+
+変更履歴には自動的にRSSフィードが付属しており、ユーザーは更新情報を購読できます。RSSフィードにアクセスするには、変更履歴のパスの末尾に`.rss`を付けます。例: `https://elevenlabs.io/docs/changelog.rss`。AtomフィードとJSONフィードは、それぞれ`.atom`と`.json`で利用できます。
+
+フィードを利用するには、変更履歴のURLパスに次のいずれかのセグメントが含まれている必要があります: `blog`、`blogs`、`posts`、`changelog`、`changelogs`、`release-notes`、`releasenotes`、`whats-new`、`whatsnew`。これら以外のパスになる変更履歴については、`fern check`がエラーを報告します。
+
+## エージェントアクセス
+
+Fernは、すべての変更履歴に対して、機械可読な2つのエンドポイントを公開しています。
+
+- `/changelog.md` — 公開されている最新20件のエントリを集約したMarkdownドキュメントを返します。先頭には概要ページ(未設定の場合は`# <title>`見出し)が置かれます。完全な形式については、Markdownアクセスガイドの[変更履歴ページ](/learn/docs/ai-features/markdown#changelog-pages)を参照してください。
+- `/changelog/llms.txt` — 公開されているすべてのエントリを、エントリ本文を含めずに`## Entries`見出しの下に一覧表示します。エージェントは、この完全なインデックスをもとに必要なエントリを取得できます。

@@ -1,0 +1,193 @@
+---
+title: ゲストとしてFernを試す
+description: Fernアカウントなしで、一時的なゲストセッションを使ってOpenAPI仕様からドキュメントサイトを公開したりSDKを生成したりし、その成果物を組織に引き継ぐ(クレームする)方法を説明します。
+---
+
+import { TryFernDocs } from "@/components/TryFernDocs";
+
+Fern CLIは、Fernアカウントなしでドキュメントを公開したりSDKを生成したりできます。`fern generate`に`--guest`を追加すると、CLIは専用のゲスト組織を持つ一時的なゲストセッションを開始します。ドキュメントは一時サイトに公開され、SDKはプロジェクトにダウンロードされます。成果物を保持するには、セッションの有効期限が切れる前に、そのセッションを組織にクレームしてください。
+
+ゲストモードはコーディングエージェント向けに作られています。エージェントがCLIを実行し、クレームリンクの手前で停止します。ドキュメントサイトまたはSDKのクレームは、ブラウザでご自身で行います。
+
+## コーディングエージェントを使う
+
+Claude Code、Cursor、Codex、Devinなどのエージェントに、OpenAPI仕様を渡してドキュメントサイトまたはSDKの作成を依頼します。最良の結果を得るには、まず `npx skills add fern-api/skills --all` で[Fernエージェントスキル](/learn/docs/ai-features/agent-skills)をインストールしてください。
+
+<Prompt
+  title="OpenAPI仕様からドキュメントサイトを作成する"
+  actions={["cursor"]}
+>
+I have this OpenAPI spec `./openapi.yml` and I need to create a docs website for this spec using Fern. Can you do this for me?
+</Prompt>
+
+<Prompt
+  title="OpenAPI仕様からSDKを生成する"
+  actions={["cursor"]}
+>
+I have this OpenAPI spec `./openapi.yml` and I need to generate an SDK for this using Fern. Can you do this for me?
+</Prompt>
+
+エージェントは`fern`フォルダーを作成し、`fern check`を実行してから、`fern generate --docs --guest`または`fern generate --guest`を実行します。その後、一時サイトのURL、またはSDKの出力パスとビルドリンクに加えて、クレームリンクとセッションの有効期限を報告します。成果物をクレームするには、[成果物をクレームする](#claim-the-work)に進んでください。
+
+## ブラウザで試す
+
+何もインストールせずにゲストモードを試すには、以下のカードを使用します。ご自身のOpenAPI仕様をドロップするか、Plant StoreのサンプルAPIを追加してから、ドキュメントサイトの公開、TypeScript SDKの生成、またはその両方を行います。各ビルドはFernのサーバー上で実行され、実行中はビルドログが表示され、最後にクレームリンクが表示されます。作成した成果物を保持するには、[成果物をクレームする](#claim-the-work)に進んでください。
+
+<TryFernDocs />
+
+<llms-only>
+The web version of this page has an interactive card here that publishes a docs site and generates a TypeScript SDK from an uploaded OpenAPI spec or the Plant Store sample API. To do the same from a terminal, follow the steps in the next section.
+</llms-only>
+
+## 自分で実行する
+
+<Steps>
+  <Step title="Fernプロジェクトを作成する">
+
+  CLIをインストールし、`fern`フォルダーを作成します。ドキュメントの場合は[ドキュメントのクイックスタート](/learn/docs/getting-started/quickstart)に従ってください。SDKの場合は[SDKのクイックスタート](/learn/sdks/overview/quickstart)に従ってください。この時点では、`fern.config.json`の`organization`はプロジェクトに名前を付けるだけのものです。
+
+  </Step>
+  <Step title="ゲストとして公開または生成する">
+
+  <Tabs>
+    <Tab title="ドキュメント">
+
+    ```bash
+    fern generate --docs --guest
+    ```
+
+    CLIは、`fern.config.json`の`organization`と`docs.yml`の`instances` URLを無視して、サイトを`https://temp-<id>.docs.buildwithfern.com`のURLに公開します。サイト上のバナーには、未クレームであることと有効期限が表示されます。
+
+    CLIはサイトと一緒に`fern`フォルダーもアップロードします。そのため、サイトをクレームした後にGitHubリポジトリを接続すると、そのフォルダーがリポジトリにコミットされます。アップロードせずに公開するには、`--no-source`を追加してください。
+
+    </Tab>
+    <Tab title="SDK">
+
+    ```bash
+    fern generate --guest
+    ```
+
+    CLIは各SDKを出力パスに書き込みます。ゲストはSDKのダウンロードのみ可能です。GitHubやパッケージレジストリに公開するターゲットがあると、実行は失敗します。`--preview`を追加してすべてのターゲットを`fern/.preview/<generator>/`に書き込むか、ターゲットの出力をローカルファイルに設定してください。生成されるコードでは、`fern.config.json`の`organization`に由来する名前が維持されます。
+
+    出力には公開ビルドページへのビルドリンクが含まれ、そこから7日間SDKをダウンロードできます。同じ入力で再実行すると、使用量を消費せずに完了済みのビルドが返されます。
+
+    </Tab>
+  </Tabs>
+
+  最初の`--guest`実行では、セッションID、ゲスト組織、有効期限、クレームリンクが出力されます。
+
+  ```txt
+  Started guest session gs_7416b9841b13 as organization guest-6dd35d51ee9e (expires 11/14/2026, 12:23:08 AM).
+  Claim it to keep this work: https://dashboard.buildwithfern.com/claim/gs_7416b9841b13?from=sdk#...
+  ```
+
+  クレームリンクはパスワードのように扱ってください。`#`以降の部分は秘密情報であり、このリンクを知っている人は誰でもセッションをクレームできます。
+
+  </Step>
+  <Step title="成果物をクレームする">
+
+  クレームリンクを開き、Fern Dashboardにサインインします。**Organization**で**New**を選択して組織IDを入力するか、**Existing**を選択して自分が管理している組織を選びます。次に、ドキュメントのURL(`<slug>.docs.buildwithfern.com`)、または組織内で一意になるSDK名を入力し、クレームボタンを選択します。たとえば、新しい組織の場合は **Create `<organization>` and claim** です。
+
+  <Tabs>
+    <Tab title="ドキュメント">
+      <Frame caption="新しい組織へのドキュメントサイトのクレーム">
+        <img src="./images/claim-docs-site.png" alt="Organization、Organization ID、Docs URLの各フィールドがある「Keep your docs site」ページ" width="450px" />
+      </Frame>
+    </Tab>
+    <Tab title="SDK">
+      <Frame caption="新しい組織へのSDKのクレーム">
+        <img src="./images/claim-sdk.png" alt="Organization、Organization ID、SDK nameの各フィールドがある「Keep your SDKs」ページ" width="450px" />
+      </Frame>
+    </Tab>
+  </Tabs>
+
+  代わりにターミナルからクレームするには、サインインして同じリポジトリで[`fern claim`](/learn/cli-api-reference/cli-reference/general-commands#fern-claim)を実行します。
+
+  ```bash
+  fern login
+  fern claim
+  ```
+
+  デフォルトでは、`fern claim`はゲスト組織をご自身の組織に変換します。自分が管理している既存の組織に成果物を移動するには、`--org <organization>`を渡してください。いずれの場合も、クレームにはサインイン済みのユーザーが必要なため、エージェントが代行することはできません。
+
+  クレームリンクと同様に、`fern claim`はドキュメントサイトとSDKビルドを組織に移動し、一時サイトのバナーとゲストの有効期限を削除します。クレームページと同じように名前を選択するには、サイトの`<slug>.docs.buildwithfern.com`アドレスに`--docs-url <slug>`を、SDKに`--sdk-name <name>`を渡します。
+
+  ```bash
+  fern claim --org <organization> --docs-url <slug>
+  ```
+
+  クレーム後、CLIは`fern.config.json`がその組織を指すように更新します。`docs.yml`にインスタンスが1つだけある場合は、そのインスタンスのURLもクレームしたサイトに設定されるため、次回の`fern generate --docs`でそのサイトが更新されます。その後、ゲストセッションは削除されます。以降の実行では、`--guest`なしで`fern login`または`FERN_TOKEN`を使用します。
+
+  サイトやSDKの移動に失敗した場合(たとえばドキュメントURLがすでに使用されている場合など)でも、クレーム自体は有効であり、ゲストセッションは保持されます。必要に応じて別の名前を指定して`fern claim`を再実行し、移動を再試行してください。
+
+  </Step>
+  <Step title="GitHubを接続する">
+
+  <Tabs>
+    <Tab title="ドキュメント">
+
+    サイトは組織のドキュメント一覧に、まず**Publishing**、続いて**Live**として`<slug>.docs.buildwithfern.com`に表示されます。以前の`temp-<id>`のURLは、30日間そこにリダイレクトされます。
+
+    クレームしたサイトは、アカウントで公開したサイトと同じく、組織内の通常のFernサイトです。[GitHubの接続](/learn/dashboard/configuration/github-repo)や[カスタムドメインの追加](/learn/dashboard/configuration/custom-domains)ができ、GitHubを接続した後は[Fern Editor](/learn/docs/writing-content/fern-editor)で編集することもできます。
+
+    リポジトリからサイトを管理するには、サイトの概要を開き、**Connect GitHub**を選択します。リポジトリを作成するか既存のものを選び、[Fern GitHub App](/learn/dashboard/configuration/github-repo)と共有します。Fernは`fern`フォルダー、公開ワークフロー、READMEを`main`にコミットします。以降は、編集はプルリクエストで行い、マージするとサイトが公開されます。
+
+    </Tab>
+    <Tab title="SDK">
+
+    SDKは、組織のSDKページに**Download**と**Publish to GitHub**とともに表示されます。**Publish to GitHub**を選択し、リポジトリを作成するか既存のものを選んで、[Fern GitHub App](/learn/dashboard/configuration/github-repo)と共有します。FernはSDKを`main`にプッシュします。
+
+    仕様が変更されたときにCIからSDKを再生成するには、SDKのカードで**Set up Fern repository**を選択します。Fernは`fern`フォルダー、再生成ワークフロー、READMEを、選択したリポジトリにコミットします。
+
+    </Tab>
+  </Tabs>
+
+  共有後にダイアログでFernがリポジトリを認識できないと表示された場合は、ダイアログで**Reconnect GitHub**を選択するか、GitHubを再認可してください。
+
+  </Step>
+</Steps>
+
+## 有効期限
+
+| 対象 | 有効期間 |
+| --- | --- |
+| ゲストセッションとそのクレームリンク | 作成から3時間 |
+| 一時サイト | セッションの有効期限まで。サイト上のバナーに正確な時刻が表示されます。 |
+| SDKビルドとその公開ビルドページ | ビルドから7日間 |
+| クレームリンクを開いたときの許可 | 10分間、1回のみ使用可能。クレームページを長時間開いたままにした場合は、リンクを開き直してください。 |
+| ドキュメントのクレーム後の一時URLのリダイレクト | 30日間 |
+
+セッションの残り時間が1時間未満になるとCLIが警告を表示し、期限をまたぐ実行は失敗します。クレームした成果物は組織内に残り、有効期限はなくなります。
+
+## 使用制限
+
+| 制限 | デフォルト |
+| --- | --- |
+| セッションあたりのSDKビルドユニット数 | 1。ビルド内の各ターゲットが1ユニットを消費するため、2言語のビルドでは最初の言語の後で停止します。 |
+| セッションあたりのドキュメント公開回数 | 2 |
+| 新規セッション | 1マシンあたり1日1回、IPアドレスあたり1時間に3回および1日に3回 |
+| 一時サイトのサイズ | 200ページおよび50 MB |
+| 一時サイトあたりの公開回数 | 20 |
+| 新規一時サイト | IPアドレスあたり1時間に10件 |
+
+実行されなかったビルドはユニットを消費しません。セッションの上限に達すると、CLIは`GUEST_LIMIT_REACHED`で失敗しますが、セッションの成果物は保持されます。続行するには、セッションをクレームするかログインしてください。
+
+## コマンドとオプション
+
+| コマンドまたはオプション | 説明 |
+| --- | --- |
+| [`fern init --guest`](/learn/cli-api-reference/cli-reference/general-commands#guest) | アカウントなしでセットアップウィザードを実行します。ドキュメントを一時サイトに公開し、SDKを生成して、最後にクレームリンクを表示します。ターミナルが必要です。 |
+| [`fern generate --guest`](/learn/cli-api-reference/cli-reference/sdk-commands#guest) | ゲストセッションでSDKを生成し、出力パスに書き込みます。 |
+| [`fern generate --docs --guest`](/learn/cli-api-reference/cli-reference/docs-commands#guest) | ゲストセッションでドキュメントを一時サイトに公開します。 |
+| `--no-source` | `--docs --guest`と併用すると、`fern`フォルダーをアップロードせずに公開します。 |
+| `--new-session` | `--guest`と併用すると、新しいゲストセッションとゲスト組織を開始します。以前のゲストの成果物は引き継がれません。 |
+| [`fern claim [--org <organization>]`](/learn/cli-api-reference/cli-reference/general-commands#fern-claim) | このリポジトリのゲストセッションをクレームし、そのドキュメントサイトとSDKビルドを組織に移動します。`fern login`が必要です。 |
+| `--docs-url <slug>` | `fern claim`と併用すると、クレームしたドキュメントサイトに`<slug>.docs.buildwithfern.com`のアドレスを付与します。 |
+| `--sdk-name <name>` | `fern claim`と併用すると、クレームしたSDKに組織内での名前を付けます。 |
+| [`fern whoami`](/learn/cli-api-reference/cli-reference/general-commands#fern-whoami) | 使用中のログイン、`FERN_TOKEN`、またはゲストセッションを、セッションのID、組織、有効期限とともに表示します。 |
+
+CLIはセッションを`fern/.guest-session`に記録し(このファイルはgitignoreされます)、認証情報を`~/.fern/guest-sessions/`に保存します。同じリポジトリで以降に`--guest`を付けて実行すると、このセッションが再利用されます。
+
+`--guest`は`--local`や`--runner`と組み合わせることはできません。`FERN_TOKEN`が設定されている場合やログイン情報が保存されている場合でも実行されます。その場合、実行にはゲストセッションが使用され、アカウントには影響せず、CLIがその旨を表示します。アカウントを使用するには、`--guest`を外してください。
+
+`--new-session`は、セッションの期限が切れた場合、取り消された場合、またはすでにクレームされた場合にのみ使用してください。制限エラーが出た後は、新しいセッションが1日の制限にカウントされるため、代わりにセッションをクレームしてください。

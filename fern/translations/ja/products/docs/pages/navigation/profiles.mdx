@@ -1,0 +1,192 @@
+---
+title: プロファイル
+subtitle: 1セットのページを複数のエディションとして公開する
+description: ページを一度書くだけで、複数のエディションとして公開できます。プロファイルを使うと、エディションごとの製品名、CLI コマンドなどの値を差し替えられます。
+---
+
+プロファイルとは、製品名や CLI コマンドなどの値をまとめた名前付きのセットです。ページ内に `${NAME}` と書くと、Fern がプロファイルの値に置き換えます。製品、バージョン、タブごとに専用のプロファイルを用意すれば、コピーを管理することなく、1つのページですべてのエディションに適切な値を表示できます。[2製品の例](#example-two-product-editions)では、プロファイルの定義からレンダリング後のページまで、サイト全体の流れを順に説明します。
+
+## プロファイルを定義する
+
+`docs.yml` にプロファイルを追加し、`profile` で1つを選択します。
+
+```yaml docs.yml
+profiles:
+  community:
+    vars:
+      PRODUCT: Acme
+      CLI: acme
+  enterprise:
+    vars:
+      PRODUCT: Acme Enterprise
+      CLI: acme-ent
+
+profile: community
+
+products:
+  - display-name: Community
+    slug: community
+    path: ./products/community.yml
+  - display-name: Enterprise
+    slug: enterprise
+    path: ./products/enterprise.yml
+    profile: enterprise
+```
+
+`vars` には、YAML ファイルへのパス、またはパスのリストも指定できます。パスは `docs.yml` からの相対パスで、各ファイルにはトップレベルに `vars` マップを記述します。
+
+<CodeBlocks>
+```yaml docs.yml
+profiles:
+  enterprise:
+    vars:
+      - ./vars/common.yml
+      - ./vars/enterprise.yml
+```
+
+```yaml vars/enterprise.yml
+vars:
+  PRODUCT: Acme Enterprise
+  CLI: acme-ent
+```
+</CodeBlocks>
+
+同じ名前が複数のファイルで定義されている場合、ビルドは失敗します。vars ファイルはドキュメントと一緒にコミットされるため、シークレットは保存しないでください。
+
+## プレースホルダーを使う
+
+ページを一度だけ書きます。
+
+```mdx install.mdx
+---
+title: Install ${PRODUCT}
+---
+
+Run `${CLI} install`.
+```
+
+両方の製品ファイルが `install.mdx` を参照している場合、Fern は製品ごとに1ページずつ、それぞれ独自の URL でビルドします。各エディションには独自の canonical URL とサイトマップのエントリも付与されるため、検索エンジンはすべてのエディションをインデックスします。値が同一(または値がない)ページのコピーは、1つの canonical URL を共有します。Enterprise では、ページは「Install Acme Enterprise」および「Run `acme-ent install`」と表示されます。
+
+値は、ページコンテンツとフロントマター、ナビゲーションのタイトル、ナビゲーションバーのリンク、お知らせバナー、フッターのテキストに反映されます。検索、Markdown 出力、[`llms.txt`](/learn/docs/ai-features/llms-txt) にも、置換後の同じテキストが使われます。API 定義に含まれるエンドポイントや webhook の説明は置換されません。
+
+## 適用されるプロファイル
+
+`profile` は、`docs.yml` のトップレベル、または製品、バージョン、タブ、タブバリアント、セクション、ページに設定できます。ページに最も近い設定が優先されます。優先順位は、ページ、セクション、タブバリアント、タブ、バージョン、製品、サイトの順です。
+
+より近いプロファイルは、外側のプロファイルを完全に置き換えます。近いプロファイルで定義されていない名前も引き継がれません。`profiles` に存在しないエントリを `profile` で指定している場合は、`fern check` がエラーを報告します。
+
+## エスケープと未定義の値
+
+- リテラルの `${NAME}` を表示するには、`\$\{NAME\}` と書きます。
+- 適用されているプロファイルに存在しない名前のプレースホルダーは、書かれたまま残ります。
+- [`substitute-env-vars`](/learn/docs/configuration/site-level-settings#settingssubstitute-env-vars) が有効な場合、Fern は未定義の名前を、同じ名前の環境変数の値で置き換えます。これはプロファイルが設定されていないページにも適用されます。
+
+## 例: 2つの製品エディション
+
+このサイトには Community と Enterprise の2つの製品があり、1つのインストールページを共有しています。
+
+<Steps>
+<Step title="製品ごとにプロファイルを定義する">
+
+```yaml docs.yml
+profiles:
+  community:
+    vars:
+      PRODUCT: Acme
+      CLI: acme
+  enterprise:
+    vars:
+      PRODUCT: Acme Enterprise
+      CLI: acme-ent
+
+profile: community
+
+products:
+  - display-name: Community
+    slug: community
+    path: ./products/community.yml
+  - display-name: Enterprise
+    slug: enterprise
+    path: ./products/enterprise.yml
+    profile: enterprise
+```
+
+</Step>
+<Step title="ページとナビゲーションを一度だけ書く">
+
+両方の製品ファイルが同じページを参照し、サイドバーのタイトルにもプレースホルダーを使います。
+
+<CodeBlocks>
+```yaml products/community.yml
+navigation:
+  - section: Get started
+    contents:
+      - page: Install ${PRODUCT}
+        path: ../pages/install.mdx
+      - page: Configure ${CLI}
+        path: ../pages/configure.mdx
+```
+
+````mdx pages/install.mdx
+---
+title: Install ${PRODUCT}
+subtitle: Get ${PRODUCT} running in under a minute
+---
+
+Install the `${CLI}` command-line tool, then sign in.
+
+```bash
+npm install -g ${CLI}
+${CLI} login
+```
+
+Check that ${PRODUCT} is installed:
+
+```bash
+${CLI} --version
+```
+````
+
+```mdx pages/configure.mdx
+---
+title: Configure ${CLI}
+---
+
+Run `${CLI} init` to create a config file.
+```
+</CodeBlocks>
+
+</Step>
+<Step title="製品ごとに独自のエディションが生成される">
+
+Fern は、製品ごとにインストールページを1つずつビルドします。タイトル、サブタイトル、コマンド、サイドバーのタイトルは、プロファイルに応じて変わります。
+
+<Tabs>
+<Tab title="Community">
+<div className="dark:hidden">
+  <Frame>
+    <img src="./assets/profiles-community-light.png" alt="community プロファイルの値で置換された、Community 製品のインストールページ" />
+  </Frame>
+</div>
+<div className="hidden dark:block">
+  <Frame>
+    <img src="./assets/profiles-community-dark.png" alt="community プロファイルの値で置換された、Community 製品のインストールページ" />
+  </Frame>
+</div>
+</Tab>
+<Tab title="Enterprise">
+<div className="dark:hidden">
+  <Frame>
+    <img src="./assets/profiles-enterprise-light.png" alt="enterprise プロファイルの値で置換された、Enterprise 製品のインストールページ" />
+  </Frame>
+</div>
+<div className="hidden dark:block">
+  <Frame>
+    <img src="./assets/profiles-enterprise-dark.png" alt="enterprise プロファイルの値で置換された、Enterprise 製品のインストールページ" />
+  </Frame>
+</div>
+</Tab>
+</Tabs>
+
+</Step>
+</Steps>

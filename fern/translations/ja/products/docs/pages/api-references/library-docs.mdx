@@ -1,0 +1,264 @@
+---
+title: ライブラリドキュメントジェネレーター <Badge type="note">Beta</Badge>
+description: PythonまたはC++ライブラリのソースコードからMDXドキュメントページを生成し、Fern Docsサイトに組み込みます。
+---
+
+
+ライブラリドキュメントジェネレーターは、**PythonまたはC++**のライブラリソースコードを解析し、モジュール、クラス、関数、メソッド、パラメータのMDXドキュメントページを生成します。生成されたページは、階層型ナビゲーションとともにFern Docsサイトに追加されます。
+
+相互リンクは自動的に作成されます。クラスシグネチャや型アノテーションなど、コードブロック内に完全修飾識別子が含まれている場合、ジェネレーターはそのシンボルを説明するページへのリンクを作成します。これにより、読者は定義へ直接移動できます。
+
+## 設定
+
+<Steps>
+<Step title="`docs.yml`でライブラリを定義する">
+
+`docs.yml`ファイルに`libraries`エントリを追加します。各ライブラリには、`input`ソース、`output.path`(生成されたMDXファイルの書き込み先)、`lang`(`python`または`cpp`)が必要です。
+
+入力ソースには、`git` URLまたはローカルの`path`を指定できます。どちらの入力タイプも、デフォルトではお使いのマシン上で解析されます。`git`入力は、`--remote`フラグを使用してFernのサーバー上で解析することもできます。
+
+`git`入力はリポジトリのデフォルトブランチを読み取ります。まだマージされていないソースから生成する場合は、`ref`にブランチ、タグ、またはコミットSHAを設定します。
+
+<Tabs>
+<Tab title="git input">
+```yaml docs.yml
+libraries:
+  plant-core:
+    input:
+      git: https://github.com/acme/plant-core-cpp # repository URL
+      subpath: packages/plant-core # optional, for monorepos
+      ref: feature/new-planting-api # optional, defaults to the default branch
+    output:
+      path: ./static/plant-core-docs # relative to fern/ directory
+    lang: cpp # python or cpp
+    config:
+      doxyfile: ./Doxyfile # optional, C++ only
+```
+</Tab>
+<Tab title="path input">
+```yaml docs.yml
+libraries:
+  plant-core:
+    input:
+      path: ../plant-core-cpp # local library source, relative to fern/ directory
+    output:
+      path: ./static/plant-core-docs # relative to fern/ directory
+    lang: cpp # python or cpp
+    config:
+      doxyfile: ./Doxyfile # optional, C++ only
+```
+</Tab>
+</Tabs>
+
+<Info>
+  同じファイル内で[複数のライブラリ](#multiple-libraries-example)を定義できます。
+</Info>
+
+</Step>
+<Step title="ナビゲーションに追加する">
+
+ナビゲーションの[`folder:`エントリ](/learn/docs/configuration/navigation#add-a-folder)を、`output.path`に設定したディレクトリと同じディレクトリに向けます。Fernはそのフォルダ内のすべてのMDXファイルを検出し、サブフォルダ構造をサイドバーのセクションに反映します。
+
+生成されたトップレベルフォルダをナビゲーションで個別に参照している場合、参照されていないフォルダへの生成済み相互リンクは404になるため、`fern check`は不足している各フォルダについて警告を表示します。
+
+```yaml docs.yml {8}
+navigation:
+  - section: Getting started
+    contents:
+      - page: Overview
+        path: ./pages/overview.mdx
+  - section: Plant SDK Reference
+    contents:
+      - folder: ./static/plant-sdk-docs
+```
+
+</Step>
+<Step title="ライブラリドキュメントを生成する">
+
+[`fern docs md generate`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-md-generate)コマンドを実行して、ライブラリのソースコードからMDXファイルを生成します。
+
+<Tabs>
+<Tab title="ローカル解析">
+```bash
+fern docs md generate
+```
+
+デフォルトでは、このコマンドはお使いのマシン上でソースを解析します。リモートリポジトリにプッシュせずにドキュメントを繰り返し改善する場合に便利で、Fernへのログインも不要です。どちらの入力タイプも使用できます。`path`入力はその場で読み取られ、`git`入力はローカルのgit認証情報の設定を使用して`ref`でチェックアウトされます。
+
+<Warning>
+ローカル解析では、各パーサーをDockerコンテナ内で実行するため、お使いのマシンで[Docker](https://docs.docker.com/get-docker/)が起動している必要があります。`docker ps`で確認してください。
+</Warning>
+
+<Note>
+C++ライブラリの場合、パーサーはソースルート(`path`ディレクトリ、または`git`入力ではリポジトリのルート)をスコープとして使用します。[`config.include`](#configinclude)と[`config.exclude`](#configexclude)は、スキャン対象をソースルート内のパスに絞り込めますが、ソースルートの外には到達できません。また、Fernが反映する[Doxyfileの設定](#configuration-reference)は一部のみです。
+</Note>
+</Tab>
+<Tab title="リモート解析">
+```bash
+fern docs md generate --remote
+```
+
+`--remote`フラグを使用すると、リポジトリURLがFernのサーバーに送信され、そこで解析されます。リモート解析には`git`入力が必要で、Fernへのログインも必要です。
+</Tab>
+</Tabs>
+
+<Tip>
+複数のライブラリを設定している場合、`fern docs md generate`はすべてのライブラリを並列で処理します。特定のライブラリのドキュメントのみを生成するには、`--library plant-sdk`を使用します。
+</Tip>
+
+生成されたドキュメントは、ライブラリ内の各モジュール、クラス、関数、型のページを含むナビゲーションセクションを形成します。C++ライブラリの場合、`@defgroup`、`@ingroup`、`@addtogroup`で定義されたグループについても、`output.path`内の`groups/`フォルダにインデックスページが作成されます。各ページには、グループの説明、種類ごとのメンバー、サブグループ(サブフォルダとして入れ子)が一覧表示されます。メンバーのドキュメントはシンボルのページに残り、メンバーのないグループはスキップされ、`folder:`ナビゲーションエントリは変更なしでグループページを取り込みます。ソースファイル単位でリファレンスを参照できるようにするには、[`config.organize-by: header`](#configorganize-by)を設定します。
+
+C++のページにはC言語の慣用表現も反映されます。`typedef struct X {...} X;`で宣言された構造体はページに`typedef`行が表示され、匿名`enum { A, B };`の値はenumインデックスページの「Anonymous enumerations」の下に一覧表示され、配列フィールドはサイズ(`char id[64]`)が保持されます。
+
+</Step>
+<Step title="ローカルでプレビューする">
+
+ローカル開発サーバーを実行して、サイトの他の部分とあわせてライブラリドキュメントを確認します。
+
+```bash
+fern docs dev
+```
+
+共有可能なプレビューURLを生成することもできます。
+
+```bash
+fern generate --docs --preview
+```
+
+</Step>
+<Step title="公開する">
+
+ライブラリドキュメントを公開します。
+
+```bash
+fern generate --docs
+```
+
+</Step>
+</Steps>
+
+<Accordion title="複数のライブラリの例">
+
+同じ`docs.yml`内で複数のライブラリを定義して参照できます。
+
+```yaml docs.yml
+libraries:
+  plant-python-sdk:
+    input:
+      git: https://github.com/acme/plant-sdk-python
+    output:
+      path: ./static/python-docs
+    lang: python
+  plant-core:
+    input:
+      git: https://github.com/acme/plant-core-cpp
+    output:
+      path: ./static/cpp-docs
+    lang: cpp
+
+navigation:
+  - section: Python SDK Reference
+    contents:
+      - folder: ./static/python-docs
+  - section: C++ API Reference
+    contents:
+      - folder: ./static/cpp-docs
+```
+</Accordion>
+
+## 生成されたドキュメントのカスタマイズ(任意)
+
+出力ディレクトリを再編成することで、サイドバーナビゲーションの構造を変更できます。ファイルやサブフォルダの移動、名前変更、入れ子化を行うと、次回の`fern docs dev`または公開時にFernが新しいレイアウトを反映します。
+
+たとえば、`./static/plant-sdk-docs`を`getting-started/`と`reference/`のサブフォルダに分割すると、2つのサイドバーセクションが作成されます。
+
+  ```yaml docs.yml {4,6}
+  navigation:
+    - section: Plant SDK Reference
+      contents:
+        - folder: ./static/plant-sdk-docs/getting-started
+          title: Getting started
+        - folder: ./static/plant-sdk-docs/reference
+          title: API reference
+  ```
+
+MDXファイルを直接編集して、ページの内容を変更することもできます。生成されたページは[標準的なMDX](/learn/docs/writing-content/markdown-basics)なので、文章、例、コールアウト、あらゆる[コンポーネント](/learn/docs/writing-content/components/overview)を追加できます。`fern docs md generate`を再実行すると`output.path`内のすべてが上書きされるため、先にカスタマイズ内容をコミットしてください。再生成する予定がある場合は、手動で編集したページを出力ディレクトリの外に置いてください。
+
+## 設定リファレンス
+
+<ParamField path="input.git" type="string">
+  ライブラリのソースコードを含むリポジトリのGitHub URLです。デフォルトではお使いのマシン上で解析され、`--remote`を指定するとFernのサーバー上で解析されます。`input.path`とは同時に指定できません。
+</ParamField>
+
+<ParamField path="input.subpath" type="string">
+  リポジトリ内のライブラリソースへのパスです。`input.git`でのみ有効です。モノレポで便利です。
+</ParamField>
+
+<ParamField path="input.ref" type="string">
+  チェックアウトするGit参照(ブランチ、タグ、またはコミットSHA)です。`input.git`でのみ有効です。デフォルトはリポジトリのデフォルトブランチです。
+</ParamField>
+
+<ParamField path="input.path" type="string">
+  ライブラリソースへのローカルファイルシステムパスで、`fern/`ディレクトリからの相対パスです。お使いのマシン上で解析され、`--remote`ではサポートされません。`input.git`とは同時に指定できません。
+</ParamField>
+
+<ParamField path="output.path" type="string" required={true}>
+  生成されたMDXファイルの書き込み先ディレクトリで、`fern/`ディレクトリからの相対パスです。
+</ParamField>
+
+<ParamField path="lang" type="string" required={true}>
+  ライブラリの言語です。サポートされる値: `python`、`cpp`。
+</ParamField>
+
+<ParamField path="config.organize-by" type="string" default="kind" toc={true}>
+  C++ページの整理方法です。C++のみ対象で、他の`lang`のライブラリに設定すると生成は失敗します。サポートされる値:
+
+  - `kind`: シンボルの種類ごとに、`functions/`や`structs/`などのフォルダにページをグループ化します。
+  - `header`: `kind`のレイアウトを維持しつつ、インデックスページとソースヘッダーごとに1ページを含む`headers/`フォルダを追加します。各ヘッダーページには、`#include`行とファイルのDoxygen説明が表示され、そのヘッダーで宣言されているクラス、関数、enum、typedef、変数、マクロへのリンクと、インクルードしているヘッダーの一覧が表示されます。
+</ParamField>
+
+<ParamField path="config.include" type="list of strings" toc={true}>
+  スキャンするファイルまたはディレクトリで、ソースルート(`input.path`、または`git`リポジトリ内の`input.subpath`)からの相対パスです。C++のみ対象です。設定すると、これらのパスのみが解析され(doxygenの`INPUT`)、大規模なソースツリー内のベンダーコードや内部コードが生成ドキュメントに含まれないようになります。パスが絶対パスである場合、`..`を含む場合、ソースルートの外に解決される場合、または存在しない場合、生成は失敗します。
+</ParamField>
+
+<ParamField path="config.exclude" type="list of strings" toc={true}>
+  スキャンから除外するファイル、ディレクトリ、またはglobパターンです。C++のみ対象です。パスはソースルートからの相対パスで、doxygenの`EXCLUDE`になります。`*`または`?`を含むエントリは、doxygenの`EXCLUDE_PATTERNS`として完全なファイルパスと照合されます(例: `*/detail/*`、`*_priv.h`)。存在しないパスは警告とともにスキップされます。
+</ParamField>
+
+<ParamField path="config.exclude-symbols" type="list of strings" toc={true}>
+  生成されるドキュメントから除外するシンボル名またはglobパターンです(例: `INTERNAL_*`、`detail::*`)(doxygenの`EXCLUDE_SYMBOLS`)。C++のみ対象です。
+
+  ```yaml docs.yml
+  libraries:
+    plant-core:
+      input:
+        path: ../plant-core-cpp
+      output:
+        path: ./static/plant-core-docs
+      lang: cpp
+      config:
+        organize-by: header
+        include:
+          - include/plant
+        exclude:
+          - include/plant/vendor
+          - "*_internal.h"
+        exclude-symbols:
+          - "detail::*"
+  ```
+</ParamField>
+
+<ParamField path="config.doxyfile" type="string">
+  カスタム[Doxyfile](https://www.doxygen.nl/manual/config.html)へのパスです。C++のみ対象です。Fernはここから次の設定を読み取り、独自のdoxygen設定に適用します: `ALIASES`、`PREDEFINED`、`FILE_PATTERNS`、`OPTIMIZE_OUTPUT_FOR_C`、およびソース選択設定の`INPUT`、`EXCLUDE`、`EXCLUDE_PATTERNS`、`EXCLUDE_SYMBOLS`。`ALIASES`はパラメータ付きマクロとバックスラッシュによる行継続をサポートします。両方が設定されている場合、`config.include`はDoxyfileの`INPUT`リストを置き換え、`config.exclude`と`config.exclude-symbols`はその除外設定に追加されます。
+
+  それ以外の設定はすべて無視されます。これには`INPUT_FILTER`、`GENERATE_XML`、`@INCLUDE`および`@INCLUDE_PATH`ディレクティブが含まれます。サポートされている設定に無効な値がある場合、公開は失敗します。たとえば、`FILE_PATTERNS`内のスペースやシェルメタ文字、`OPTIMIZE_OUTPUT_FOR_C`の`YES`または`NO`以外の値、エイリアス定義ではない`ALIASES`エントリ、絶対パスまたは`..`を含む`INPUT`や`EXCLUDE`のパス、末尾のバックスラッシュ、doxygenの`$(VAR)`環境変数展開などです。262,144文字を超えるDoxyfileの内容も拒否されます。
+</ParamField>
+
+<ParamField path="config.slug-style" type="string" default="compact" toc={true}>
+  シンボル名がページのファイル名とURLになる方法です。C++のみ対象で、他の`lang`のライブラリに設定すると生成は失敗します。サポートされる値:
+
+  - `compact`: シンボル名をそのままファイル名として保持し、URLではアンダースコアが削除されます。`doca_pcc_dev_get_port_counter_id`は`/docapccdevgetportcounterid`になります。
+  - `hyphenated`: アンダースコアをハイフンに置き換えるため、URLでも単語の区切りが保持されます。`doca_pcc_dev_get_port_counter_id`は`/doca-pcc-dev-get-port-counter-id`になります。
+
+  既存のサイトでこの値を変更すると、生成されるすべてのページの名前が変わるため、古いURLへのリンクには[リダイレクト](/learn/docs/seo/redirects)が必要です。2つのシンボルが同じURLにマッピングされる場合、パブリック名がそのままのURLを保持し、`_`で始まる名前には`-2`のサフィックスが付きます。
+</ParamField>

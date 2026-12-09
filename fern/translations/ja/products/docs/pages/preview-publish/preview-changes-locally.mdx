@@ -1,0 +1,373 @@
+---
+title: 変更のプレビュー
+description: ローカル開発サーバーと共有可能なプレビューリンクを使用して、公開前に Fern のドキュメントの変更をプレビューする方法を学びます。
+---
+
+
+Fern では、ドキュメントの変更をプレビューする方法が 2 つあります。
+
+- **[ローカル開発](#local-development)**: ホットリロードによる高速な反復作業。アクティブな開発に最適です
+- **[プレビューリンク](#preview-links)**: レビューやコラボレーションのための共有可能な URL
+
+これらがステージング公開や本番公開とどのように連携するかについては、[プレビューと公開のワークフロー](/learn/docs/preview-publish/overview)を参照してください。
+
+<Info title="前提条件">
+以下をインストールしてください。
+- Node.js バージョン 22 以上
+- [Fern CLI](/learn/cli-api-reference/cli-reference/overview#installation)
+- [pnpm](https://pnpm.io/installation)（`PATH` に含まれていること）。`fern docs dev` は、プレビューのレンダリングに必要な依存関係（例: `esbuild`）をインストールするために内部で pnpm を使用します。そのため、プロジェクトで npm や yarn を使用している場合でも、pnpm をグローバルにインストールしておく必要があります。
+</Info>
+
+## ローカル開発
+
+[ローカルプレビューサーバーを実行](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-dev)すると、ホットリロードでドキュメントの変更を即座に確認できます。初回のオンライン実行後は、オフラインでも利用できます。
+
+```bash
+ # Start preview server (from directory containing fern folder)
+  fern docs dev
+
+  # Or use a custom port
+  fern docs dev --port 3002
+```
+
+大規模なサイトでは、[`--skip-api`](/learn/cli-api-reference/cli-reference/docs-commands#skip-api) を使用すると、生成される API リファレンスページを除外してプレビューを高速化できます。これは、文章ページを反復的に編集する際に役立ちます。
+
+エージェントや CI ジョブでは、[`--json`](/learn/cli-api-reference/cli-reference/docs-commands#docs-dev-json) を使用してサーバーの準備完了を検出したり、[`--timeout` または `--idle-timeout`](/learn/cli-api-reference/cli-reference/docs-commands#idle-timeout) を使用してサーバーを自動的に停止させたり、[`fern docs dev stop`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-dev-stop) を使用して別のターミナルやスクリプトからシャットダウンしたりできます。
+
+<Frame>
+  <video
+    src="./images/fern-docs-dev.mp4"
+    autoPlay
+    loop
+    playsInline
+    muted
+    controls
+  >
+  </video>
+</Frame>
+
+ドキュメントは `http://localhost:3000`（デフォルト）または指定したポートで利用できます。すでに使用中のポートで Fern を実行しようとすると、次に利用可能なポートが使用されます。
+
+ローカル開発では、検索や SEO（favicon、自動生成されるメタタグなど）を含む一部の機能が無効になります。
+
+`fern docs dev` は自分のマシン上でのプレビュー用であり、読者向けにドキュメントを配信するためのものではありません。リバースプロキシ、トンネル、開放ポートを通じて他の人に公開しないでください。公開トラフィック向けには作られておらず、アクセスできる人には[ロールで制限されたコンテンツ](/learn/docs/authentication/features/rbac#preview-as-a-role)が表示されてしまいます。ドキュメントをホストするには、`fern generate --docs` で[公開](/learn/docs/preview-publish/publishing-your-docs)してください。未公開の変更を共有するには、[プレビューリンク](#preview-links)を使用します。
+
+ドキュメントで[ロールベースアクセス制御](/learn/docs/authentication/features/rbac#preview-as-a-role)を使用している場合、ローカルサーバーにもプレビューリンクと同じロールセレクターがあり、特定の閲覧者としてサイトを表示して、ロールで制限されたページやナビゲーションを確認できます。ロールを選択しない場合は、すべてのコンテンツが表示されます。パスワード保護をローカルでテストするには、サーバーを起動する前に `FERN_AUTH_TYPE=password` を設定し、`FERN_AUTH_SECRET` にパスワードを設定します。
+
+```bash
+FERN_AUTH_TYPE=password FERN_AUTH_SECRET=<password> fern docs dev
+```
+
+<Warning>
+Windows では、`fern docs dev` を使用するために[長いパスのサポート](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation#enable-long-paths-in-windows-10-version-1607-and-later)を有効にする必要があります。
+
+長いパスのサポートを有効にするには、管理者権限の PowerShell プロンプトで次のコマンドを実行し、ターミナルを再起動してください。
+
+```powershell
+New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'LongPathsEnabled' -Value 1 -PropertyType DWORD -Force
+```
+
+長いパスのサポートを有効にできない場合は、代わりに [Windows Subsystem for Linux (WSL)](https://learn.microsoft.com/en-us/windows/wsl/install) を使用して、Linux 環境で `fern docs dev` を実行してください。
+</Warning>
+
+<llms-only>
+### Common errors
+
+#### `No docs.yml file found. Please make sure your project has one.`
+
+`fern docs dev` and `fern generate --docs` must be run from a directory that contains a [`fern/` folder](/learn/docs/getting-started/project-structure) with a `docs.yml` inside. Change into your project directory, or add a `docs.yml`.
+
+#### `Failed to install required package due to error: Command failed with exit code 1: pnpm i esbuild`
+
+`fern docs dev` shells out to pnpm to install the dependencies it needs to render your preview. Install [pnpm](https://pnpm.io/installation) globally and make sure it's on your `PATH`, then rerun `fern docs dev`. Your project's package manager (npm, yarn, etc.) doesn't need to change.
+
+If the same command also prints `[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: esbuild`, run `pnpm approve-builds` and approve `esbuild` so pnpm allows its post-install scripts to run.
+
+#### `Broken link to /some/path (resolved path: ...)`
+
+`fern check` reports this when a link in a Markdown page doesn't resolve to a real page, anchor, or file in your docs.
+
+- For [internal pages](/learn/docs/writing-content/markdown-basics#link-format), use the published URL path from your `docs.yml` config (for example, `/learn/docs/configuration/navigation`) — not a relative path or on-disk file path.
+- For [images and other assets](/learn/docs/writing-content/markdown-media), use a path relative to the Markdown file.
+
+Broken internal links fail by default. Use [`fern generate --docs --no-strict-broken-links`](/learn/cli-api-reference/cli-reference/docs-commands#fern-generate---docs) to downgrade the failure to a warning while you fix them.
+
+#### `Invalid URL: /some/path`
+
+A Markdown link or `<img src>` uses a value that isn't a valid URL. Check for typos, unescaped characters, or missing protocols on external links.
+
+#### `Path ./pages/foo.mdx does not exist`
+
+A [`path:`](/learn/docs/configuration/navigation) in `docs.yml` points to a file that isn't on disk. Fix the path or create the missing file. Paths are relative to the YAML file that defines them.
+
+#### "Version redirection is disabled, so it was not upgraded"
+
+This message is informational. It appears when the CLI cannot redirect to a different version — for example, because the organization's version policy cannot be reached, or because the CLI is running in an environment where version redirection is suppressed. The command still runs using the locally pinned version from `fern.config.json`. It is safe to ignore during local development.
+
+To verify which version is running, check `fern.config.json`. To inspect or change your organization's CLI version policy, use [`fern org get`](/learn/cli-api-reference/cli-reference/general-commands#fern-org-get) or update `fern.config.json` directly.
+</llms-only>
+
+## プレビューリンク
+
+共有可能なプレビュー URL を生成して、公開前にドキュメントの変更をレビューしたり、共同で作業したりできます。プレビューリンクは検索エンジンにインデックスされず、有効期限もありません。
+
+デフォルトでは、実行のたびに一意の UUID を持つ新しい URL が生成されます。`--id` フラグを使用すると、**安定した名前付きのプレビューリンク**が作成されます。同じ `--id` で再実行すると、既存のプレビューがその場で更新されます。
+
+```bash
+# Generate a preview link with a unique URL
+fern generate --docs --preview
+
+# Or use --id for a stable, named preview link
+fern generate --docs --preview --id my-feature
+```
+
+```bash Example output
+# Without --id (unique UUID each time)
+[docs]: Published docs to https://fern-preview-c973a36e-337b-44f5-ab83-aab.docs.buildwithfern.com/learn
+
+# With --id my-feature (stable URL)
+[docs]: Published docs to https://fern-preview-my-feature.docs.buildwithfern.com/learn
+```
+<Info>
+  同じ `--id` のプレビューがすでに存在する場合、Fern は上書きの確認を求めます。GitHub Actions では、この確認は自動的にスキップされます。その他の CI 環境（例: Azure Pipelines）や非対話的に実行されるスクリプトでは、[`--force` または `--no-prompt`](/learn/cli-api-reference/cli-reference/docs-commands#force) を渡して確認をスキップしてください。
+
+  ```bash
+  fern generate --docs --preview --id my-feature --no-prompt
+  ```
+</Info>
+
+ドキュメントで[ロールベースアクセス制御](/learn/docs/authentication/features/rbac#preview-as-a-role)を使用している場合、プレビューリンク（および[ローカルプレビューサーバー](#local-development)）のロールセレクターを使うと、特定の閲覧者としてサイトを表示し、公開前にロールによる表示制御を確認できます。
+
+### プレビューリンクの管理
+
+プレビューリンクは無期限に保持されます。Fern が自動的に期限切れにすることはありません。組織のメンバーであれば誰でも、[`fern docs preview list`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-preview-list) でアクティブなプレビューを確認し、不要になったら [`fern docs preview delete`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-preview-delete) で削除できます。PR のマージ時にプレビューを自動的にクリーンアップするには、[GitHub Actions ワークフロー](#clean-up-preview-links-when-prs-merge)を設定してください。
+
+### GitHub Actions による自動化
+
+GitHub Actions ワークフローを使用すると、プルリクエストが開かれたときにプレビュー URL を自動的に生成できます。`--id` にブランチ名を渡すことで、同じ PR への push のたびに、新しい URL を作成する代わりに同じプレビュー URL が更新されます。ワークフローは、プレビューリンクと、PR で変更されたすべてのページへの直接リンクを含むコメントを PR に投稿するため、レビュー担当者は影響を受けるページにすぐ移動できます。
+
+<Frame>
+    <img
+    src="./images/markdown-links-preview.png"
+    alt="名前付きプレビュー URL と、変更されたドキュメントページへの直接リンクを表示している、プルリクエスト上の GitHub Actions ボットのコメント"
+    />
+</Frame>
+
+[ガイド付き UI](https://dashboard.buildwithfern.com/get-started) または [CLI クイックスタート](/learn/docs/getting-started/quickstart)でサイトをセットアップした場合、このワークフローはリポジトリに自動的に含まれています。それ以外の場合は、以下の例を使用して手動で追加してください。
+
+これらのワークフローには、`FERN_TOKEN` [リポジトリシークレット](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions#creating-secrets-for-a-repository)が必要です。ガイド付きワークフローを使用した場合、このシークレットは自動的に追加されます。それ以外の場合は、ダッシュボードの [API キー](/learn/dashboard/configuration/api-keys)ページから、またはターミナルで [`fern token`](/learn/cli-api-reference/cli-reference/general-commands#fern-token) を実行して API キーを生成し、リポジトリの **Settings > Secrets and variables > Actions** で `FERN_TOKEN` という名前で追加してください。
+
+<Note>
+`FERN_TOKEN` を設定する前に開かれた PR については、プレビュービルドを再実行する必要がある場合があります。
+</Note>
+
+<CodeBlock title = ".github/workflows/preview-docs.yml">
+```yaml
+name: Preview Docs
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+    branches:
+      - main
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Fern CLI
+        uses: fern-api/setup-fern-cli@v1
+
+      - name: Generate preview URL
+        id: generate-docs
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          OUTPUT=$(fern generate --docs --preview --id "$HEAD_REF" 2>&1) || true
+          echo "$OUTPUT"
+          URL=$(echo "$OUTPUT" | grep -oP 'Published docs to \K.*(?= \()')
+          echo "preview_url=$URL" >> $GITHUB_OUTPUT
+          echo "Preview URL: $URL"
+
+      - name: Get page links for changed MDX files
+        id: page-links
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: |
+          PREVIEW_URL="${{ steps.generate-docs.outputs.preview_url }}"
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD -- '*.mdx' 2>/dev/null || echo "")
+
+          if [ -z "$CHANGED_FILES" ] || [ -z "$PREVIEW_URL" ]; then
+            echo "page_links=" >> $GITHUB_OUTPUT; exit 0
+          fi
+
+          BASE_URL=$(echo "$PREVIEW_URL" | grep -oP 'https?://[^/]+')
+
+          FILES_PARAM=$(echo "$CHANGED_FILES" | tr '\n' ',' | sed 's/,$//')
+          RESPONSE=$(curl -sf -H "FERN_TOKEN: $FERN_TOKEN" "${PREVIEW_URL}/api/fern-docs/get-slug-for-file?files=${FILES_PARAM}" 2>/dev/null) || {
+            echo "page_links=" >> $GITHUB_OUTPUT; exit 0
+          }
+
+          PAGE_LINKS=$(echo "$RESPONSE" | jq -r --arg url "$BASE_URL" \
+            '.mappings[] | select(.slug != null) | "- [\(.slug)](\($url)/\(.slug))"')
+
+          if [ -n "$PAGE_LINKS" ]; then
+            { echo "page_links<<EOF"; echo "$PAGE_LINKS"; echo "EOF"; } >> $GITHUB_OUTPUT
+          else
+            echo "page_links=" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create comment content
+        run: |
+          echo ":herb: **Preview your docs:** <${{ steps.generate-docs.outputs.preview_url }}>" > comment.md
+
+          if [ -n "${{ steps.page-links.outputs.page_links }}" ]; then
+            echo "" >> comment.md
+            echo "Here are the markdown pages you've updated:" >> comment.md
+            echo "${{ steps.page-links.outputs.page_links }}" >> comment.md
+          fi
+
+      - name: Post PR comment
+        uses: thollander/actions-comment-pull-request@v2.4.3
+        with:
+          filePath: comment.md
+          comment_tag: preview-docs
+          mode: upsert
+```
+</CodeBlock>
+
+<Accordion title="フォークからのプルリクエストを受け付けるリポジトリの場合">
+
+リポジトリがフォークからのコントリビューションを受け付ける場合は、ワークフローが `FERN_TOKEN` シークレットにアクセスできるように、`pull_request` の代わりに `pull_request_target` を使用してください。
+
+<CodeBlock title = ".github/workflows/preview-docs.yml">
+```yaml
+name: Preview Docs
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, ready_for_review]
+    branches:
+      - main
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout PR
+        run: |
+          git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-${{ github.event.pull_request.number }}
+          git checkout pr-${{ github.event.pull_request.number }}
+
+      - name: Setup Fern CLI
+        uses: fern-api/setup-fern-cli@v1
+
+      - name: Generate preview URL
+        id: generate-docs
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          OUTPUT=$(fern generate --docs --preview --id "$HEAD_REF" 2>&1) || true
+          echo "$OUTPUT"
+          URL=$(echo "$OUTPUT" | grep -oP 'Published docs to \K.*(?= \()')
+          echo "preview_url=$URL" >> $GITHUB_OUTPUT
+          echo "Preview URL: $URL"
+
+      - name: Get page links for changed MDX files
+        id: page-links
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: |
+          PREVIEW_URL="${{ steps.generate-docs.outputs.preview_url }}"
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD -- '*.mdx' 2>/dev/null || echo "")
+
+          if [ -z "$CHANGED_FILES" ] || [ -z "$PREVIEW_URL" ]; then
+            echo "page_links=" >> $GITHUB_OUTPUT; exit 0
+          fi
+
+          BASE_URL=$(echo "$PREVIEW_URL" | grep -oP 'https?://[^/]+')
+
+          FILES_PARAM=$(echo "$CHANGED_FILES" | tr '\n' ',' | sed 's/,$//')
+          RESPONSE=$(curl -sf -H "FERN_TOKEN: $FERN_TOKEN" "${PREVIEW_URL}/api/fern-docs/get-slug-for-file?files=${FILES_PARAM}" 2>/dev/null) || {
+            echo "page_links=" >> $GITHUB_OUTPUT; exit 0
+          }
+
+          PAGE_LINKS=$(echo "$RESPONSE" | jq -r --arg url "$BASE_URL" \
+            '.mappings[] | select(.slug != null) | "- [\(.slug)](\($url)/\(.slug))"')
+
+          if [ -n "$PAGE_LINKS" ]; then
+            { echo "page_links<<EOF"; echo "$PAGE_LINKS"; echo "EOF"; } >> $GITHUB_OUTPUT
+          else
+            echo "page_links=" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create comment content
+        run: |
+          echo ":herb: **Preview your docs:** <${{ steps.generate-docs.outputs.preview_url }}>" > comment.md
+
+          if [ -n "${{ steps.page-links.outputs.page_links }}" ]; then
+            echo "" >> comment.md
+            echo "Here are the markdown pages you've updated:" >> comment.md
+            echo "${{ steps.page-links.outputs.page_links }}" >> comment.md
+          fi
+
+      - name: Post PR comment
+        uses: thollander/actions-comment-pull-request@v2.4.3
+        with:
+          filePath: comment.md
+          comment_tag: preview-docs
+          mode: upsert
+```
+</CodeBlock>
+
+</Accordion>
+
+#### PR のマージ時にプレビューリンクをクリーンアップする
+
+PR のマージ後にプレビューリンクを自動的にクリーンアップするには、上記のワークフローと併せて、次のワークフローを追加します。このワークフローは、プレビュー生成時に使用された識別子と一致するように、PR のブランチ名を `--id` として指定して [`fern docs preview delete`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-preview-delete) を呼び出します。
+
+<CodeBlock title = ".github/workflows/cleanup-preview.yml">
+```yaml
+name: Clean up preview links
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  cleanup:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Fern CLI
+        uses: fern-api/setup-fern-cli@v1
+
+      - name: Delete preview deployment
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: |
+          echo "Deleting preview for branch: ${{ github.head_ref }}"
+          fern docs preview delete --id "${{ github.head_ref }}" || echo "Preview deletion returned non-zero — it may already be gone"
+```
+</CodeBlock>

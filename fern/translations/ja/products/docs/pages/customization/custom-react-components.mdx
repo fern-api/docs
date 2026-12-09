@@ -1,0 +1,193 @@
+---
+title: カスタム React コンポーネント
+description: Fern ドキュメントにカスタム React コンポーネントを追加して、インタラクティブでサーバーサイドレンダリングされる要素を実現します。再利用可能なコンポーネントで、SEO、パフォーマンス、ユーザーエクスペリエンスを向上させます。
+slug: customization/custom-react-components
+---
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+独自のカスタム React コンポーネントを追加することで、Fern の組み込みコンポーネントライブラリを拡張できます。これにより、ドキュメントのニーズに合った独自のインタラクティブな要素を作成できます。コンポーネントはサーバーサイドでレンダリングされるため、SEO とパフォーマンスが向上し、レイアウトシフトも発生しません。
+
+<Frame caption="Merge は、カスタム React コンポーネントを使用して、各インテグレーションにおける機能の対応状況を[インタラクティブなマトリックス](https://docs.merge.dev/merge-unified/hris/integrations/supported-features)で比較できるようにしています。">
+  <video
+    src="assets/merge-custom-react.mp4"
+    autoPlay
+    loop
+    playsInline
+    muted
+  >
+  </video>
+</Frame>
+
+<Note title="定数の定義について">
+  定数を定義するために React コンポーネントを使用しないでください。代わりに、[再利用可能なスニペット](/learn/docs/writing-content/reusable-snippets)の使用を検討してください。
+</Note>
+
+## MDX でのカスタムコンポーネント
+
+<Steps>
+  ### React コンポーネントを作成する
+
+  まず、React コンポーネントを定義する `components` フォルダを作成します。React コンポーネントは、`.ts`、`.tsx`、`.js`、または `.mdx` ファイルで定義できます。
+
+  ```ts components/CustomCard.tsx 
+    export const CustomCard = ({ title, text, link, sparkle = false }) => {
+        return (
+            <a href={link} className="block p-6 rounded-lg border border-gray-200 hover:shadow-lg transition-shadow">
+            <h2 className="text-xl font-semibold mb-2">
+                {title} {sparkle && "✨"}
+            </h2>
+            <p className="text-gray-600">{text}</p>
+            </a>
+        );
+    };
+  ```
+
+  ### ドキュメントでコンポーネントを使用する
+
+  コンポーネントを作成したら、相対パス、または fern フォルダのルートからの絶対パスを表す `@/` プレフィックスを使用して、Markdown ガイドにインポートできます。
+
+  ```jsx guide.mdx
+// Absolute path from fern folder root
+import { CustomCard } from "@/components/CustomCard"
+
+// Or use a relative path
+import { CustomCard } from "../components/CustomCard"
+
+<CustomCard 
+    title="MyTitle" 
+    text="Hello" 
+    href="https://github.com/fern-api/fern/tree/main/generators/python"
+/>
+  ```
+
+  `@/` プレフィックスは fern フォルダのルートに解決されるため、`@/components/CustomCard` は `fern/components/CustomCard` を指します。これは、相対パスが煩雑になるネストされた MDX ファイル(例: `../../../components/CustomCard`)で便利です。どちらのインポートスタイルも、公開時に自動的に相対パスへ変換されます。
+
+  ### `docs.yml` でコンポーネントディレクトリを指定する
+
+  Fern CLI がコンポーネントディレクトリをスキャンしてサーバーにアップロードできるように、`docs.yml` にコンポーネントディレクトリを追加します。
+
+  ```yml docs.yml
+  experimental:
+    mdx-components:
+      - ./components
+  ```
+</Steps>
+
+## `toMarkdown` で Markdown 出力を定義する
+
+生成される Markdown(`.md` ページツインや `llms.txt`)は MDX ソースから生成されるため、通常、カスタムコンポーネントは何も出力しません。自己終了タグは削除され、ラップされた子要素はそのまま保持されます。コンポーネントに Markdown 表現を持たせるには、コンポーネントと同じ場所に `toMarkdown(props): string` 関数をエクスポートします。Fern は、コンポーネントが受け取るものと同じ props を渡してこの関数を呼び出し、返された Markdown をタグの代わりに挿入します。
+
+```tsx components/FeatureAccess.tsx
+type Plan = { name: string; included?: boolean };
+type Props = { plans?: Plan[] };
+
+export function FeatureAccess({ plans = [] }: Props) {
+  return (
+    <table>
+      <tbody>
+        {plans.map((plan) => (
+          <tr key={plan.name}>
+            <td>{plan.name}</td>
+            <td>{plan.included === false ? "No" : "Yes"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function toMarkdown({ plans = [] }: Props): string {
+  const rows = plans.map((plan) => `| ${plan.name} | ${plan.included === false ? "No" : "Yes"} |`);
+  return ["**Available for the following plan types**", "", "| Plan | Included |", "| --- | --- |", ...rows].join("\n");
+}
+```
+
+props はタグの属性から構築されます。文字列属性は文字列として渡され、値のない属性は `true` として渡され、`{...}` 式は `frontmatter` をスコープに含めて評価されます。子要素は、`children` の下に未加工の MDX 文字列として渡されます。
+
+```mdx guide.mdx
+---
+title: StoryAI Opportunities
+access:
+  plans:
+    - name: Enterprise
+    - name: Business
+      included: false
+---
+
+import { FeatureAccess } from "@/components/FeatureAccess";
+
+<FeatureAccess plans={frontmatter.access.plans} />
+```
+
+複数のコンポーネントをエクスポートするモジュールの場合は、代わりにコンポーネントに `toMarkdown` を付与します。
+
+```tsx components/Price.tsx
+export function Price({ amount }: { amount: number }) {
+  return <strong>${amount.toFixed(2)}</strong>;
+}
+
+Price.toMarkdown = ({ amount }: { amount: number }) => `**$${amount.toFixed(2)}**`;
+```
+
+`toMarkdown` は同期関数で、文字列を返す必要があります。コンポーネントに `toMarkdown` がない場合、または関数がエラーをスローする、タイムアウトする、あるいは文字列以外を返す場合、タグはデフォルトの動作にフォールバックし、ページは引き続きレンダリングされます。
+
+## サードパーティパッケージのインポート <Badge intent="warning" minimal>ベータ版</Badge>
+
+コンポーネントは、ドキュメントプロジェクトの `node_modules` にインストールされたサードパーティの npm パッケージをインポートできます。Fern CLI は、ビルド時にこれらの依存関係をコンポーネントにバンドルします。
+
+<Steps>
+  ### パッケージをインストールする
+
+  `docs.yml` を含むディレクトリにパッケージをインストールします。
+
+  ```bash
+  npm install dayjs
+  ```
+
+  ### コンポーネントでインポートする
+
+  独自のコードと一緒にパッケージをインポートします。
+
+  ```tsx components/LastWatered.tsx
+  import dayjs from "dayjs";
+  import relativeTime from "dayjs/plugin/relativeTime";
+
+  dayjs.extend(relativeTime);
+
+  export const LastWatered = ({ date }) => {
+      return <span>Last watered {dayjs(date).fromNow()}</span>;
+  };
+  ```
+
+  ### コンポーネントを使用する
+
+  通常どおり、Markdown でコンポーネントを使用します。
+
+  ```jsx guide.mdx
+  import { LastWatered } from "@/components/LastWatered"
+
+  <LastWatered date="2026-07-01" />
+  ```
+</Steps>
+
+## カスタム CSS や JS ではなぜダメなのですか?
+
+React コンポーネントをカスタム JavaScript としてバンドルすることもできますが、Fern の組み込み React コンポーネントサポートを使用すると、次のような重要な利点があります。
+
+<AccordionGroup>
+  <Accordion title="レイアウトシフトやちらつきがない">
+    カスタム JavaScript で React コンポーネントを追加する場合、ページの他のコンテンツに対してコンポーネントがいつレンダリングされるかを制御できません。そのため、メインコンテンツの後に非同期で読み込まれる際に、コンポーネントがちらついたり跳ねたりする不具合が発生しがちです。
+  </Accordion>
+
+  <Accordion title="ページの読み込みが高速">
+    カスタム JavaScript バンドルには通常、独自の React ライブラリのコピーが含まれるため、次のような問題が発生します。
+    - すでに含まれている React のコードが重複し、ページの読み込み時間が増加する
+    - 同じページで複数の React インスタンスが動作するため、パフォーマンスが低下する
+    - ユーザーがダウンロードするバンドルサイズが大きくなる
+  </Accordion>
+
+  <Accordion title="SEO の向上">
+    カスタム React コンポーネントはサーバーサイドでレンダリングされ、検索エンジンによって完全にインデックス化できます。一方、カスタム JavaScript で追加されたコンポーネントはサーバーサイドでレンダリングされず、インデックス化できません。
+  </Accordion>
+</AccordionGroup>

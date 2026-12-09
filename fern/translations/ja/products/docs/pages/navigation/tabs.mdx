@@ -1,0 +1,462 @@
+---
+title: タブ
+subtitle: コンテンツを切り替え可能なタブにグループ化し、バリアントやメニューも設定できます
+description: Fern ドキュメントでタブ、タブバリアント、タブメニューを設定する方法を学びます。カスタムアイコン付きでコンテンツセクションをグループ化し、複数の視点を表示できます。
+max-toc-depth: 3
+---
+
+
+タブは、プロダクトやバージョンを、それぞれ独自のサイドバーを持つ並列のコンテンツに分割します。タブバリアントを使用すると、REST と GraphQL、初級と上級のように、1 つのタブに複数バージョンのコンテンツを持たせることができます。
+
+ガイドと API リファレンスのように、コンテンツが互いに無関係な場合は、2 つのタブを使うのが適切です。同じ内容を別の読者向けに提供する場合は、1 つのタブのバリアントが適しています。[タブメニュー](#tab-menus)は、複数のタブを 1 つのヘッダータブにまとめます。たとえば、プロダクトごとに 1 つのタブを持つ「Products」タブなどです。
+
+## タブ
+
+タブを設定するには、次の手順を実施します。
+
+- トップレベルの `tabs` キーの下に、`display-name` と `icon` を指定して各タブを宣言します。
+- `navigation` で `tab:` を使用してタブを参照します。各タブには、コンテンツ用の `layout`、[タブバリアント](#tab-variants)用の `variants`、または外部 URL を指す `href` のいずれかが必要です。
+
+<CodeBlock>
+{/* <!-- vale off --> */}
+
+```yaml title="docs.yml"
+tabs: # Declare each tab
+  api: 
+    display-name: API Reference
+    icon: puzzle # Font Awesome icon
+  help:
+    display-name: Help center
+    icon: ./assets/icons/help-icon.svg  # Custom image file
+  github:
+    display-name: GitHub
+    icon: brands github # Font Awesome icon
+    href: https://github.com/fern-api/fern
+    target: _blank # Link opens in a new tab
+    
+navigation: # Reference each tab by its key
+  - tab: api
+    layout: 
+      - section: Introduction
+        contents: 
+          - page: My page
+            path: my-page.mdx
+      - api: API Reference   
+  - tab: help
+    layout: 
+      - section: Help center
+        contents: 
+          - page: Contact us
+            path: contact-us.mdx
+  - tab: github # External link, so no layout
+```
+{/* <!-- vale on --> */}
+</CodeBlock>
+
+<Frame>
+  <img src="./images/tabs-sidebar.png" alt="サイドバーに表示されたタブ（デフォルト）" />
+</Frame>
+
+<Note title="タブのアイコン">
+<Markdown src="/products/docs/snippets/icons.mdx" />
+</Note>
+
+### タブの配置とスタイル
+
+タブはデフォルトで左サイドバーに表示されます。配置、スタイル、整列を制御するには [`theme.tabs`](/learn/docs/configuration/site-level-settings#theme-configuration) を使用します。
+
+<CodeBlock title="docs.yml">
+```yaml
+theme:
+  tabs:
+    style: bubble        # "default" (underline) or "bubble" (pill-shaped)
+    alignment: center    # "left" or "center" (center only applies to header tabs)
+    placement: header    # "header" or "sidebar"
+```
+</CodeBlock>
+
+ヘッダータブがヘッダーに収まらない場合、タブの行は横方向にスクロールします。スクロール可能な端はフェードアウトし、1 タブ分だけ行をスクロールするシェブロンボタンが表示されます。また、ページの読み込み時にはアクティブなタブが表示範囲にスクロールされます。行がそれ以上その方向にスクロールできない場合、シェブロンは非表示になります。行のスタイルは [`.fern-header-tabs-*` セレクター](/learn/docs/customization/css-selectors-reference#header-components)で設定できます。
+
+### タブのプロパティ
+
+<ParamField path="display-name" type="string" required={true} toc={true}>
+  タブヘッダーに表示される名前
+</ParamField>
+
+<ParamField path="icon" type="string" toc={true}>
+  <Markdown src="/products/docs/snippets/icons.mdx" />
+</ParamField>
+
+<ParamField path="slug" type="string" toc={true}>
+  タブのカスタム URL スラッグ
+</ParamField>
+
+<ParamField path="skip-slug" type="boolean" toc={true}>
+  URL からタブのスラッグを除外します
+</ParamField>
+
+<ParamField path="hidden" type="boolean" toc={true}>
+  ナビゲーションからタブを非表示にします。詳細は[コンテンツの非表示](/learn/docs/navigation/hiding-content#hiding-a-section-tab-tab-variant-or-version)を参照してください。
+</ParamField>
+
+<ParamField path="layout" type="list" toc={true}>
+  タブのコンテンツのナビゲーション構造です。タブが `variants` または `href` を使用する場合を除き、必須です。
+</ParamField>
+
+<ParamField path="variants" type="list" toc={true}>
+  [タブバリアント](#tab-variants)のリストです。`layout` の代わりに使用します。
+</ParamField>
+
+<ParamField path="tab-menu" type="list" toc={true}>
+  タブを、ヘッダーから開く他のタブの[タブメニュー](#tab-menus)に変換します。`navigation` ではなく、`tabs` 配下のタブのエントリーに設定します。メニュー内の各タブには、引き続き `navigation` に独自の `- tab:` エントリーが必要です。
+</ParamField>
+
+<ParamField path="tab-menu-column-height" type="integer | &quot;no-limit&quot;" toc={true}>
+  タブのメニューにおける 1 列あたりの最大エントリー数です。`no-limit` を指定すると 1 列のままになります。[`layout.tab-menu.default-column-height`](/learn/docs/configuration/site-level-settings#layouttab-menudefault-column-height) を上書きします。タブに `tab-menu` がある場合にのみ適用されます。
+</ParamField>
+
+<ParamField path="href" type="string" toc={true}>
+  外部 URL です。設定すると、タブをクリックしたときにこの URL にリダイレクトされます。`href` を持つタブには `layout` や `variants` を含めてはいけません。
+</ParamField>
+
+<ParamField path="target" type="string" toc={true}>
+  リンクを開く場所です。`_blank`、`_self`、`_parent`、`_top` のいずれかを指定します。
+</ParamField>
+
+<ParamField path="changelog" type="string" toc={true}>
+  [変更履歴](/learn/docs/configuration/changelogs)フォルダーへのパスです。設定している YAML ファイル（例: `docs.yml`）からの相対パスで指定します
+</ParamField>
+
+<ParamField path="viewers" type="string | list" toc={true}>
+  タブのロールベースアクセス制御
+</ParamField>
+
+<ParamField path="orphaned" type="boolean" toc={true}>
+  true の場合、ロールは親要素から継承されません
+</ParamField>
+
+<ParamField path="feature-flag" type="string | object" toc={true}>
+  条件付き表示の設定
+</ParamField>
+
+<llms-only>
+### Common errors
+
+#### Tab "X" is missing from the tabs configuration.
+
+The [`navigation`](/learn/docs/configuration/navigation) list references a tab key that isn't declared under the top-level `tabs` object. Add the tab to `tabs:` in `docs.yml` (with at least a [`display-name`](#display-name)), or update the `- tab:` reference in `navigation` to match an existing key.
+
+```yaml title="docs.yml"
+tabs: # every tab referenced in `navigation` must be declared here
+  api:
+    display-name: API Reference
+  help:
+    display-name: Help center  
+
+navigation:
+  - tab: api
+    layout: [...]
+  - tab: help
+    layout: [...]
+```
+
+#### Tab "X" has both a href and layout. Only one should be used.
+
+A tab entry combines [`href`](#href) with [`layout`](#layout) or [`variants`](#variants). Use `href` for external links, or `layout`/`variants` for internal content — not both.
+
+```yaml title="docs.yml"
+tabs:
+  github:
+    display-name: GitHub
+    href: https://github.com/fern-api/fern  # external link — no `layout` or `variants`
+
+navigation:
+  - tab: github
+```
+
+#### Tab "X" is missing a href, layout, or variants.
+
+Every tab in [`navigation`](/learn/docs/configuration/navigation) must point somewhere. Add a [`layout`](#layout), [`variants`](#variants), or [`href`](#href) to the tab entry.
+
+```yaml title="docs.yml"
+navigation:
+  - tab: api
+    layout:  # points the tab at internal content
+      - section: Introduction
+        contents:
+          - page: My page
+            path: my-page.mdx
+```
+
+#### Tab "X" has a tab-menu, so its navigation entry can't also have a layout or variants
+
+The navigation entry of a [tab menu](#tab-menus) only sets where the menu sits in the header. Remove its `layout` or `variants` and put pages under each menu tab's own `- tab:` entry.
+
+#### Tab "X" is in the tab-menu of "Y" but has no entry in navigation
+
+Every tab listed in a [`tab-menu`](#tab-menus) needs its own `- tab: X` entry in `navigation` with a `layout` or `variants`.
+
+#### Tab "X" has a tab-menu, but header tabs are off
+
+Tab menus open from the header. Set `layout.tabs-placement: header` (or `theme.tabs.placement: header`); otherwise the menu's tabs show in a selector at the top of the sidebar.
+</llms-only>
+
+## タブバリアント
+
+タブにバリアントを追加するには、次の手順を実施します。
+
+- タブの `layout` を `variants` リストに置き換えます。`tabs:` 配下の宣言は変更しません。
+- 各バリアントに `title` と独自の `layout` を指定します。
+
+バリアントは [RBAC をサポート](/learn/docs/authentication/features/rbac)しているため、特定のロールを持つ読者のみにバリアントを制限できます。
+
+```yaml title="docs.yml" startLine=16 {22-34}
+tabs: 
+  api: 
+    display-name: API Reference
+    icon: puzzle
+  help:
+    display-name: Help center
+    icon: home
+  github:
+    display-name: GitHub
+    icon: brands github
+    href: https://github.com/fern-api/fern
+    
+navigation: 
+  - tab: api
+    layout: 
+      - section: Introduction
+        contents: 
+          - page: My page
+            path: my-page.mdx
+      - api: API Reference   
+  - tab: help
+    variants: # Replaces this tab's layout
+      - title: For developers # Each variant has its own title and layout
+        layout:
+          - section: Getting started
+            contents:
+              - page: Quick start
+                path: ./pages/dev-quickstart.mdx
+      - title: For product managers
+        layout:
+          - section: Getting started
+            contents:
+              - page: Overview
+                path: ./pages/pm-overview.mdx
+  - tab: github
+```
+
+<Frame>
+  <video
+    autoPlay
+    muted
+    loop
+  >
+    <source src="assets/merge-tab-variants.mp4" type="video/mp4" />
+  </video>
+</Frame>
+
+### バリアントのグループとリンク
+
+`variants` リストは、`group` エントリーとリンクも受け付けます。グループは、バリアントセレクター内の `items` の上にヘッダーを追加します。リンク（`link` と `href`）は外部 URL を指します。グループにはバリアントとリンクを含めることができ、他のグループは含められません。
+
+```yaml title="docs.yml"
+navigation:
+  - tab: sdks
+    variants:
+      - group: Server SDKs
+        items:
+          - title: Python
+            layout:
+              - page: Quickstart
+                path: ./pages/python-quickstart.mdx
+          - title: TypeScript
+            layout:
+              - page: Quickstart
+                path: ./pages/typescript-quickstart.mdx
+      - link: SDK status
+        href: https://status.example.com
+```
+
+### バリアントのプロパティ
+
+<ParamField path="title" type="string" required={true} toc={true}>
+  バリアントの表示名
+</ParamField>
+
+<ParamField path="layout" type="list" required={true} toc={true}>
+  通常のタブレイアウトと同じ形式を使用したナビゲーション構造
+</ParamField>
+
+<ParamField path="subtitle" type="string" toc={true}>
+  バリアントのタイトルの下に表示されるテキスト
+</ParamField>
+
+<ParamField path="icon" type="string" toc={true}>
+  <Markdown src="/products/docs/snippets/icons.mdx" />
+</ParamField>
+
+<ParamField path="slug" type="string" toc={true}>
+  バリアントのカスタム URL スラッグ
+</ParamField>
+
+<ParamField path="skip-slug" type="boolean" toc={true}>
+  URL からバリアントのスラッグを除外します
+</ParamField>
+
+<ParamField path="hidden" type="boolean" toc={true}>
+  ナビゲーションからバリアントを非表示にします。詳細は[コンテンツの非表示](/learn/docs/navigation/hiding-content#hiding-a-section-tab-tab-variant-or-version)を参照してください。
+</ParamField>
+
+<ParamField path="default" type="boolean" toc={true}>
+  true の場合、このバリアントがデフォルトで表示されます。指定しない場合は、リストの最初のバリアントが使用されます。
+</ParamField>
+
+<ParamField path="viewers" type="string | list" toc={true}>
+  バリアントのロールベースアクセス制御
+</ParamField>
+
+<ParamField path="orphaned" type="boolean" toc={true}>
+  true の場合、ロールは親要素から継承されません
+</ParamField>
+
+<ParamField path="feature-flag" type="string | object" toc={true}>
+  条件付き表示の設定
+</ParamField>
+
+## タブメニュー
+
+タブメニューは、ヘッダータブを他のタブのメニューに変換します。読者がタブにカーソルを合わせるとメニューが開き、各エントリーは独自のサイドバーを持つタブを開きます。プロダクトごとに 1 つのタブを用意する場合など、サイトのトップレベルの領域がヘッダーに収まりきらないときにタブメニューを使用します。
+
+タブメニューを設定するには、次の手順を実施します。
+
+- `tabs` 配下のメニュータブのエントリーに `tab-menu` を追加します。各エントリーは、`tab` ID と `display-name` を持つメニュータブを宣言します。メニュータブは `tabs` 配下には宣言しません。
+- `navigation` に、`layout` や `variants` を持たないメニュータブの `- tab:` エントリーを追加します。その位置がヘッダー内のメニューの位置を決定します。
+- メニュータブも `navigation` で定義する必要があります。各メニュータブに、`layout` を持つ、またはそのタブのサイドバー上部のセレクターに表示される `variants` を持つ `- tab:` エントリーを追加します。
+
+タブメニューにはヘッダータブ（`layout.tabs-placement: header` または `theme.tabs.placement: header`）が必要です。ヘッダータブがない場合、メニューのタブは代わりにサイドバー上部のセレクターに表示され、`fern check` が警告を出します。
+
+<Frame>
+  <img src="./images/tab-menu-open.png" alt="ヘッダーで開いた Products タブメニュー。Platform と Data のグループ、Status リンク、Legacy タブが表示されている" />
+</Frame>
+
+```yaml title="docs.yml" {9-20,27}
+layout:
+  tabs-placement: header
+
+tabs:
+  guides:
+    display-name: Guides
+  products:
+    display-name: Products
+    tab-menu:
+      - group: Platform # Header above a group of tabs
+        tabs:
+          - tab: agents
+            display-name: Agents
+            subtitle: Build AI agents
+          - tab: studio
+            display-name: Studio
+      - link: Status # External link
+        href: https://status.example.com
+      - tab: legacy
+        display-name: Legacy
+
+navigation:
+  - tab: guides
+    layout:
+      - page: Overview
+        path: ./pages/overview.mdx
+  - tab: products # Places the menu in the header, so no layout
+  - tab: agents
+    layout:
+      - page: Overview
+        path: ./pages/agents.mdx
+  - tab: studio
+    layout:
+      - page: Overview
+        path: ./pages/studio.mdx
+  - tab: legacy
+    layout:
+      - page: Overview
+        path: ./pages/legacy.mdx
+```
+
+メニュータブの URL はメニュータブの下にネストされるため、Agents の概要は `/products/agents/overview` で提供されます。同じメニュー内の 2 つのメニュータブは同じスラッグを共有できません。表示名が一致する場合は、いずれかに `slug` を設定してください。
+
+<Frame>
+  <img src="./images/tab-menu-tab-page.png" alt="Agents メニュータブが選択され、Products ヘッダータブがハイライトされ、Agents のサイドバーが表示されている" />
+</Frame>
+
+### グループとリンク
+
+`tab-menu` のエントリーは、メニュータブ、`group`、またはリンクのいずれかです。グループにはヘッダーと、メニュータブやリンクの `tabs` リストがあります。リンクには `link` と `href` があり、オプションで `icon` と `target` を指定できます。グループに他のグループを含めることはできません。グループ内のメニュータブにも、`navigation` に独自の `- tab:` エントリーが必要です。
+
+### 列と動作
+
+長いメニューは複数の列に分割されます。1 列あたりの最大エントリー数は、タブの `tab-menu-column-height` で設定するか、すべてのメニューに対して [`layout.tab-menu.default-column-height`](/learn/docs/configuration/site-level-settings#layouttab-menudefault-column-height) で設定します。1 列にする場合は `no-limit` を使用します。
+
+メニューはホバーで開き、ポインターがタブとメニューから離れると閉じます。
+
+```yaml title="docs.yml"
+layout:
+  tabs-placement: header
+  tab-menu:
+    default-column-height: 6
+
+tabs:
+  products:
+    display-name: Products
+    tab-menu-column-height: no-limit # Overrides the default for this menu
+    tab-menu:
+      - tab: agents
+        display-name: Agents
+```
+
+### メニュータブのプロパティ
+
+<ParamField path="tab-menu[].tab" type="string" required={true} toc={true}>
+  メニュータブの ID です。各メニュータブには、そのページを保持する、一致する `- tab:` エントリーが `navigation` に必要です。
+</ParamField>
+
+<ParamField path="tab-menu[].display-name" type="string" required={true} toc={true}>
+  メニューに表示される名前
+</ParamField>
+
+<ParamField path="tab-menu[].subtitle" type="string" toc={true}>
+  メニュー内で名前の下に表示されるテキスト
+</ParamField>
+
+<ParamField path="tab-menu[].icon" type="string" toc={true}>
+  <Markdown src="/products/docs/snippets/icons.mdx" />
+</ParamField>
+
+<ParamField path="tab-menu[].slug" type="string" toc={true}>
+  メニュータブのカスタム URL スラッグ
+</ParamField>
+
+<ParamField path="tab-menu[].skip-slug" type="boolean" toc={true}>
+  URL からメニュータブのスラッグを除外します
+</ParamField>
+
+<ParamField path="tab-menu[].hidden" type="boolean" toc={true}>
+  メニューからメニュータブを非表示にします。詳細は[コンテンツの非表示](/learn/docs/navigation/hiding-content#hiding-a-section-tab-tab-variant-or-version)を参照してください。
+</ParamField>
+
+<ParamField path="tab-menu[].default" type="boolean" toc={true}>
+  true の場合、このメニュータブがデフォルトで表示されます。指定しない場合は、メニューの最初のタブが使用されます。
+</ParamField>
+
+<ParamField path="tab-menu[].viewers" type="string | list" toc={true}>
+  メニュータブのロールベースアクセス制御
+</ParamField>
+
+<ParamField path="tab-menu[].orphaned" type="boolean" toc={true}>
+  true の場合、ロールは親要素から継承されません
+</ParamField>
+
+<ParamField path="tab-menu[].feature-flag" type="string | object" toc={true}>
+  条件付き表示の設定
+</ParamField>

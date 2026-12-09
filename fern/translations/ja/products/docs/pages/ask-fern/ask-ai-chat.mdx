@@ -1,0 +1,190 @@
+---
+title: Ask AI チャットパネル
+description: Fern の Ask AI チャットパネルを、フローティングランチャー、下部プロンプト、インラインボタン、またはカスタムトリガーを使って任意の React アプリケーションに埋め込みます。
+---
+
+`AskAiChat` は、AI チャット（キーワード検索なし）を備えたサイドバーパネルを表示します。これは [`@fern-api/search-widget` パッケージ](/learn/docs/ai-features/search-widget/overview)に含まれる 2 つのコンポーネントのうちの 1 つです。このパッケージのページでは、前提条件とウィジェットに必要な Content Security Policy について説明しています。
+
+<Frame caption="マーケティングサイトに埋め込まれた `AskAiChat` コンポーネント。">
+  <video
+    autoPlay
+    muted
+    loop
+  >
+    <source src="assets/askaichat.mp4" type="video/mp4" />
+  </video>
+</Frame>
+
+## セットアップ
+
+<Steps>
+  <Step title="パッケージをインストールする">
+    <CodeBlocks>
+    ```bash npm
+    npm install @fern-api/search-widget react@19 react-dom@19
+    ```
+    ```bash pnpm
+    pnpm add @fern-api/search-widget react@19 react-dom@19
+    ```
+    ```bash yarn
+    yarn add @fern-api/search-widget react@19 react-dom@19
+    ```
+    </CodeBlocks>
+  </Step>
+  <Step title="チャットをレンダリングする">
+    コンポーネントとバンドルされているスタイルをインポートし、ドキュメントのドメインを指定してレンダリングします。デフォルトでは、コンポーネントは独自のトリガーボタンを表示し、回答内の引用はドキュメントのドメインにリンクして、新しいタブで開きます。`cmd`/`ctrl` + `/` でパネルを切り替えられ、768px 未満では下部ドロワーになります。
+
+    <llms-only>
+      Without `"use client"`, the page fails with `TypeError: createContext only works in Client Components`. A static import is enough: `next/dynamic` and `ssr: false` aren't required. The Pages Router, Vite, Create React App, and Remix need no additional configuration.
+    </llms-only>
+
+    ```tsx
+    // Required in the Next.js App Router
+    'use client';
+
+    import { AskAiChat } from '@fern-api/search-widget';
+    import '@fern-api/search-widget/styles';
+
+    export function AskAi() {
+      return <AskAiChat domain="https://docs.example.com" />;
+    }
+    ```
+  </Step>
+  <Step title="チャットをプロダクトに合わせる">
+    `theme` はライトモードとダークモードを制御し、`accentColor` はスパークル、送信ボタン、回答内のリンクに使用されるアクセントカラーを両モードで設定します。`trigger` では、コーナーのランチャー（`floating`）、ビューポートの下部中央に配置されるプロンプト入力（`prompt`）、自分で配置しスタイルを設定する装飾なしのボタン（`inline`）、ボタンなし（`none`）から選択できます。
+
+    ```tsx
+    <AskAiChat domain="https://docs.example.com" theme="inherit" accentColor="#6b4eff" />
+    ```
+  </Step>
+</Steps>
+
+## カスタムトリガー
+
+<AccordionGroup>
+  <Accordion title="ドロップダウンメニューにトリガーを配置する">
+    ドロップダウンメニューの項目にはトリガーを含められますが、ウィジェット全体を含めることはできません。項目を選択するとメニューが閉じ、多くのメニューライブラリはメニューが閉じる際にその内容をアンマウントするため、チャットが表示される前に破棄されてしまいます。
+
+    代わりに、ウィジェットを `AskAiChat.Root`、`AskAiChat.Trigger`、`AskAiChat.Panel` に分割し、トリガーはメニュー内に、チャットはメニューの外に配置します。通常のインテグレーションでは、単一の `<AskAiChat />` コンポーネントを使用します。
+
+    ```jsx
+    import { AskAiChat } from '@fern-api/search-widget';
+    import '@fern-api/search-widget/styles';
+
+    function HelpMenu() {
+      return (
+        <AskAiChat.Root domain="https://docs.example.com">
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>Help</DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content>
+                <DropdownMenu.Item>Contact support</DropdownMenu.Item>
+                <DropdownMenu.Item asChild>
+                  <AskAiChat.Trigger />
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+          <AskAiChat.Panel />
+        </AskAiChat.Root>
+      );
+    }
+    ```
+
+    *  `AskAiChat.Root` は状態を保持し、設定用の props（`domain`、`lang`、`searchLocale`、`placement`、`draggableCard`、`theme`、`accentColor`、`open`、`defaultOpen`、`onOpenChange`）を受け取ります。`children` はラップ対象のサブツリー（メニューとパネル）です。
+    *  `AskAiChat.Trigger` は実際の `<button>` であるため、`asChild` が機能し、メニューのキーボード操作も維持されます。スタイル用の props（`className`、`style`、`icon`、および任意のボタン属性）はここに指定します。`variant="floating"` を指定すると、装飾なしのボタンの代わりにコーナーのランチャーが表示されます。
+    *  `AskAiChat.Panel` がチャットです。ルートごとに 1 つだけ、メニューの外にレンダリングしてください。
+    *  `AskAiChat.Prompt` は下部のプロンプト入力で、トリガーの代替です。`placeholder`、`icon`、`className`、および任意のフォーム属性を受け取ります。
+
+    ポップオーバー、コマンドパレット、ナビゲーションバーのドロップダウンにも同じ構成を使用できます。また、1 つのルートで複数のトリガーをサポートしますが、`variant="floating"` にできるのは最大 1 つです。
+
+    <Warning>
+      回避策として `onSelect={(event) => event.preventDefault()}` を使ってメニューを開いたままにしないでください。モーダルメニューは `<body>` に `pointer-events: none` を設定し、`<body>` にポータルされるチャットもそれを継承します。その結果、チャットは正しく描画されますが、ポインターやキーボードの入力をすべて無視します。メニューは閉じるようにしてください。
+    </Warning>
+  </Accordion>
+  <Accordion title="独自の UI からチャットを開く">
+    トリガーがすでにある要素（リンク、リストの行、コマンドパレットのエントリなど）の場合は、`trigger="none"` を設定してウィジェットがボタンを表示しないようにし、`open` を自分で制御します。
+
+    ```jsx
+    import { AskAiChat } from '@fern-api/search-widget';
+    import '@fern-api/search-widget/styles';
+
+    const [askAiOpen, setAskAiOpen] = useState(false);
+
+    <a href="#" onClick={() => setAskAiOpen(true)}>
+      <AskAiChat.Sparkles /> Still stuck? Ask AI
+    </a>
+
+    <AskAiChat
+      domain="https://docs.example.com"
+      trigger="none"
+      open={askAiOpen}
+      onOpenChange={setAskAiOpen}
+    />
+    ```
+
+    `onOpenChange` を自分の状態に接続してください。そうしないと、チャット自体のコントロール（閉じるボタン、`Escape`、`cmd`/`ctrl` + `/`）が何も動作しないように見えます。どちらの props も渡さない場合は、ウィジェットが自身の状態を管理します。`trigger="none"` の場合、トリガーのアクセシビリティ属性（`aria-haspopup="dialog"`、およびボタンでは `aria-expanded`）は自分で指定する必要があります。
+
+    <llms-only>
+      With `trigger="none"`, `ref` stays `null` since there's no built-in button to attach it to.
+    </llms-only>
+
+    `AskAiChat.Sparkles` は組み込みトリガーが使用するスパークルアイコンで、独自のトリガーを同じ操作対象として認識させるために使用します。周囲のテキストの `1em` にサイズが合わせられ、色もそれに従います。
+  </Accordion>
+</AccordionGroup>
+
+## プロパティ
+
+標準的な HTML のボタン属性もすべてサポートされており、トリガーボタンに転送されます。
+
+<ParamField path="domain" type="string" required={true}>
+  公開済みの Fern Docs サイトの URL（例: `https://docs.example.com`）。ドキュメントがルートにない場合は、完全なパスを含めてください（例: `https://buildwithfern.com/learn`）。
+</ParamField>
+
+<ParamField path="lang" type="string" default="en">
+  インターフェースの言語コード。
+</ParamField>
+
+<ParamField path="icon" type="React.ReactNode">
+  トリガーボタンに表示するアイコン要素。
+</ParamField>
+
+<ParamField path="children" type="React.ReactNode">
+  トリガーボタンの内容（テキスト、アイコンなど）。
+</ParamField>
+
+<ParamField path="theme" type="'inherit' | 'light' | 'dark' | 'auto'" default="inherit">
+  `inherit` はホストページのテーマ（`<html>` または `<body>` の `dark` クラスまたは `data-theme="dark"`）に従い、テーマの切り替えにもリアルタイムで追従します。`light` と `dark` はウィジェットをそのモードに固定します。`auto` は訪問者の `prefers-color-scheme` に従います。
+</ParamField>
+
+<ParamField path="accentColor" type="string">
+  スパークル、送信ボタン、回答内のリンクのアクセントカラー。任意の CSS カラー（例: `#6b4eff`）を指定でき、ライトモードとダークモード用のバリアントはそこから自動的に生成されます。デフォルトはニュートラルなグレーです。
+</ParamField>
+
+<ParamField path="trigger" type="'floating' | 'prompt' | 'inline' | 'none'" default="floating">
+  `floating` は、ビューポートのコーナーに固定されたスタイル付きのランチャーを表示します。`inline` は、ナビゲーションバーなどに配置してスタイルを設定するための装飾なしのボタンを表示します。どちらもデフォルトでスパークルアイコンと `Ask AI` ラベルを備えています。`prompt` はボタンの代わりに、ビューポートの下部中央に固定された 1 行の入力欄を表示し、質問を送信すると、その質問がすでに処理中の状態で、入力欄の真上にチャットが開きます。`placement` は無視され、入力欄のサイズは `--fern-ask-ai-prompt-width` と `--fern-ask-ai-prompt-width-focus` で、開かれるチャットのサイズは `--fern-ask-ai-prompt-card-width` で指定します。768px 未満では、コーナーのランチャーが開くものと同じ下部ドロワーになります。`none` はトリガーをまったく表示せず、[開閉状態を独自の UI から制御する](#custom-triggers)場合に使用します。
+</ParamField>
+
+<ParamField path="open" type="boolean">
+  ウィジェットに状態を持たせる代わりに、開閉状態を制御します。この props を渡す場合は、`onOpenChange` を自分の状態に接続してください。
+</ParamField>
+
+<ParamField path="defaultOpen" type="boolean">
+  非制御モードでの初期の開閉状態。`open` が渡された場合は無視されます。
+</ParamField>
+
+<ParamField path="onOpenChange" type="(open: boolean) => void">
+  トリガー、閉じるボタン、`Escape`、`cmd`/`ctrl` + `/` など、あらゆる要因でチャットが開閉しようとするたびに呼び出されます。制御モードと非制御モードの両方で呼び出されます。
+</ParamField>
+
+<ParamField path="placement" type="'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'" default="bottom-right">
+  ランチャーとカードが最初に配置されるコーナー。`trigger` が `prompt` の場合は無視されます。
+</ParamField>
+
+<ParamField path="draggableCard" type="boolean" default="true">
+  カードのヘッダー、またはカードと一緒に移動するランチャー自体をドラッグすることで、訪問者がチャットをビューポート内の任意の場所に移動できるようにします。ランチャーを選択するとチャットの切り替えは引き続き行われますが、ドラッグが始まるのは実際に移動したときのみです。どちらもビューポートの外には出られません。カードは余白のある位置に応じてランチャーの上または下に開くため、ページ上部に置かれたランチャーはその位置に留まります。ポインターがランチャー上にしばらく置かれると、スパークルがグリップに変わり、ドラッグ可能であることを示します。`false` に設定すると、チャットが `placement` に固定されます。768px 未満の下部ドロワーはドラッグできません。
+</ParamField>
+
+<ParamField path="searchLocale" type="string">
+  検索（retrieval）に使用するロケール。デフォルトは `lang` です。
+</ParamField>

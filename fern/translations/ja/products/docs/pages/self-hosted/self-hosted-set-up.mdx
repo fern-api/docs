@@ -1,0 +1,526 @@
+---
+title: セルフホスト型ドキュメントのセットアップ
+description: 独自のインフラストラクチャ上にセルフホスト型ドキュメントをセットアップする方法を説明します。
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx" />
+
+## 前提条件
+
+セルフホスト型ドキュメントをセットアップする前に、以下を確認してください。
+- システムに Docker がインストールされていること
+- Fern プロジェクトの `fern/` ディレクトリにアクセスできること
+- Fern から提供される Docker Hub の組織アクセストークン (OAT)（プライベートイメージの取得に必要）
+
+## セットアップ手順
+
+<Steps>
+<Step title="Docker Hub で認証する">
+
+セルフホスト型ドキュメントは、プライベートな Docker イメージ `fernenterprise/fern-self-hosted` 上で動作します。
+
+**Fern サポートに連絡**して、Docker Hub の組織アクセストークン (OAT) を受け取ってください。
+
+Fern から提供されたトークンを使用して Docker Hub にログインします。
+
+```bash
+docker login --username fernenterprise
+```
+
+パスワードの入力を求められたら、Fern チームから提供された OAT を入力します。
+
+CI では、`DOCKERHUB_OAT` 環境変数を使用してトークンを渡します。
+
+```bash
+echo "$DOCKERHUB_OAT" | docker login --username fernenterprise --password-stdin
+```
+
+</Step>
+<Step title="Docker イメージをダウンロードする">
+
+イメージを取得します。
+
+```bash
+docker pull fernenterprise/fern-self-hosted:latest
+```
+
+イメージが Docker デーモンで利用可能であることを確認します。
+
+```bash
+docker images | grep fernenterprise/fern-self-hosted
+```
+
+</Step>
+<Step title="Dockerfile を作成する">
+
+`fern/` フォルダを含むディレクトリと同じ場所に、`Dockerfile` という名前のファイルを作成します。
+
+```
+your-project/
+├── Dockerfile
+└── fern/
+    ├── fern.config.json
+    ├── docs.yml
+    └── ...
+```
+
+`Dockerfile` に次の内容を追加します。
+
+```dockerfile Dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+RUN fern-generate
+```
+
+<Info>
+`fern-generate` は Docker イメージ内で利用できるコマンドで、ビルド時にドキュメントを静的 HTML としてレンダリングします。これにより、コンテナの起動が高速化され、エアギャップ環境へのデプロイが可能になり、攻撃対象領域も小さくなります。ホストマシン上で実行するコマンドではありません。
+</Info>
+
+<Tip>
+`:latest` の代わりに特定のバージョンに固定するには、[最近のリリース](/learn/docs/self-hosted/release-notes)を参照してください。
+</Tip>
+
+</Step>
+<Step title="Docker イメージをビルドする">
+
+`Dockerfile` と `fern/` フォルダがあるディレクトリから、イメージをビルドします。
+
+```bash
+docker build -t self-hosted-docs .
+```
+
+</Step>
+<Step title="ドキュメントを実行する">
+
+セルフホスト型ドキュメントを起動します。
+
+```bash
+docker run -p 3000:3000 self-hosted-docs
+```
+
+ドキュメントは [localhost:3000](http://localhost:3000) で利用できます。
+
+</Step>
+<Step title="ドキュメントをデプロイする">
+
+これで、イメージを独自のインフラストラクチャにデプロイして、独自のドメインでドキュメントをホストできます。
+
+デプロイ後は、[プレビュー環境](/learn/docs/self-hosted/previews)をセットアップして、プルリクエストごとにドキュメントの変更をプレビューできます。
+
+</Step>
+</Steps>
+
+## カスタムドメイン
+
+ドキュメントは、`docs.yml` ファイルで指定されたドメインを使用します。例:
+
+```yaml
+instances:
+  - url: example-org.docs.buildwithfern.com
+    custom-domain: docs.plantstore.dev
+```
+
+実行時にドメインを上書きするには（たとえば、実際のホスト名が `docs.yml` の `custom-domain` と異なる場合）、`CUSTOM_DOMAIN` 環境変数を設定します。
+
+```bash
+docker run -p 3000:3000 -e CUSTOM_DOMAIN=docs.plantstore.dev self-hosted-docs
+```
+
+詳細については、[環境変数](#environment-variables)を参照してください。
+
+## 環境変数
+
+Dockerfile または Kubernetes のデプロイメントで環境変数を設定することで、セルフホスト型コンテナの動作を設定できます。
+
+### 一般
+
+| 変数 | 説明 | デフォルト |
+|---|---|---|
+| `CUSTOM_DOMAIN` | 実行時に `docs.yml` の `custom-domain` を上書きします。ドキュメントが実際に配信されるホスト名が `docs.yml` のドメインと異なる場合に便利です。ホスト名のみ（例: `docs.plantstore.dev`）を指定できます。`https://` または `http://` のプレフィックスは自動的に削除されます。 | `docs.yml` の `custom-domain` の値 |
+| `FERN_RUNTIME_ENV_VARS` | 配信コンテンツ内でリクエストごとにコンテナが解決する変数名のカンマ区切りリストです。[デプロイメントごとの値](#per-deployment-values)を参照してください。 | なし |
+| `FERN_THEMES_DIR` | `<dir>/<theme-name>/theme.yml` にあるベンダリング済みのグローバルテーマを検索するディレクトリです。[グローバルテーマをベンダリングする](#vendor-a-global-theme)を参照してください。 | `/fern-themes` |
+| `FERN_LOG_LEVEL` | ドキュメント生成時の Fern CLI のログレベルです。オプション: `debug`、`info`、`warn`、`error`。 | `debug` |
+| `NEXT_PUBLIC_BASE_PATH` | `docs.yml` のサブパスから推測されるベースパスを上書きします。または、`docs.yml` を設定せずにサブパスから配信します。値は `/` で始まり、末尾にスラッシュを付けないでください（例: `/docs`）。詳細は[ベースパス](#base-path)を参照してください。 | `docs.yml` のサブパスから推測（なければ `/` から配信） |
+
+
+### クロスオリジンリソース共有 (CORS) プロキシ
+
+コンテナには CORS プロキシが含まれており、ドキュメントのフロントエンドがクロスオリジンリクエスト（たとえば、API Explorer の **Try it** 機能から API へのリクエスト）を行えるようにします。デフォルトでは、ドキュメントのドメイン自体のみが許可されます。追加のドメインを許可リストに登録するには、`CORS_PROXY_ALLOWED_DOMAINS` を使用します。
+
+| 変数 | 説明 | デフォルト |
+|---|---|---|
+| `CORS_PROXY_ALLOWED_DOMAINS` | CORS プロキシを通過させるルートドメインのカンマ区切りリストです。サブドメインは自動的に一致します。 | なし |
+
+たとえば、`api.plantstore.dev` と `auth.plantstore.dev` へのリクエストを許可するには、次のようにします。
+
+```dockerfile
+ENV CORS_PROXY_ALLOWED_DOMAINS="plantstore.dev"
+```
+
+複数のドメインを許可するには、次のようにします。
+
+```dockerfile
+ENV CORS_PROXY_ALLOWED_DOMAINS="plantstore.dev,partner-api.example.com"
+```
+
+### デバッグ
+
+| 変数 | 説明 | デフォルト |
+|---|---|---|
+| `ENABLE_JAEGER` | 分散トレーシング用に [Jaeger](https://www.jaegertracing.io/) を起動するには `true` に設定します。Jaeger UI はポート 16686 で利用できます。 | `false` |
+
+## ページ上のフィードバック
+
+セルフホストモードでは、[ページ上のフィードバック](/learn/docs/user-feedback)イベントは、`[fern-docs-feedback]` というプレフィックスが付いた構造化 JSON ログとして、コンテナの stdout に出力されます。ログ基盤でこれらをフィルタリングできます。
+
+```bash
+docker logs <container-id> 2>&1 | grep "\[fern-docs-feedback\]"
+```
+
+各ログ行には、イベント名、タイムスタンプ、およびプロパティのセットが含まれます。
+
+```json
+[fern-docs-feedback] {"event":"feedback_submitted","timestamp":"2026-01-15T12:34:56.789Z","properties":{"satisfied":true,"message":"Great docs!","email":"user@example.com","type":"on-page-feedback"}}
+```
+
+### 追跡されるイベント
+
+| イベント | 説明 |
+|---|---|
+| `feedback_voted` | ユーザーが「いいね」または「よくないね」ボタンをクリックしました。 |
+| `feedback_submitted` | ユーザーがフィードバックフォームから記述式のフィードバックを送信しました。 |
+| `code_block_feedback_submitted` | ユーザーがコード例に関する問題を報告しました。 |
+
+### プロパティ
+
+| プロパティ | 説明 |
+|---|---|
+| `satisfied` | 「いいね」の場合は `true`、「よくないね」の場合は `false` です。 |
+| `message` | ユーザーが記述したフィードバックメッセージです（`feedback_submitted` および `code_block_feedback_submitted` イベントに含まれます）。 |
+| `email` | ユーザーのメールアドレスです（提供された場合）。 |
+| `type` | `on-page-feedback` などのフィードバックの送信元です。 |
+
+## 追加の設定
+
+以下のセクションでは、特定のデプロイメントシナリオ向けのオプション設定について説明します。
+
+### ベースパス
+
+デフォルトでは、セルフホスト型コンテナはルート (`/`) からドキュメントを配信します。`/docs` などのサブパスから配信するには、`docs.yml` のインスタンスにサブパスを追加します。Fern がそこからベースパスを取得するため、環境変数は不要です。
+
+サブパスは、インスタンスの `url` と `custom-domain` の両方に適用します。
+
+```yaml docs.yml
+instances:
+  - url: plantstore.docs.buildwithfern.com/docs
+    custom-domain: docs.plantstore.dev/docs
+```
+
+`fern generate --docs` は、インスタンスの `url` と `custom-domain` が同じベースパスを持つことを検証します。そのため、サブパスは両方に指定するか、どちらにも指定しない必要があります。この設定では、ドキュメントは `http://localhost:3000/` ではなく `http://localhost:3000/docs` でアクセスできます。
+
+#### 環境変数でベースパスを上書きする
+
+`docs.yml` のサブパスとは異なるベースパスが必要な場合（たとえば、異なるパスで配信する複数の環境で、ビルド済みの1つのイメージを再利用する場合など）は、`NEXT_PUBLIC_BASE_PATH` を設定します。この環境変数は、`docs.yml` から推測されるサブパスを上書きします。値は `/` で始まり、末尾にスラッシュを付けてはいけません。
+
+<Tabs>
+<Tab title="ビルド時（推奨）">
+
+`fern-generate` を実行する前に、Dockerfile で `NEXT_PUBLIC_BASE_PATH` を設定します。サイトはビルド時にそのベースパスでレンダリングされるため、コンテナは読み取り専用のファイルシステムで実行できます。
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+ENV NEXT_PUBLIC_BASE_PATH=/docs
+
+RUN fern-generate
+```
+
+</Tab>
+<Tab title="実行時">
+
+コンテナの起動時に `NEXT_PUBLIC_BASE_PATH` を渡します。
+
+```bash
+docker run -p 3000:3000 -e NEXT_PUBLIC_BASE_PATH=/docs self-hosted-docs
+```
+
+ベースパスは静的サイトのすべての URL にコンパイルされるため、イメージのビルド時と異なるベースパスを実行時に指定すると、起動時にサイトが再レンダリングされます。再レンダリングではコンテナのファイルシステムに書き込みが行われるため、Kubernetes の `readOnlyRootFilesystem: true` とは互換性がありません。また、イメージにサイトビルダーが保持されている必要があるため、`FERN_KEEP_BUILD_TOOLS=1` を指定してビルドしてください。
+
+</Tab>
+</Tabs>
+
+サイトビルダーを保持しているイメージは、起動時に任意のベースパスで再レンダリングできるため、異なるベースパスを必要とする複数の環境で1つのイメージを再利用できます。
+
+### デプロイメントごとの値
+
+API のホスト名など、デプロイメントごとに異なる値は、ビルド時ではなくリクエストごとに解決できます。これにより、1つのイメージですべての環境に対応できます。
+
+[`settings.substitute-env-vars`](/learn/docs/configuration/site-level-settings#settingssubstitute-env-vars) を使用して値を `${VAR}` として記述し、ビルド時に `FERN_RUNTIME_ENV_VARS` にその名前を列挙します。生成時には、列挙された名前は解決されず、`FERN_SELF_HOSTED_ENV_<NAME>` というプレースホルダーに書き換えられます。コンテナは、リクエストのたびに自身の環境からプレースホルダーを置換します。
+
+```yaml docs.yml
+settings:
+  substitute-env-vars: true
+
+instances:
+  # Not listed, so resolved at build time.
+  - url: ${INSTANCE_NAME}.docs.buildwithfern.com
+
+navbar-links:
+  - type: filled
+    text: Browse plants
+    url: ${PLANT_API}/plants
+```
+
+```dockerfile
+ENV FERN_RUNTIME_ENV_VARS=PLANT_API
+RUN fern-generate
+```
+
+```bash
+docker run -p 3000:3000 -e PLANT_API=api.plantstore.dev self-hosted-docs
+```
+
+インスタンスの `url` と `custom-domain` は、すべての絶対 URL に埋め込まれるため、常にビルド時に解決されます。コンテナが配信するその他のテキスト成果物はすべて置換の対象です。これには、各ページの [Markdown](/learn/docs/ai-features/markdown) 版や [`llms.txt`](/learn/docs/ai-features/llms-txt) 版、検索結果も含まれます。実行時の値には、スキーム（`https://api.plantstore.dev`）を含めることも、省略すること（`api.plantstore.dev`）もできます。
+
+`FERN_RUNTIME_ENV_VARS` に含まれていない名前、または列挙されていてもコンテナ内で値が設定されていない名前は、空文字列ではなくリテラルのプレースホルダーとしてレンダリングされます。
+
+`${VAR}` 置換を使用しないソース向けに、ページコンテンツに `FERN_SELF_HOSTED_ENV_<NAME>` を直接記述することもできます。
+
+### Fern ホスト型の `docs.yml` を再利用する
+
+同じ `docs.yml` を使用して、Fern ホスト型サイトの公開とセルフホスト型イメージのビルドの両方を行えます。Fern のホスト型プラットフォームでのみ意味を持つ設定が2つあり、コンテナはどちらもビルド時に処理します。
+
+- `instances[].multi-source: true` は、複数のリポジトリを1つの[マルチソース](/learn/docs/preview-publish/multi-source-docs)ホスト型ドメインにまとめます。セルフホスト型コンテナは単一のサイトを配信するため、`fern-generate` は警告をログに出力し、このフラグを無視します。`custom-domain` のベースパスは引き続き適用されます。
+- `global-theme: <name>` は、Fern のクラウドレジストリに保存された[グローバルテーマ](/learn/docs/customization/global-themes)を参照します。コンテナは、イメージ内にベンダリングされたテーマのコピーからこれを解決します。ベンダリングされたコピーがない場合、`fern-generate` は警告をログに出力し、テーマなしでサイトをビルドします。
+
+#### グローバルテーマをベンダリングする
+
+テーマを所有する組織を `fern.config.json` で指定しているプロジェクトから、[`fern docs theme download`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-theme-download) を実行してテーマをダウンロードします。
+
+```bash
+fern docs theme download --name my-theme --output ./theme
+```
+
+これにより、`theme.yml` と、テーマのロゴ、フォント、CSS、JS アセットが `./theme/` に書き込まれます。このディレクトリを、イメージ内の `/fern-themes/<name>/` にコピーします。`<name>` は `global-theme` の値と一致させます。
+
+```dockerfile Dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY theme/ /fern-themes/my-theme/
+COPY fern/ /fern/
+
+RUN fern-generate
+```
+
+`fern-generate` は `/fern-themes/my-theme/theme.yml` を見つけてコンテナのレジストリに読み込み、ホスト型ビルドと同じ方法でテーマを適用してサイトをレンダリングします。テーマが変更されるたびに、`fern docs theme download` を再実行してリビルドしてください。
+
+テーマは `/fern/theme/theme.yml`（`fern docs theme upload` が読み取るディレクトリ）に置くこともできます。この場合は `COPY fern/ /fern/` で追加の手順なしに取り込まれます。`/fern-themes/` が優先され、別の場所を参照するには `FERN_THEMES_DIR` を設定します。
+
+#### ブランド化されたベースイメージを提供する
+
+テーマを `/fern` の外に配置することで、プラットフォームチームがテーマを一度だけベースイメージに組み込むことができ、各ドキュメントチームの `COPY fern/ /fern/` はそのテーマに影響を与えません。
+
+```dockerfile Dockerfile.base
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY theme/ /fern-themes/my-theme/
+```
+
+```dockerfile Dockerfile
+FROM registry.example.com/fern-docs-base:latest
+
+COPY fern/ /fern/
+
+RUN fern-generate
+```
+
+各チームは、変更していないホスト型の `docs.yml` を使用して、ブランド化されたベースからビルドします。`global-theme: my-theme` は、コンテナからネットワークアクセスなしで解決されます。
+
+### gRPC を使用したエアギャップ環境へのデプロイ
+
+API が gRPC を使用し、[Buf Schema Registry](https://buf.build) (BSR) の依存関係を持つ場合、`buf` CLI は生成中に `buf.build` からモジュールを取得します。ネットワークにアクセスできないエアギャップ環境では、この処理は失敗します。
+
+<Steps>
+<Step title="BSR の依存関係を確認する">
+
+プロジェクトに BSR の依存関係があるかどうかを、次のいずれかの場所で確認します。
+
+**`buf.yaml` の場合:**
+
+```yaml
+version: v2
+deps:
+  - buf.build/googleapis/googleapis
+  - buf.build/grpc-ecosystem/grpc-gateway
+```
+
+**`generators.yml` の場合:**
+
+```yaml
+api:
+  specs:
+    - proto:
+        root: ./protos/
+        dependencies:
+          - buf.build/googleapis/googleapis
+```
+
+`deps` や `dependencies` セクションがない場合（またはローカルパスのみの場合）は、このセクションの残りをスキップできます。
+
+</Step>
+<Step title="解決策を選択する">
+
+<AccordionGroup>
+<Accordion title="オプション 1: ビルド時の生成（推奨）" defaultOpen>
+
+ネットワークにアクセスできるビルド時に `fern-generate` を実行します。
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+RUN fern-generate
+```
+
+これにより、Docker のビルド中に BSR の依存関係がダウンロードされ、イメージに組み込まれます。実行時にネットワークアクセスは不要です。
+</Accordion>
+<Accordion title="オプション 2: generators.yml で依存関係を指定する">
+
+`buf.yaml` ファイルがない場合は、`generators.yml` に proto の依存関係を直接指定できます。セルフホスト型コンテナは、ビルドプロセス中にこれらの依存関係から一時的な `buf.yaml` を自動的に作成します。
+
+```yaml generators.yml
+api:
+  specs:
+    - proto:
+        root: ./protos/
+        dependencies:
+          - buf.build/googleapis/googleapis
+          - buf.build/bufbuild/protovalidate
+```
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+RUN fern-generate
+```
+
+コンテナは、fern ディレクトリ内のすべての `generators.yml` ファイルを解析し、依存関係はあるものの `buf.yaml` がない proto 仕様を見つけて、必要な設定を自動的に作成します。
+</Accordion>
+</AccordionGroup>
+
+</Step>
+</Steps>
+
+### Kubernetes へのデプロイ
+
+以下は、Deployment と Service の設定例です。`your-registry/fern-docs:latest` を、実際のイメージ名に置き換えてください。
+
+設定を適用します。
+
+```bash
+kubectl apply -f deployment.yaml
+kubectl apply -f service.yaml
+```
+
+**deployment.yaml:**
+
+```yaml deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fern-docs
+  labels:
+    app: fern-docs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fern-docs
+  template:
+    metadata:
+      labels:
+        app: fern-docs
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: fern-docs
+          image: your-registry/fern-docs:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: docs
+              containerPort: 3000
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          resources:
+            requests:
+              memory: "2Gi"
+              cpu: "1000m"
+            limits:
+              memory: "4Gi"
+              cpu: "2000m"
+          livenessProbe:
+            httpGet:
+              path: /liveness
+              port: 8081
+            initialDelaySeconds: 120
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readiness
+              port: 8081
+            initialDelaySeconds: 60
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            privileged: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+      terminationGracePeriodSeconds: 30
+```
+
+**service.yaml:**
+
+```yaml service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: fern-docs
+  labels:
+    app: fern-docs
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+      protocol: TCP
+      nodePort: 30080
+  selector:
+    app: fern-docs
+```
+
+ヘルスチェックエンドポイントの詳細については、[ヘルスチェックエンドポイント](/learn/docs/self-hosted/health-check-endpoints)を参照してください。

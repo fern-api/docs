@@ -1,0 +1,87 @@
+---
+title: ヘルスチェックエンドポイント
+description: 組み込みの liveness probe と readiness probe を使用して、セルフホストコンテナの正常性を監視します。
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx" />
+
+セルフホストコンテナは、Kubernetes および Helm デプロイ向けに、ポート 8081 でヘルスチェックエンドポイントを公開しています。これらのエンドポイントを使用すると、コンテナの正常性を監視し、適切な起動動作を確保できます。
+
+**liveness probe** は回復不能な障害を検出してコンテナの再起動をトリガーし、**readiness probe** は起動中のコンテナにトラフィックがルーティングされることを防ぎます。両方のプローブを使用することで、`--wait --timeout 15m0s` のような任意のタイムアウト設定はデプロイに不要になります。
+
+## 利用可能なエンドポイント
+
+### Liveness probe
+
+`GET /liveness` は、重要なサービスプロセスの PID を確認することで、すべてがまだ実行中であることを検証します。回復不能な障害(プロセスの停止)と、起動の遅延を区別するために使用します。
+
+```bash Usage
+curl http://localhost:8081/liveness
+```
+
+| レスポンス | 説明 |
+|-------------|-------------|
+| `200 OK` | すべての重要なプロセスが稼働しています |
+| `503 Service Unavailable` | 1 つ以上の重要なプロセスが停止しています(コンテナの再起動が必要です) |
+
+<Accordion title="チェック対象のサービス">
+- PostgreSQL(`pg_isready` 経由)
+- MinIO(`/minio/health/live` 経由)
+- FDR server(`/health` 経由)
+- 静的ドキュメントサーバー
+- MeiliSearch(警告のみ、重要度は低)
+</Accordion>
+
+### Readiness probe
+
+`GET /readiness` は、各サービスのヘルスエンドポイントをテストすることで、すべてのサービスが正常でトラフィックを処理できる状態にあることを検証します。すべてのサービスが完全に初期化され、応答可能な場合にのみ成功を返します。
+
+```bash Usage
+curl http://localhost:8081/readiness
+```
+
+| レスポンス | 説明 |
+|-------------|-------------|
+| `200 OK` | すべてのサービスがトラフィックを処理できる状態です |
+| `503 Service Unavailable` | 1 つ以上のサービスの準備ができていません(さらに待機してください) |
+
+<Accordion title="チェック対象のサービス">
+- PostgreSQL(`pg_isready` 経由)
+- MinIO(`/minio/health/live` 経由)
+- FDR server(`/health` 経由)
+- 静的ドキュメントサーバー(`/__health` およびドキュメントのランディングページ経由)
+- MeiliSearch(警告のみ、重要度は低)
+</Accordion>
+
+### レガシーヘルスエンドポイント
+
+`GET /health` は、既存のデプロイとの後方互換性を提供します。readiness probe と同じステータスを返します。
+
+```bash Usage
+curl http://localhost:8081/health
+```
+
+## 設定
+
+Kubernetes または Helm のデプロイで、両方のプローブを使用するように設定します。
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /liveness
+    port: 8081
+  initialDelaySeconds: 60
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /readiness
+    port: 8081
+  initialDelaySeconds: 30
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 3
+```

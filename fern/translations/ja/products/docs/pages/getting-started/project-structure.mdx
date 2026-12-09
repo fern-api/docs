@@ -1,0 +1,220 @@
+---
+title: プロジェクト構造
+description: Fern Docs プロジェクトのファイルとフォルダの構造の概要です。
+---
+
+
+このページでは、Fern Docs プロジェクトのファイルとフォルダの構造について説明します。同じドメインに公開する複数のリポジトリにドキュメントを分散させている場合は、[マルチソースドキュメント](/learn/docs/preview-publish/multi-source-docs)を参照してください。
+
+## ディレクトリ構造
+
+ドキュメントの設定ファイルは `fern` フォルダに配置されます。
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <Folder name="docs" comment="ドキュメントのコンテンツ" defaultOpen>
+      <Folder name="pages" comment="MDX ファイル" />
+      <Folder name="assets" comment="画像、ロゴ、ファビコン" />
+      <Folder name="changelog" comment="変更履歴のエントリ" />
+    </Folder>
+    <Folder name="snippets" comment="再利用可能な MDX スニペット" />
+    <File name="docs.yml" comment="ナビゲーション、テーマ、ホスティングを定義" />
+    <File name="openapi.yml" comment="API 定義 (OpenAPI、AsyncAPI など)" />
+    <File name="sdk-config.yml" comment="SDK を設定 (オプション)" />
+    <File name="generators.yml" comment="仕様を参照 (オプション)" />
+    <File name="fern.config.json" comment="組織名と CLI バージョン" />
+    <File name="styles.css" comment="カスタム CSS スタイル" />
+  </Folder>
+</Files>
+
+<Warning>
+`fern` フォルダと `changelog` フォルダは予約された名前です。名前を変更すると、Fern はこれらを認識できなくなります。それ以外のフォルダ名は自由に変更できます。
+</Warning>
+
+## pages フォルダ
+
+`pages` フォルダには、ドキュメントを構成する Markdown (MDX) ファイルが含まれます。各 MDX ファイルがドキュメントの 1 ページに相当します。フォルダ名は変更可能です。
+
+<Files>
+  <Folder name="pages" defaultOpen>
+    <File name="welcome.mdx" />
+    <File name="navigation.mdx" />
+    <File name="customization.mdx" />
+    <File name="support.mdx" />
+  </Folder>
+</Files>
+
+`pages` フォルダは、ドキュメントのセクションに合わせてサブフォルダに整理することも、上記のようにフラットな構成のままにすることもできます。
+
+## assets フォルダ
+
+`assets` フォルダには、ドキュメントで使用する画像や動画が含まれます。MDX ファイルから相対パスを使ってこれらのアセットを参照できます。フォルダ名は変更可能です。
+
+<Files>
+  <Folder name="assets" defaultOpen>
+    <File name="favicon.svg" />
+    <File name="logo.svg" comment="ライトモード用ロゴ" />
+    <File name="logo-dark.svg" comment="ダークモード用ロゴ" />
+  </Folder>
+</Files>
+
+## `docs.yml`
+
+`docs.yml` ファイルは、Fern ドキュメントサイトの中核となるファイルです。この設定ファイルで、ドキュメントのナビゲーション構造、ビジュアルデザイン、サイトの機能、ホスティング設定を制御します。ビルドに含まれるのは、`docs.yml` のナビゲーションで参照されているファイル (または [`folder` 設定](/learn/docs/configuration/navigation#add-a-folder)で検出されたファイル) のみです。参照されていないファイルは無視されます。
+
+<Note>
+Fern は `.yml` 拡張子と `.yaml` 拡張子を同一のものとして扱います。これは、`docs.yml`、`sdk-config.yml`、`generators.yml`、API 仕様ファイルを含む、Fern プロジェクト内のすべての YAML ファイルに適用されます。
+</Note>
+
+設定オプションの詳細については、[`docs.yml` リファレンス](/learn/docs/configuration/site-level-settings)を参照してください。
+
+<CodeBlock title="fern/docs.yml の例">
+```yml
+instances:
+  - url: plantstore.docs.buildwithfern.com
+
+title: Fern Docs Starter
+
+tabs:
+  home:
+    display-name: Docs
+    icon: home
+  API Reference:
+    display-name: API Reference
+    icon: puzzle
+
+navigation:
+  - tab: home
+    layout:
+      - section: Get started
+        contents:
+          - page: Welcome
+            path: docs/pages/welcome.mdx
+          - page: Edit your docs
+            path: docs/pages/editing-your-docs.mdx
+      - section: Changelog
+        contents:
+          - changelog: docs/changelog
+  - tab: API Reference
+    layout:
+      - api: Plant Store API
+
+navbar-links:
+  - type: minimal
+    text: Fork this repo
+    url: https://github.com/fern-api/docs-starter
+  - type: filled
+    text: Dashboard
+    url: https://dashboard.buildwithfern.com
+
+logo:
+  light: docs/assets/logo.svg
+  dark: docs/assets/logo-dark.svg
+
+colors:
+  accent-primary:
+    dark: "#70E155"
+    light: "#008700"
+
+favicon: docs/assets/favicon.svg
+
+css: styles.css
+```
+</CodeBlock>
+
+## API 定義
+
+[API リファレンス](/learn/docs/api-references/generate-api-ref)ドキュメントを生成するには、API 定義を指定する必要があります。仕様ファイルは、`docs.yml` の `api` エントリの `specs` に、または `generators.yml` ファイルの `api.specs` セクションに記載します。`api` エントリに `specs` がある場合、Fern は[それらのファイルからビルド](/learn/docs/api-references/generate-api-ref#reference-a-spec-directly-from-docsyml)し、`generators.yml` は無視します。
+
+SDK は [`sdk-config.yml`](/learn/sdks/reference/sdk-config) で設定します。[`sdk-config.yml` に移行](/learn/sdks/legacy/generators/migration-guides/sdk-config)していないプロジェクトでは、引き続き `generators.yml` の `groups` セクションで SDK を設定します。
+
+<Info>API リファレンスドキュメントと SDK の両方に Fern を使用していますか? ドキュメントの設定には `docs.yml` を使用し、API リファレンスの [SDK コードスニペット](/learn/docs/api-references/sdk-snippets)の設定には `sdk-config.yml` または `generators.yml` を使用します。</Info>
+
+<AccordionGroup>
+  <Accordion title="OpenAPI">
+    OpenAPI 仕様ファイルを `fern/` ディレクトリ (またはそのサブフォルダ) に配置します。Fern は YAML 形式と JSON 形式のどちらにも対応しています。
+
+    `docs.yml` で参照します。
+
+    ```yaml title="docs.yml"
+    navigation:
+      - api: API Reference
+        specs:
+          - type: openapi
+            path: ./openapi.yml
+    ```
+
+    または、`generators.yml` で参照します。
+
+    ```yaml title="generators.yml"
+    api:
+      specs:
+        - openapi: openapi.yml
+    ```
+
+    必要に応じて、追加のカスタマイズのために[オーバーレイファイルを追加](/learn/api-definitions/openapi/overlays)できます。実際の例については、[Fluidstack の Fern 設定](https://github.com/fluidstackio/fern-config/tree/main/fern/openapi)をご覧ください。
+
+  </Accordion>
+  <Accordion title="AsyncAPI">
+    AsyncAPI 仕様ファイルを、OpenAPI 仕様と同じ `fern/` ディレクトリに配置します。`docs.yml` で参照します。
+
+    ```yaml title="docs.yml"
+    navigation:
+      - api: API Reference
+        specs:
+          - type: openapi
+            path: ./openapi.yml
+          - type: asyncapi
+            path: ./asyncapi.yaml
+    ```
+
+    または、`generators.yml` で参照します。
+
+    ```yaml title="generators.yml"
+    api:
+      specs:
+        - openapi: openapi.yml
+        - asyncapi: asyncapi.yaml
+    ```
+
+    必要に応じて、追加のカスタマイズのために[オーバーライドファイルを追加](/learn/api-definitions/asyncapi/overrides)できます。
+
+  </Accordion>
+  <Accordion title="複数の API">
+    複数の API は、別々のフォルダに整理します。
+
+    <Files>
+      <Folder name="apis" defaultOpen>
+        <Folder name="admin-api" defaultOpen>
+          <File name="openapi.json" highlighted />
+          <File name="generators.yml" />
+          <File name="overrides.yaml" comment="オプション" />
+        </Folder>
+        <Folder name="user-api" defaultOpen>
+          <File name="openapi.yml" highlighted />
+          <File name="generators.yml" />
+          <File name="overrides.yaml" comment="オプション" />
+        </Folder>
+      </Folder>
+    </Files>
+
+    `apis` フォルダには、この名前を正確に使用する必要があります。`docs.yml` では、サブフォルダ名と一致する `api-name` を使って各 API を参照します。`docs.yml` に仕様を記載する場合は、API ごとに独自の `specs` を持つ別々の `api` エントリを追加します。実際の例については、[Vapi の Fern 設定](https://github.com/VapiAI/docs/tree/main/fern/apis)をご覧ください。
+
+  </Accordion>
+</AccordionGroup>
+
+
+## `fern.config.json`
+
+`fern.config.json` ファイルには、組織名と Fern CLI のバージョンが保存されます。バージョンを固定することで、ビルドの再現性が保証されます。組織内のすべてのプロジェクトで互換性のあるバージョンを維持するには、[組織全体の CLI バージョンポリシー](/learn/cli-api-reference/cli-reference/version-policy)を設定します。
+
+```json title="fern.config.json"
+{
+  "organization": "plantstore",
+  "version": "<Markdown src="/snippets/version-number-cli.mdx"/>"
+}
+```
+
+<Info> 
+  ローカルにインストールした CLI を使用する場合は、`version` を `"*"` に設定します。詳細については、[Fern CLI をローカルにインストールする](/learn/cli-api-reference/cli-reference/overview#installation)を参照してください。
+</Info>

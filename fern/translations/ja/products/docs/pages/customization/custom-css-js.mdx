@@ -1,0 +1,430 @@
+---
+title: ドキュメントを完全にカスタマイズする
+subtitle: カスタム CSS、グローバル JavaScript、UI コンポーネントを追加します。
+description: Fern ドキュメントにカスタム CSS、JavaScript、UI コンポーネントを追加する方法を学びます。カスタムクラスやスクリプトでドキュメントをスタイリングできます。
+---
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+このページでは、CSS と JavaScript のカスタマイズについて説明します。
+
+- **CSS**：スタイリング、見た目の変更、要素の非表示
+- **JavaScript**：クライアントサイドの動作、サードパーティ連携、ウィジェット
+
+MDX コンテンツ内でサーバーレンダリングされる再利用可能な要素については、[カスタム React コンポーネント](/learn/docs/customization/custom-react-components)を参照してください。Fern のデフォルトのヘッダーまたはフッターを置き換えるには、[カスタムヘッダーとフッター](/learn/docs/customization/header-and-footer)を参照してください。
+
+また、カラー、タイポグラフィ、ナビゲーションバーのリンク、レイアウト、アナリティクス、メタデータなど、[多くの項目を `docs.yml` ファイルで直接カスタマイズ](/learn/docs/configuration/site-level-settings)できます。カスタムコードを追加する前に、まずこれらの組み込みオプションをお試しください。
+
+## カスタム CSS
+
+ドキュメントにカスタム CSS を追加して、外観や操作感をさらにカスタマイズできます。定義したクラス名はすべての MDX ファイルに適用されます。利用可能な `.fern-*` セレクターの一覧については、[CSS セレクターリファレンス](/learn/docs/customization/css-selectors-reference)を参照してください。
+
+<Steps>
+### `styles.css` を作成する
+
+`styles.css` ファイルを作成し、`fern/` プロジェクトに含めます。
+
+<CodeBlock title="styles.css ファイルを追加">
+```bash {5}
+  fern/
+  ├─ openapi/
+  ├─ pages/
+  ├─ images/
+  ├─ styles.css
+  ├─ docs.yml
+  └─ fern.config.json
+```
+</CodeBlock>
+
+### `docs.yml` を編集する
+
+`docs.yml` で、`styles.css` ファイルへのパスを指定します。
+
+<CodeBlock title="docs.yml">
+```yaml
+css: ./styles.css
+```
+</CodeBlock>
+
+### 複数のカスタム CSS ファイルを追加する（任意）
+
+任意の数のカスタム CSS ファイルを指定できます。
+
+<CodeBlock title="docs.yml">
+```yaml
+css:
+  - ./css/header-styles.css
+  - ./css/footer-styles.css
+```
+</CodeBlock>
+
+</Steps>
+
+<Note>
+Fern の組み込みスタイリングを使用して、ドキュメントの背景、ロゴ、フォント、レイアウトをカスタマイズするには、
+[グローバル設定](/learn/docs/configuration/site-level-settings)をご確認ください。
+</Note>
+
+### 組み込みの CSS カラー変数
+
+Fern は、[`docs.yml` のカラー設定](/learn/docs/configuration/site-level-settings#colors-configuration)から CSS 変数を自動的に生成し、スタイルシートで CSS カスタムプロパティとして利用できるようにします。カラーは一貫したカラー管理のために [oklch](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/oklch) に変換され、未対応のブラウザ向けに 16 進数のフォールバックが用意されます。これらの変数はライトモードとダークモードの間で自動的に切り替わります。ライトモードでは `.light` と `:root` セレクターを使用し、ダークモードでは `.dark` セレクターを使用します。
+
+<AccordionGroup>
+<Accordion title="アクセントとグレースケールのスケール">
+
+- `--accent-1` から `--accent-12` — アクセントカラースケール（`accent-primary` から生成）
+- `--accent-a1` から `--accent-a12` — アルファ透過付きのアクセントカラースケール
+- `--grayscale-1` から `--grayscale-12` — グレースケールのカラースケール
+- `--grayscale-a1` から `--grayscale-a12` — アルファ透過付きのグレースケール
+
+</Accordion>
+
+<Accordion title="名前付きカラースケール">
+
+Fern は、[Radix UI のステップの考え方](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale)に従った名前付きカラースケールも生成します。これらは `accent-primary` の色相に合わせたもので、`--red-1` から `--red-12`、`--blue-1` から `--blue-12` など、その他の色のスケールも含まれます。
+
+</Accordion>
+
+<Accordion title="テーマ変数">
+
+- `--background` — ページの背景色
+- `--card-background` — カードの背景色
+- `--border` — 枠線の色
+- `--sidebar-background` — サイドバーの背景色
+- `--header-background` — ヘッダーの背景色
+- `--accent` — プライマリのアクセントカラー
+
+</Accordion>
+</AccordionGroup>
+
+以下のアコーディオンでは、これらの変数を使って背景、カード、テキスト、画像をテーマ化する一般的なパターンを紹介します。
+
+<AccordionGroup>
+
+<Accordion title="動的な背景">
+
+CSS 変数を使用すると、テーマに自動的に適応する背景を作成できます。テーマ固有のスタイルが必要な場合にのみ、`.dark` セレクターで上書きしてください。
+
+```css
+/* Auto-adapts using Fern variables */
+.fern-background-image {
+  background-color: var(--background);
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--accent-9), var(--background) 85%) 0%,
+    var(--background) 100%
+  );
+}
+
+/* Explicit dark mode override for different gradient direction */
+.dark .fern-background-image {
+  background-image: linear-gradient(
+    to bottom,
+    var(--background) 0%,
+    color-mix(in srgb, var(--accent-9), var(--background) 85%) 100%
+  );
+}
+```
+
+</Accordion>
+
+<Accordion title="動的なカード">
+
+CSS 変数を使用すると、カードはテーマの変更に自動的に適応します。影のようにテーマ固有の値が必要なプロパティにのみ、ダークモード用の上書きを追加してください。
+
+```css
+/* Plant catalog card that adapts to theme */
+.fern-card.plant-card {
+  background-color: var(--card-background);
+  border-color: var(--border);
+  color: var(--grayscale-12);
+  box-shadow: 0 1px 2px var(--grayscale-a3);
+}
+
+.fern-card.plant-card.interactive:hover {
+  box-shadow: 0 4px 12px var(--accent-a6);
+}
+
+/* Dark mode shadow adjustment */
+.dark .fern-card.plant-card {
+  box-shadow: 0 2px 6px var(--grayscale-a4);
+}
+```
+
+</Accordion>
+
+<Accordion title="動的なテキスト">
+
+Fern のグレースケール変数とアクセント変数を使用すると、テキストカラーが自動的に適応します。主要なテキストには `--grayscale-12`、補助的なテキストには `--grayscale-a11`、リンクには `--accent-11` を使用してください。
+
+```css
+/* Plant species content */
+.plant-content {
+  color: var(--grayscale-12);
+}
+
+.plant-content .description {
+  color: var(--grayscale-a11);
+}
+
+.plant-content a {
+  color: var(--accent-11);
+  text-decoration-color: color-mix(in srgb, var(--accent-11), transparent 50%);
+}
+
+.plant-content a:hover {
+  color: var(--accent-12);
+}
+```
+
+</Accordion>
+
+<Accordion title="動的な画像">
+
+画像をライトモードとダークモードに適応させる方法は複数あります。
+
+**currentColor を使用した SVG アイコン（推奨）：**
+
+```html HTML
+<svg class="plant-icon" width="24" height="24" fill="currentColor">
+  <!-- SVG paths -->
+</svg>
+```
+
+```css CSS
+.plant-icon {
+  color: var(--grayscale-11);
+}
+
+.plant-icon.accent {
+  color: var(--accent-11);
+}
+```
+
+**背景画像の切り替え：**
+
+```css CSS
+.hero-plant {
+  background-image: url('/assets/plants/hero-light.png');
+  background-size: cover;
+  background-position: center;
+}
+
+.dark .hero-plant {
+  background-image: url('/assets/plants/hero-dark.png');
+}
+```
+
+**prefers-color-scheme を使用した picture 要素：**
+
+```html HTML
+<picture>
+  <source srcset="/assets/plants/hero-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="/assets/plants/hero-light.png" alt="Plant species">
+</picture>
+```
+
+<Warning>
+  `prefers-color-scheme` メディアクエリはオペレーティングシステムのテーマ設定に従うため、サイト上での手動のテーマ切り替えと一致しない場合があります。Fern のテーマ切り替えと完全に一致させるには、代わりに `.dark` セレクターを使用する方法をご利用ください。
+</Warning>
+
+**CSS フィルターの使用（最終手段）：**
+
+```css CSS
+.logo-monochrome {
+  filter: grayscale(1);
+}
+
+.dark .logo-monochrome {
+  filter: invert(1) grayscale(1);
+}
+```
+
+<Warning>
+  カスタム CSS で 16 進数のカラーコードをハードコードしないでください。適切なコントラストとテーマの一貫性を保つため、常に Fern の CSS 変数を使用してください。
+</Warning>
+
+</Accordion>
+</AccordionGroup>
+
+### 一般的なユースケース
+
+<AccordionGroup>
+<Accordion title="ページ要素を非表示にする">
+
+カスタム CSS を使用して、表示したくない特定の Fern ドキュメントのコンポーネントを非表示にできます。
+
+<CodeBlock title="styles.css">
+    ```css
+    .fern-layout-footer-toolbar { # Hides Fern feedback widget
+      display: none !important;
+    }
+    ```
+</CodeBlock>
+
+CSS クラス名を使用して、他の Fern UI コンポーネントも対象にできます。利用可能なすべてのセレクターについては [CSS セレクターリファレンス](/learn/docs/customization/css-selectors-reference)を参照するか、ブラウザの開発者ツールで要素を検査してください。
+</Accordion>
+<Accordion title="カスタムスタイリングを追加する">
+
+カスタム CSS を使用して、ドキュメント内のテーブル、コンポーネント、その他の要素にブランド固有のスタイルを作成できます。
+
+<CodeBlock title="styles.css">
+```css maxLines=10
+
+.petstore-table {
+    background-color: white;
+    border: 1px solid #DEDEE1;
+    border-radius: 4px;
+}
+
+.dark .petstore-table { 
+    background-color: #1e1e1e;
+    border: 1px solid #2e2e2e;
+}
+
+.petstore-table thead {
+    position: sticky;
+    top: 0;
+}
+
+.petstore-table thead tr {
+    background-color: #edecee;
+    border: 1px solid #DEDEE1;
+    border-radius: 4px 4px 0px 0px;
+}
+
+.dark .petstore-table thead tr {
+    background-color: #2e2e2e;
+    border: 1px solid #2e2e2e;
+}
+
+.petstore-table th {
+    padding: 6px;
+}
+
+.petstore-table tbody td {
+    padding: 6px;
+}
+
+.petstore-table tbody tr:nth-child(odd) {
+    border: 1px solid #DEDEE1;
+}
+.petstore-table tbody tr:nth-child(even) {
+    border: 1px solid #DEDEE1;
+    background-color: #f7f6f8;
+}
+
+.dark .petstore-table tbody tr:nth-child(odd) {
+    border: 1px solid #2e2e2e;
+}
+
+.dark .petstore-table tbody tr:nth-child(even) {
+    border: 1px solid #2e2e2e;
+    background-color: #2e2e2e;
+}
+```
+</CodeBlock>
+</Accordion>
+</AccordionGroup>
+
+### MDX ページ内のインライン CSS
+
+`<style>` タグを使用して、MDX ページ内に直接 CSS を追加できます。これは、グローバルに適用する必要のない、ページ固有のスタイルに便利です。
+
+<CodeBlocks>
+<CodeBlock title="page.mdx">
+```mdx
+---
+title: My page
+---
+
+<style>
+{`
+.tropical-callout {
+  background: linear-gradient(135deg, #2d5016 0%, #4a7c23 100%);
+  border-radius: 8px;
+  padding: 16px;
+  color: white;
+}
+
+.dark .tropical-callout {
+  background: linear-gradient(135deg, #1a3009 0%, #2d5016 100%);
+}
+`}
+</style>
+
+<div className="tropical-callout">
+  Monstera deliciosa thrives in bright, indirect light.
+</div>
+```
+</CodeBlock>
+</CodeBlocks>
+
+有効な JSX にするには、CSS を波括弧とバッククォート（`{``}`）で囲む必要があります。ダークモード用のスタイルを定義するには、`.dark` セレクターのプレフィックスを使用してください。
+
+## カスタム JavaScript
+
+カスタム JavaScript をグローバルに挿入して、ドキュメントサイトの動作をカスタマイズできます。`custom.js` ファイルを追加し、`fern/` プロジェクトに含めます。
+
+<CodeBlock title="custom.js ファイルを追加">
+```bash {5}
+  fern/
+  ├─ openapi/
+  ├─ pages/
+  ├─ images/
+  ├─ custom.js
+  ├─ docs.yml
+  └─ fern.config.json
+```
+</CodeBlock>
+
+`docs.yml` で、`custom.js` ファイルへのパスを指定します。
+
+<CodeBlock title="docs.yml">
+```yaml
+js: ./custom.js
+```
+</CodeBlock>
+
+ローカルおよびリモートに保存された複数のカスタム JS ファイルを指定することもできます。
+
+<CodeBlock title="docs.yml">
+```yaml
+js:
+  - path/to/js/file.js
+  - path: path/to/another/js/file.js
+    strategy: beforeInteractive
+  - url: https://example.com/path/to/js/file.js
+```
+</CodeBlock>
+
+<Note>
+ローカルのソースには `path`、リモートのソースには `url` を使用します。リモートスクリプトには、デフォルトで [Subresource Integrity](#properties) による保護が適用されます。
+</Note>
+
+### プロパティ
+
+<CodeBlock title="docs.yml">
+```yaml
+js:
+  - path: path/to/another/js/file.js
+    strategy: beforeInteractive
+  - url: https://cdn.example.com/a.js
+    disable-sri: true # rendered without an integrity attribute
+  - url: https://cdn.example.com/b.js # still gets SRI (default)
+```
+</CodeBlock>
+
+<ParamField path="strategy" type="'beforeInteractive' | 'afterInteractive' | 'lazyOnload'" required={false} default="afterInteractive" toc={true}>
+  スクリプトを読み込むタイミングです。
+</ParamField>
+
+<ParamField path="disable-sri" type="boolean" required={false} default="false" toc={true}>
+  リモートスクリプトを [Subresource Integrity (SRI)](https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity) の対象外にします。デフォルトでは、Fern はリモートスクリプトに `integrity` 属性（および `crossorigin`）を追加するため、ブラウザは内容が期待されるハッシュと一致するスクリプトのみを実行します。自動更新されるスクリプトや CDN でロールアウトされるスクリプトなど、その場で更新されるスクリプトは SRI によってブロックされてしまうため、そのような場合は `true` に設定してください。
+</ParamField>
+
+### 一般的なユースケース
+
+- **サードパーティ連携：** `docs.yml` でネイティブにサポートされていないツールについては、埋め込みスニペットをカスタム JS ファイルに貼り付けることで、アナリティクス、セッションレコーディング、サポートウィジェット、タグマネージャーを追加できます。サポートされているツールと例については、[サードパーティツールの統合](/learn/docs/integrations/overview#connect-other-integrations-via-custom-javascript)を参照してください。
+- **カスタム検索：** カスタム検索を実装します（[Algolia の認証情報](/learn/docs/customization/search)も必要です）
+- **スクリプトとウィジェット：** クライアントサイドのスクリプトや埋め込み可能なウィジェットを挿入します

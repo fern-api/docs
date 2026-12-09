@@ -1,0 +1,224 @@
+---
+title: カスタムドメインの設定
+description: Fernで生成したドキュメントサイトでカスタムサブドメインまたはサブパスを使用するための設定方法を説明します。
+---
+
+
+次のいずれかの種類のカスタムドメインを設定できます。
+- **サブドメイン**: `docs.mydomain.com`
+- **サブパス**: `mydomain.com/docs`
+- **ルートドメイン**: `mydomain.com`
+
+Fernでは、[Fern Dashboardを使用してカスタムドメインを設定すること](/learn/dashboard/configuration/custom-domains)を推奨しています。Dashboardは、ドメインの種類に応じた正しいDNSレコードを自動的に提示します。ドメインを手動で設定する場合は、このページの手順に従ってください。DNSが引き続きVercelを指しているドメインは、2026年12月31日までに[Fernの現在のホスティングへ移行](/learn/dashboard/configuration/custom-domains#migrate-a-domain-that-points-to-vercel)する必要があります。この日以降、そのドメインへの公開は失敗するようになります。
+
+## 手動設定
+
+ドメインの種類に合ったセクションを展開してください。
+
+<AccordionGroup>
+<Accordion title="サブドメイン">
+
+`docs.mydomain.com` のようなサブドメインでドキュメントをホストするには、DNS設定でCNAMEレコードを作成する必要があります。
+
+<Steps>
+<Step title="`docs.yml` のドメインを更新する">
+
+`custom-domain` を追加し、変更を `main` にマージします。[例はこちらです](https://github.com/octoml/fern-config/blob/389b67679953856ba0716537981a6d749635556f/fern/docs.yml#L1-L3 )。
+
+```yaml docs.yml
+instances:
+ - url: example.docs.buildwithfern.com
+   custom-domain: docs.mydomain.com
+```
+</Step>
+
+<Step title="Fernに連絡する">
+
+専用のSlackチャンネルまたは[メール](mailto:support@buildwithfern.com)でFernに連絡し、ドメインの所有権を確認してSSL証明書を発行するためのTXTレコードの値を受け取ってください。
+</Step>
+
+<Step title="DNSレコードを作成する">
+
+ドメインレジストラのダッシュボードにログインし、ドメインのDNS設定を開きます。次のレコードを追加してください。
+
+<CodeBlock title="CNAMEレコード（サブドメイン）">
+```
+Type    Name    Value
+CNAME   docs    cname.ferndocs.com
+```
+</CodeBlock>
+
+<CodeBlock title="TXTレコード（ドメイン所有権とSSL証明書）">
+```
+Type    Name                      Value
+TXT     _cf-custom-hostname.docs  [ownership value provided by Fern]
+TXT     _acme-challenge.docs      [certificate value provided by Fern]
+```
+</CodeBlock>
+
+`docs` は、使用したい任意のサブドメインに置き換えてください。2つのTXTレコードはどちらも必須です。1つ目はドメインの所有権を確認するため、2つ目はFernがSSL証明書を発行するために使用されます。DNSプロバイダーによっては、完全なレコード名（例: `_cf-custom-hostname.docs.mydomain.com`）を指定する必要があります。
+
+<Warning title="Cloudflareをご利用の場合">
+  Cloudflareを使用している場合は、レコードがプロキシされていないことを確認してください。
+</Warning>
+</Step>
+
+<Step title="設定を確認する">
+
+Fernによる設定が完了すると、`docs.mydomain.com` でドキュメントにアクセスできるようになります。SSLはドメインに対して自動的にプロビジョニングされますが、世界中に反映されるまで数分かかる場合があります。
+
+<Tip>モバイルデバイスまたはシークレットブラウザから、新しいドキュメントサイトにアクセスできることを確認してください。</Tip>
+</Step>
+
+</Steps>
+</Accordion>
+
+<Accordion title="サブパス">
+
+`mydomain.com/docs` のようなサブパスでドキュメントをホストするには、`docs.yml` の設定を編集し、お使いのインフラストラクチャにリバースプロキシを設定する必要があります。
+
+<Steps>
+<Step title="`docs.yml` の `url` を設定する">
+
+`url` の末尾にサブパスを追加します。この例ではサブパスに `docs` を使用していますが、`reference` や `developer` など、任意の単語を使用できます。
+
+<CodeBlock title="docs.yml">
+```yaml
+instances:
+  - url: example.docs.buildwithfern.com/docs
+```
+</CodeBlock>
+</Step>
+
+<Step title="`custom-domain` を設定する">
+
+`url` の下に `custom-domain` キーを追加します。
+
+<CodeBlock title="docs.yml">
+```yaml
+instances:
+  - url: example.docs.buildwithfern.com/docs
+    custom-domain: mydomain.com/docs
+```
+</CodeBlock>
+
+[例はこちらです。](https://github.com/fern-api/fern/blob/7d8631c6119787a8aaccb4ba49837e73c985db28/fern/docs.yml#L1-L3)
+
+<Note>
+`url` と `custom-domain` は同じベースパス（ここでは `/docs`）を共有する必要があります。ナビゲーションリンクとリダイレクトは `url` のベースパスを基準に生成されるため、`custom-domain` のベースパスが一致していないと、DNS切り替え後にそれらのリンクが機能しなくなります。ベースパスが異なる場合、`fern check` と公開は失敗します。
+</Note>
+</Step>
+
+<Step title="リバースプロキシを設定する">
+
+サブパスはDNSだけではルーティングできません。お使いのインフラストラクチャで、`mydomain.com/docs` へのリクエストをFernのオリジンに転送する必要があります。その際、`x-fern-host` ヘッダーにはサブパスを含まないドメインを設定し、アップストリーム接続でTLS SNIを有効にしてください。お使いのプロバイダー（Cloudflare Workers、AWS CloudFront、Netlify、Vercel、Nginx、Akamai、Caddy）向けの[リバースプロキシの設定手順](/learn/docs/preview-publish/reverse-proxy)に従ってください。
+</Step>
+
+<Step title="Fernに連絡する">
+
+専用のSlackチャンネルまたは[メール](mailto:support@buildwithfern.com)でFernに連絡し、カスタムサブパスの設定を依頼してください。
+</Step>
+
+<Step title="設定を確認する">
+
+Fernによる設定が完了すると、`mydomain.com/docs` でドキュメントにアクセスできるようになります。DNSの変更が世界中に反映されるまで数分かかる場合があります。モバイルデバイスまたはシークレットブラウザから新しいドキュメントサイトにアクセスし、正常に動作していることを確認してください。
+
+<Warning title="nginxでのHTTP/2転送エラー">
+ページが部分的にしか読み込まれない、またはHTTP/2の転送エラーが発生する場合は、nginxが [Brotli](https://github.com/google/brotli) をネイティブにサポートしていないことが原因である可能性があります。FernのCDNはデフォルトでBrotli圧縮されたレスポンスを配信しますが、nginxはアップストリームへのプロキシ時にそれをデコードできません。
+
+nginxの設定に次のディレクティブを追加して、サポートされているエンコーディングのみを要求するようにしてください。
+
+```nginx
+proxy_set_header Accept-Encoding "gzip,deflate";
+```
+</Warning>
+</Step>
+
+</Steps>
+
+</Accordion>
+<Accordion title="ルートドメイン">
+
+`mydomain.com` のようなルートドメインでドキュメントをホストするには、`docs.yml` の設定を編集し、DNSレコードを設定する必要があります。ルートドメインには標準的なCNAMEレコードを設定できないため、お使いのDNSプロバイダーがCNAMEフラット化、または `ALIAS`/`ANAME` レコードをサポートしている必要があります。
+
+<Steps>
+<Step title="`docs.yml` の `url` を設定する">
+
+<CodeBlock title="docs.yml">
+```yaml
+instances:
+  - url: example.docs.buildwithfern.com
+    custom-domain: mydomain.com
+```
+</CodeBlock>
+</Step>
+
+<Step title="Fernに連絡する">
+
+専用のSlackチャンネルまたは[メール](mailto:support@buildwithfern.com)でFernに連絡し、ドメインの所有権を確認してSSL証明書を発行するためのTXTレコードの値を受け取ってください。
+</Step>
+
+<Step title="DNS設定を構成する">
+
+ルートドメインに対して、次のDNSレコードを設定する必要があります。
+
+<CodeBlock title="ALIASまたはフラット化されたCNAMEレコード（ルートドメイン）">
+```
+Type             Name    Value
+ALIAS or CNAME   @       cname.ferndocs.com
+```
+</CodeBlock>
+
+<CodeBlock title="TXTレコード（ドメイン所有権とSSL証明書）">
+```
+Type    Name                 Value
+TXT     _cf-custom-hostname  [ownership value provided by Fern]
+TXT     _acme-challenge      [certificate value provided by Fern]
+```
+</CodeBlock>
+
+2つのTXTレコードはどちらも必須です。これらが名前解決されると、FernがSSL証明書をプロビジョニングします。
+</Step>
+
+<Step title="設定を確認する">
+
+Fernによる設定が完了すると、`mydomain.com` でドキュメントにアクセスできるようになります。SSLはドメインに対して自動的にプロビジョニングされますが、世界中に反映されるまで数分かかる場合があります。
+
+<Tip>モバイルデバイスまたはシークレットブラウザから、新しいドキュメントサイトにアクセスできることを確認してください。</Tip>
+</Step>
+
+</Steps>
+</Accordion>
+</AccordionGroup> 
+
+<llms-only>
+### Common errors
+
+Errors below are surfaced by `fern check` and `fern generate --docs` when validating the `instances[].url` values in `docs.yml`.
+
+#### Invalid URL format: "X". Expected format: \<subdomain\>.docs.buildwithfern.com
+
+The `url` is missing a subdomain or uses an unexpected shape. Use `<your-org>.docs.buildwithfern.com` (for example, `plantstore.docs.buildwithfern.com`). Don't include `https://`.
+
+#### Invalid domain in URL "X". The URL must end with one of: docs.buildwithfern.com, docs.dev.buildwithfern.com
+
+The `url` doesn't end with a supported Fern domain. Update the `url` to end with `docs.buildwithfern.com`. Configure your vanity domain with [`custom-domain`](#multiple-custom-domains).
+
+#### Invalid URL "X". A subdomain is required before docs.buildwithfern.com
+
+The `url` is set to the bare domain. Add a subdomain prefix such as `<your-org>.docs.buildwithfern.com`.
+</llms-only>
+
+### 複数のカスタムドメイン
+
+パートナー向けやホワイトラベル展開など、追加のドメインやエイリアスからドキュメントを配信するには、`docs.yml` に配列として列挙します。
+
+```yaml docs.yml
+instances:
+  - url: example.docs.buildwithfern.com
+    custom-domain:
+      - www.mydomain.com
+      - partner.otherdomain.com
+```
+
+`docs.yml` に追加のドメインを記載しただけでは、それらは有効になりません。追加した各ドメインの登録と検証については、専用のSlackチャンネルまたは[メール](mailto:support@buildwithfern.com)でFernに連絡してください。各ドメインのDNS設定の詳細をお知らせします。

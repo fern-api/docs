@@ -1,0 +1,115 @@
+---
+title: サイトスイッチャー
+subtitle: 1つのドメインに公開されている複数のドキュメントサイト間を、読者が簡単に移動できるようにします。
+description: Fern を使用して、同じドメインに公開されているすべてのマルチソースドキュメントサイトを一覧表示するヘッダーのサイトスイッチャーを追加する方法を説明します。
+noindex: true
+---
+
+<Markdown src="/snippets/enterprise-plan.mdx" />
+
+[マルチソース](/learn/docs/preview-publish/multi-source-docs)ドメインでは、各サブパスがそれぞれのリポジトリから公開される個別のドキュメントサイトになります。サイトスイッチャーは、ドメイン上の他のサイトを一覧表示するドロップダウンをヘッダーに追加します。これにより、各リポジトリに手動でリンク一覧を維持しなくても、読者は `/product-a` から `/product-b` へ移動できます。
+
+## 仕組み
+
+サイトの一覧は Fern が作成します。リポジトリがマルチソースドメインに公開されると、Fern はそのドメイン上のすべての公開中サイトを記録し、そのスナップショットがスイッチャーに表示されます。`theme.site-switcher` は、スイッチャーを表示するかどうかと、サイトの表示方法のみを制御します。
+
+- **ラベル**は、`docs.yml` に設定された各サイトの `title` から取得されます。タイトルがないサイトでは、basepath の最後のセグメントから生成されたラベルが使用されます(`/sdk-user-guide` は "Sdk User Guide" になります)。
+- **ネストされたサイト**(`/seeds/sunflower` など)は、親サイト(`/seeds`)の直後に表示されます。ネストされたサイトも親のページではなく、独立したサイトです。親が公開されていない場合、ネストされたサイトはトップレベルの項目として表示されます。
+- `/` にある**ルートサイト**がある場合、それは一覧に表示されません。ロゴがルートサイトへのリンクになります。読者がルートサイトにいる場合、スイッチャーには "Home" と表示されます。
+- **サイトを選択**すると、そのサイトのホームページ(`/{basepath}/`)が開きます。[プロダクトスイッチャー](/learn/docs/configuration/products)とは異なり、兄弟サイト同士ではページパスが関連しないため、同じページに留まろうとはしません。
+- スイッチャーは、一覧に表示されるサイトが2つ以上ある場合にのみ表示され、プレビュー URL には表示されません。
+
+<Note>
+サイトの一覧は、各サイトが公開された時点のスナップショットです。新しいサイトがドメインに加わった場合、既存のサイトは次回の公開後にそのサイトを一覧に表示します。
+</Note>
+
+## サイトスイッチャーを有効にする
+
+<Steps>
+
+<Step title="マルチソースドキュメントを設定する">
+
+[マルチソースドキュメント](/learn/docs/preview-publish/multi-source-docs)の説明に従い、各サブパスをそれぞれの `fern/` プロジェクトから `multi-source: true` を指定して公開します。
+
+</Step>
+
+<Step title="設定に `theme.site-switcher` を追加する">
+
+`theme` は[グローバルテーマ](/learn/docs/customization/global-themes#what-the-theme-controls)に属するため、コントロールリポジトリの `docs.yml` に `site-switcher` を設定し、テーマを再エクスポートして再アップロードします。そのテーマを使用するすべてのサイトは、次回の公開時に変更を反映します。
+
+```yaml control-repo/fern/docs.yml
+theme:
+  site-switcher:
+    enabled: true
+```
+
+```bash
+fern docs theme export
+fern docs theme upload --name my-org-theme
+```
+
+グローバルテーマを使用しないサイトでは、各サイトの `docs.yml` に同じブロックを設定できます。
+
+</Step>
+
+<Step title="各サイトを再公開する">
+
+各ソースリポジトリから `fern generate --docs` を実行し、スナップショットに設定と最新のサイト一覧が反映されるようにします。
+
+</Step>
+
+</Steps>
+
+## 一覧をカスタマイズする
+
+```yaml docs.yml
+theme:
+  site-switcher:
+    enabled: true
+    order:
+      - /dynamo
+      - /brev
+      - /nemo
+    hide:
+      - /internal-playground
+    labels:
+      /holoscan/sdk-user-guide: Holoscan SDK
+    show-products: true
+```
+
+<ParamField path="theme.site-switcher.enabled" type="boolean" required={false} default="false" toc={true}>
+  ヘッダーにサイトスイッチャーを表示します。[`layout.switcher-placement`](/learn/docs/configuration/site-level-settings#layout-configuration) が `sidebar` の場合は、サイドバーに表示されます。
+</ParamField>
+
+<ParamField path="theme.site-switcher.order" type="list of strings" required={false} toc={true}>
+  先頭に表示する basepath を、指定した順序で列挙します。残りのサイトはラベルのアルファベット順に続きます。ネストされたサイトも、親の下で同じルールに従います。
+</ParamField>
+
+<ParamField path="theme.site-switcher.hide" type="list of strings" required={false} toc={true}>
+  スイッチャーから除外する basepath を指定します。basepath を非表示にすると、その配下にネストされたすべてのサイトも非表示になります。
+</ParamField>
+
+<ParamField path="theme.site-switcher.labels" type="map of strings" required={false} toc={true}>
+  basepath をキーとした表示ラベルです。サイトの `title` よりも優先され、`title` は basepath から生成されるラベルよりも優先されます。
+</ParamField>
+
+<ParamField path="theme.site-switcher.show-products" type="boolean" required={false} default="false" toc={true}>
+  各サイトのトップレベルの[プロダクト](/learn/docs/configuration/products)を、そのサイトの下にインデントして一覧表示します。各プロダクトは `/{basepath}/{product-slug}/` またはプロダクトの外部リンクにリンクします。
+</ParamField>
+
+## カスタムヘッダーにスイッチャーを配置する
+
+デフォルトでは、サイトスイッチャーはヘッダー内でプロダクトスイッチャーおよびバージョンスイッチャーの前に配置されます。`layout.switcher-placement` が `sidebar` の場合は、サイドバーの上部に配置されます。[カスタムヘッダー](/learn/docs/customization/header-and-footer)を使用している場合は、`Fern` prop の `<Fern.SiteSwitcher />` を使用してレンダリングします。スイッチャーが無効の場合は何も表示されません。
+
+```tsx components/CustomHeader.tsx
+export default function CustomHeader({ Fern }) {
+  return (
+    <header>
+      <Fern.Logo />
+      <Fern.SiteSwitcher />
+      <Fern.ProductSwitcher />
+      <Fern.Search />
+    </header>
+  );
+}
+```

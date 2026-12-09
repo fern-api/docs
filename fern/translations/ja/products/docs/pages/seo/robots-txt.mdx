@@ -1,0 +1,63 @@
+---
+title: カスタム robots.txt
+description: ドキュメントサイトのルートにカスタムの robots.txt を配置して、検索エンジンや AI クローラーによるコンテンツへのアクセスを制御します。
+---
+
+デフォルトでは、Fern はドキュメントサイトのルートに自動生成された `robots.txt` を配信します。このファイルはすべてのクローラーを許可し、`sitemap.xml` を指し示します。独自のファイルを配信するには、[`docs.yml` の `agents.robots-txt` キー](/learn/docs/configuration/site-level-settings#agentsrobots-txt)を使用します。特定の AI クローラーの許可や拒否、機密性の高いセクションの制限、[Cloudflare Content Signals Policy](https://blog.cloudflare.com/content-signals-policy/) による設定の表明などに便利です。
+
+`robots.txt` は強制力のないものです。準拠するクローラーは `Disallow` や `Allow` ディレクティブに従いますが、このプロトコルを無視するボットはそれらのパスにアクセスできてしまいます。非公開にする必要があるコンテンツには、[認証を使用してください](/learn/docs/authentication/overview)。
+
+<Note>
+  `robots.txt` は、どのクローラーがサイトにアクセスできるか、またどのような AI トレーニングに関するシグナルを発信するかを決定します。対となる [`llms.txt`](/learn/docs/ai-features/llms-txt) は、AI エージェントがクロールした後に受け取る内容を形作ります。
+</Note>
+
+## 設定
+
+<Steps>
+<Step title="`docs.yml` の `agents.robots-txt` でファイルを指定する">
+
+```yaml docs.yml
+agents:
+  robots-txt: ./robots.txt
+```
+
+パスは `docs.yml` からの相対パスです。
+
+</Step>
+
+<Step title="カスタムの `robots.txt` を作成する">
+
+```txt robots.txt
+# Allow search engines
+User-Agent: Googlebot
+Allow: /
+
+# Restrict an AI crawler from a private path
+User-Agent: GPTBot
+Disallow: /private
+
+# Declare AI usage preferences via Cloudflare Content Signals
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
+
+# Point crawlers at your sitemap — Fern's default robots.txt includes this,
+# so add it back when you replace the default with a custom file
+Sitemap: https://docs.example.com/sitemap.xml
+```
+<Tip>
+  名前付きのボット (例: `GPTBot`、`Googlebot`) は、ワイルドカードのグループよりも前に記述してください。Fern はファイルを配信する際に、独自の `User-Agent: *` ブロックを末尾に追加します。
+</Tip>
+
+</Step>
+
+<Step title="Fern がファイルを配信する">
+
+作成したファイルは `/robots.txt` でそのまま配信されます。Fern は末尾に、内部 API ルートを拒否する管理ブロックを追加します。
+
+```txt
+# Fern-managed routes — automatically disallowed
+User-Agent: *
+Disallow: /api/fern-docs/
+```
+
+</Step>
+</Steps>

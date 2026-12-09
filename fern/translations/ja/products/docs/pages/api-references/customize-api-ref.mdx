@@ -1,0 +1,601 @@
+---
+title: API Referenceのレイアウトをカスタマイズする
+description: FernでAPI Referenceのレイアウトをカスタマイズします。オプションの設定、セクションとエンドポイントの並べ替え、ナビゲーションのフラット化、エンドポイントの非表示、エラーの表示、必要なスコープの表示、カスタムコンテンツの追加について説明します。
+---
+
+
+[`docs.yml` ファイルに API を含める](/learn/docs/api-references/generate-api-ref)と、サイドバーナビゲーションでのエンドポイントやセクションの表示方法をカスタマイズできます。デフォルトでは、API Reference は API 仕様の構造に基づいてナビゲーション階層を生成しますが、いくつかのカスタマイズを設定できます。
+
+<Note title="API セクション">
+OpenAPI 仕様では、セクションは `tags` プロパティに基づいて作成され、`lowerCamelCase` 形式(例: createUser)に変換されます。
+</Note>
+
+エンドポイントの一部のみを表示したい場合は、[OpenAPI 仕様](/learn/api-definitions/openapi/extensions/audiences)の Audiences プロパティをご覧ください。
+
+## API Reference の並べ替え
+
+### エンドポイントとセクションをアルファベット順にする
+
+`layout` で明示的に順序が指定されていない限り、すべてのセクションとエンドポイントをアルファベット順に並べ替えるには、`alphabetized` を `true` に設定します。
+
+```yaml title="docs.yml"
+navigation: 
+  - api: API Reference
+    alphabetized: true
+```
+
+### 可用性でエンドポイントを並べ替える
+
+`layout` で明示的に順序が指定されていない限り、エンドポイントを[可用性](/learn/api-definitions/openapi/extensions/availability)の順に並べ替えるには、`sort-by-availability` に可用性の値のリストを設定します。エンドポイントは各セクション内で並べ替えられます。
+
+リストに指定した値が、指定した順序で先頭に表示されます。指定しなかった値は、デフォルトの順序で後に続きます。
+
+1. `unset`(可用性が未設定)
+1. `generally-available`
+1. `alpha`
+1. `beta`
+1. `preview`
+1. `legacy`
+1. `deprecated`
+
+#### 例:
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    sort-by-availability:
+      - beta
+      - deprecated
+```
+
+上記の例では、エンドポイントは `beta`、`deprecated`、`unset`、`generally-available`、`alpha`、`preview`、`legacy` の順に表示されます。可用性が同じエンドポイントは、既存の順序を維持します。アルファベット順に並べ替えるには、`alphabetized: true` も設定してください。
+
+たとえば、`alphabetized: true` と `sort-by-availability: [beta, deprecated]` を使用した、次のエンドポイントを持つセクションを考えます。
+
+| 最終的な位置 | エンドポイント | 可用性 |
+| --- | --- | --- |
+| 1 | Graft plant | `beta` |
+| 2 | Repot plant | `beta` |
+| 3 | Compost plant | `deprecated` |
+| 4 | Water plant | `deprecated` |
+| 5 | Harvest plant | `unset` |
+| 6 | List plants | `unset` |
+| 7 | Create plant | `generally-available` |
+| 8 | Prune plant | `alpha` |
+| 9 | Mist plant | `preview` |
+| 10 | Fertilize plant | `legacy` |
+
+指定した 2 つの値 `beta` と `deprecated` が先頭に来ます。残りは、`beta` と `deprecated` を除いたデフォルトの順序で続きます。各可用性の中では、エンドポイントはアルファベット順になります。
+
+可用性のないエンドポイントの表示位置を制御するには、リストに `unset` を含めます。たとえば、`[beta, unset]` とすると、beta のエンドポイントが先頭に、続いて可用性のないエンドポイントが表示されます。
+
+### トップレベルセクションの並べ替え
+
+`layout` オプションを使用すると、API Reference のトップレベルにあるサブパッケージ、セクション、エンドポイント、ページの順序を指定できます。
+
+```yaml title="docs.yml"
+navigation: 
+  - api: API Reference
+    layout: 
+      - POST /user
+      - user
+      - store
+      - plant
+```
+
+API で[名前空間](/learn/api-definitions/overview/project-structure#combined-sdks-from-multiple-apis)を使用している場合は、エンドポイントの前に名前空間と `::` を付けます。
+
+```yaml title="docs.yml"
+navigation: 
+  - api: API Reference
+    layout: 
+      - payments::POST /user
+      - user
+      - store
+```
+
+<Frame>
+<img src="assets/ordered.png" alt="並べ替えられた API Reference" />
+</Frame>
+
+### セクション内容の並べ替え
+
+<Tabs>
+  <Tab title="OpenAPI">
+  エンドポイントは `METHOD /path` の形式で参照できます。
+  ```yaml title="docs.yml"
+  navigation: 
+    - api: API Reference
+      layout: 
+        - user: 
+            - POST /user
+            - PUT /user/{username}
+            - DELETE /user/{username}
+  ```
+  </Tab>
+  <Tab title="WebSocket">
+  WebSocket エンドポイントは `WSS /path/name` の形式で参照できます。
+  ```yaml title="docs.yml"
+  navigation:
+    - api: API Reference
+      layout:
+        - plants:
+            - GET /plants
+            - WSS /plants/live-updates
+            - WSS /plants/growth-monitor
+  ```
+  </Tab>
+</Tabs>
+
+<Frame>
+<img src="assets/content-ordered.png" alt="API Reference 内で並べ替えられたコンテンツ" />
+</Frame>
+
+### スキーマ内のプロパティの並べ替え
+
+`layout` オプションで並べ替えられるのはセクション、エンドポイント、ページであり、リクエスト、レスポンス、スキーマ内のプロパティは対象外です。プロパティの順序は、次の固定ルールに従います。
+
+1. **必須プロパティは、オプションのプロパティより先に表示されます。** プロパティ名がスキーマの `required` 配列に含まれている場合、`properties` ブロック内での位置に関係なく、そのプロパティは必須となります。
+2. **各グループ内では、プロパティは `properties` ブロックでの定義順に従います。** グループ内でプロパティの順序を変更するには、API 定義内で並べ替えてください。
+    <Note>
+      `allOf` で構成されたスキーマは例外で、そのプロパティは定義順ではなく、各グループ内でアルファベット順に並べ替えられます。定義順を維持するには、`generators.yml` で [`inline-all-of-schemas`](/learn/api-definitions/openapi/generators-yml-reference#settingsinline-all-of-schemas) を `true` に設定し、構成されたプロパティをインライン展開します。[`preserve-one-of-in-all-of`](/learn/api-definitions/openapi/generators-yml-reference#settingspreserve-one-of-in-all-of) を有効にしない限り、`allOf` 内にネストされた `oneOf` は、バリアントセレクターではなく、オプションのプロパティを持つ 1 つのオブジェクトとして表示されます。
+    </Note>
+3. **[非推奨のプロパティ](/learn/api-definitions/openapi/extensions/availability)は、** 各グループ内で非推奨でないプロパティの後に表示されます。
+
+必須プロパティとオプションのプロパティは、常に別々のグループとして表示されます。両者を混在させたり、グループをまたいで任意の順序に設定したりすることはできません。
+
+
+## API Reference のカスタマイズ
+
+### ネストされたオブジェクトフィールド
+
+ネストされたオブジェクトフィールドは、コネクタ線と各フィールドの完全なパスを示すパンくずリストを伴うインデントされたブランチとして表示されます。代わりに枠線付きのカードとして表示するには、[`layout.api-reference-layout`](/learn/docs/configuration/site-level-settings#layoutapi-reference-layout) を `cards` に設定します。この設定はサイト全体に適用されます。
+
+```yaml title="docs.yml"
+layout:
+  api-reference-layout: cards
+```
+
+### セクション名の変更
+
+デフォルトでは、セクションの表示名は OpenAPI 仕様のタグ名から取得されます。
+
+セクションの表示名を上書きするには、`docs.yml` の `section` プロパティを使用します。
+
+```yaml title="docs.yml" {4-6}
+navigation:
+  - api: API Reference
+    layout:
+      - section: "Billing" # New section display name
+        referenced-packages:
+          - billing # lowerCamelCase version of original tag name from your spec
+        contents: []
+      - section: "Bank Accounts"
+        referenced-packages:
+          - bankAccounts
+        contents: []
+```
+
+<Note>
+  別の方法として、[`x-displayName` 拡張](/learn/api-definitions/openapi/extensions/tag-display-names)を使用して、仕様(またはオーバーレイファイル)内で直接タグの表示名をカスタマイズすることもできます。
+</Note>
+
+### セクションのフラット化
+
+API Reference のタイトルを削除してセクションの内容を表示するには、`flattened` を `true` に設定します。
+
+```yaml title="docs.yml"
+navigation: 
+  - api: API Reference
+    flattened: true
+```
+
+<Frame>
+<img src="assets/flattened.png" alt="フラット化された API Reference" />
+</Frame>
+
+### エンドポイントのページ分割
+
+デフォルトでは、API Reference はすべてのエンドポイントを含む 1 つの長いスクロールページとして表示されます。`paginated` を `true` に設定すると、エンドポイントごとに 1 ページに分割されます。
+
+```yaml title="docs.yml"
+navigation: 
+  - api: API Reference
+    paginated: true
+```
+
+<Info>
+`paginated` はページレイアウトのみを制御します。カーソルまたはオフセットを使用してレスポンスをたどる[エンドポイントのページネーション](/learn/api-definitions/openapi/extensions/pagination)とは無関係で、`docs.yml` の設定は不要です。
+</Info>
+
+### スタンドアロンの型のドキュメント化
+
+デフォルトでは、API Reference はスキーマを、それを参照するエンドポイント、Webhook、WebSocket のページ内にインラインでのみ記載します。どの操作からも参照されていないスキーマはどこにも表示されないため、価値がスキーマ内にある仕様(たとえば、XML 要素スキーマからなる `paths: {}` ドキュメントや、操作に結び付けられていない共有モデルやイベントペイロード)では何も表示されません。`types` を `true` に設定すると、これらのスキーマそれぞれに専用のページが作成されます。
+
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    types: true
+```
+
+Fern は API Reference の最後のセクションとして `Types` セクションを追加し、参照されていないスキーマごとに 1 ページを、タイトル順に `<api-reference>/types/<type-name>` に作成します。操作から直接、または別のスキーマを介して参照されているスキーマは、その操作のページ内にインラインのまま表示され、別のスキーマ内にインラインで宣言された enum やオブジェクトは、親のページ内にネストされたまま表示されます。
+
+各型のページには、スキーマのプロパティ、enum の値、またはユニオンのバリアントが一覧表示され、サイドパネルに例が表示されます。OpenAPI のオブジェクトスキーマでは、例としてスキーマの最初の `example` または `examples` エントリが使用されます。例がないスキーマの場合は、すべての必須プロパティに `example` がある場合に限り、各プロパティの `example` の値から例が組み立てられます。それ以外の場合は、プレースホルダーの値が使用されます。
+
+```yaml title="openapi.yml"
+components:
+  schemas:
+    Say:
+      type: object
+      xml:
+        name: Say
+      properties:
+        voice:
+          type: string
+          xml:
+            attribute: true
+        message:
+          type: string
+      example:
+        voice: alice
+        message: Thanks for calling.
+```
+
+[XML エンコーディングのメタデータ](/learn/sdks/deep-dives/xml-encoded-types)(OpenAPI の `xml` オブジェクトまたは `x-fern-xml-text`)を持つ型には XML の例が表示され、それ以外の型には JSON の例が表示されます。スキーマの例から作成される XML の例には、例で設定されているプロパティのみが記述され、リストの項目ごとに 1 つの要素が記述されます。`oneOf` リストの各項目は、一致するバリアントとして表示されます。型のページは、検索、`llms.txt`、および[各ページの Markdown 版](/learn/docs/ai-features/markdown)に含まれます。
+
+API Reference に、独自の `Types` セクションを持つ [GraphQL スキーマ](/learn/docs/api-references/generate-graphql-ref#types)も含まれている場合、スタンドアロンのセクションのタイトルは `Schemas` となり、`<api-reference>/schemas/<type-name>` に配置されます。
+
+### エンドポイントのスタイル設定
+
+エンドポイントの表示をカスタマイズするには、`title` を追加します。また、`slug` を使用してエンドポイントの URL をカスタマイズすることもできます。
+
+<Tabs>
+  <Tab title="OpenAPI">
+  ```yaml title="docs.yml" {6-7}
+  navigation: 
+    - api: API Reference
+      layout: 
+        - user: 
+            - endpoint: POST /user
+              title: Create a User
+              slug: user-creation
+            - DELETE /user/{username}
+  ```
+  </Tab>
+  <Tab title="WebSocket">
+  ```yaml title="docs.yml" {5-7}
+  navigation:
+    - api: API Reference
+      layout:
+        - plants:
+            - endpoint: WSS /plants/live-updates
+              title: Live plant updates
+              slug: live-updates
+  ```
+  </Tab>
+</Tabs>
+
+<Frame>
+<img src="assets/custom-endpoint.png" alt="エンドポイントのタイトルの設定" />
+</Frame>
+
+### エンドポイントの非表示
+
+`hidden` を `true` に設定すると、API Reference からエンドポイントを非表示にできます。エンドポイントはその URL で引き続きアクセスできますが、検索エンジンのインデックス(`noindex`)から自動的に除外されるため、[`noindex` を設定する必要はありません](/learn/docs/customization/hiding-content#hiding-an-api-endpoint)。
+
+<Tabs>
+  <Tab title="OpenAPI">
+  ```yaml title="docs.yml" {10}
+  navigation: 
+    - api: API Reference
+      layout: 
+        - user: 
+            - endpoint: POST /user
+              title: Create a User
+              slug: user-creation
+            - endpoint: DELETE /user/{username}
+              hidden: true
+  ```
+  </Tab>
+  <Tab title="WebSocket">
+  ```yaml title="docs.yml" {6}
+  navigation:
+    - api: API Reference
+      layout:
+        - plants:
+            - endpoint: WSS /plants/live-updates
+              hidden: true
+  ```
+  </Tab>
+</Tabs>
+
+### API Explorer オプションの設定
+
+`playground` プロパティでは、4 つの API Explorer オプションを設定します。`oauth` は [OAuth クライアントクレデンシャルフロー](/learn/api-definitions/openapi/authentication)を有効にし、`environments` は利用可能なサーバー環境を制限し(空のリストにすると Explorer が無効になります)、`send-optional-defaults` はオプションパラメーターの宣言済みデフォルト値を[事前入力して送信](/learn/docs/api-references/api-explorer#autopopulate-with-examples)し、`hidden: true` は API Reference 配下のすべてのエンドポイントで Try it ボタンを非表示にします(Explorer はまったく表示されません)。`- api` エントリに設定するとすべてのエンドポイントにデフォルトが適用され、`layout` 内のセクションまたはエンドポイントで上書きできます。
+
+```yaml title="docs.yml" {3-9,13,17}
+navigation:
+  - api: API Reference
+    playground:                     # Defaults for every endpoint in this API
+      oauth: true
+      environments:
+        - Production
+        - Sandbox
+      send-optional-defaults: true
+      hidden: false
+    layout:
+      - section: Auth
+        playground:
+          oauth: true               # Override for this section
+        contents:
+          - endpoint: POST /token
+            playground:
+              oauth: false          # Override for this endpoint
+```
+
+API セクション全体で Try it ボタンを非表示にするには、次のように設定します。
+
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    playground:
+      hidden: true
+```
+
+環境名は、API 定義内の[サーバー名](/learn/api-definitions/openapi/extensions/server-names-and-url-templating)です。
+
+### カスタムセクションの追加
+
+API Reference のレイアウトに `section` を追加すると、サイドバーに任意のフォルダーを追加できます。セクションには、エンドポイントのグループ全体、個々のエンドポイント、または Markdown ページのみを含めることができます。`icon`、`summary`、`slug`(または `skip-slug`)、`availability`、`contents` などのプロパティを追加して、セクションをカスタマイズできます。
+
+```yaml title="docs.yml"
+navigation: 
+  - api: API Reference
+    layout: 
+      - section: My Section
+        icon: flower
+        contents: 
+          - PUT /user/{username}
+          - plant
+          - plantInfo # tag names are converted to camelCase convention
+```
+
+<Frame>
+<img src="assets/custom-section.png" alt="API Reference 内のカスタムセクション" />
+</Frame>
+
+### セクション概要の追加
+
+API Reference 全体または個々のセクションに概要ページを追加する方法は 2 つあります。
+
+<AccordionGroup>
+  <Accordion title="手動の概要ページ">
+    `summary` プロパティを使用すると、`.md` または `.mdx` ページを概要として追加できます。
+
+    ```yaml title="docs.yml"
+    navigation:
+      - api: API Reference
+        summary: pages/api-overview.mdx
+        layout:
+          - user:
+              summary: pages/user-overview.mdx
+    ```
+  </Accordion>
+  <Accordion title="OpenAPI タグからの自動概要">
+    OpenAPI 仕様を使用している場合は、`tag-description-pages: true` を設定すると、タグの説明が各セクションの概要ページとして使用されます。
+
+    ```yaml title="docs.yml"
+    navigation:
+      - api: API Reference
+        tag-description-pages: true
+    ```
+
+    <Note>
+      `tag-description-pages: true` を有効にし、かつセクションに `summary` を手動で指定した場合は、手動で指定した概要が優先されます。
+    </Note>
+  </Accordion>
+</AccordionGroup>
+
+<Frame>
+<img src="assets/summary.png" alt="概要ページのある API Reference" />
+</Frame>
+
+### ページとリンクの追加
+
+API Reference 内に通常のページや外部リンクを追加できます。
+
+```yaml title="docs.yml"
+navigation: 
+  - api: API Reference
+    layout: 
+      - user: 
+          contents: 
+            - page: User Guide
+              path: ./docs/pages/user-guide.mdx
+            - link: Link Title
+              href: http://google.com
+```
+
+### 可用性の追加
+
+API Reference 全体または特定のセクションに可用性を設定できます。オプションは `stable`、`generally-available`、`in-development`、`pre-release`、`deprecated`、`beta` です。
+
+```yaml title="docs.yml" {3, 6}
+navigation: 
+  - api: API Reference
+    availability: generally-available
+    layout: 
+      - section: My Section
+        availability: beta
+        icon: flower
+        contents: 
+        # endpoints here
+```
+
+セクションに可用性を設定すると、API 定義で明示的に上書きされていない限り、そのセクション内のすべてのエンドポイントがセクションレベルの可用性を継承します。
+
+デフォルト以外の可用性は、セクションまたはエンドポイントの横に[サイドバーナビゲーションのバッジ](/learn/docs/configuration/navigation#availability)として表示されます。デフォルトの利用可能な状態(`stable` と `generally-available`)では、サイドバーのバッジは表示されません。
+  
+<Warning>
+  `docs.yml` では、個々の OpenAPI エンドポイントの可用性を設定できません。エンドポイントの可用性は、API 定義内で直接設定する必要があります。詳しくは、[OpenAPI の可用性](/learn/api-definitions/openapi/extensions/availability)をご覧ください。
+
+</Warning>
+
+### エンドポイントエラーの表示
+
+`display-errors` を `true` に設定すると、エンドポイントページにエラースキーマが表示されます。エラー名、ステータスコード、レスポンスオブジェクトは API 定義から取得されます。
+
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    display-errors: true
+```
+
+<Frame>
+![エンドポイントのエラー](https://fern-image-hosting.s3.amazonaws.com/fern/errors.png)
+</Frame>
+
+エラーをクリックすると展開され、エラー名、コード、返されるオブジェクトが表示されます。レスポンスもエラーオブジェクトを表示するように更新されます。
+
+<Frame>
+![展開されたエンドポイントのエラー](https://fern-image-hosting.s3.amazonaws.com/fern/errors-expanded.png)
+</Frame>
+
+### 必要なスコープの表示
+
+`show-scopes` を `true` に設定すると、各エンドポイントが必要とするスコープが Authentication セクションに一覧表示されます。Fern は OpenAPI 仕様内のエンドポイントの [`security` 要件](/learn/api-definitions/openapi/authentication#multiple-auth-schemes)からスコープを読み取り、それを必要とするスキームの下に表示します(例: OAuth スキームの下に `Required scopes: plants:read`)。スコープのないスキームや、`security` 要件のないエンドポイントは変更されません。このオプションには Fern CLI バージョン 5.224.0 以降が必要です。
+
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    show-scopes: true
+```
+
+次の `security` 要件では、エンドポイントの Authentication セクションに、`oauth` の下に `plants:write` と `garden:admin` が表示され、`apiKey` の下には何も追加されません。
+
+```yaml title="openapi.yml"
+paths:
+  /plants:
+    post:
+      security:
+        - oauth: [plants:write, garden:admin]
+        - apiKey: []
+```
+
+## 設定オプションリファレンス
+
+次のプロパティは、`docs.yml` の navigation 内の `- api` エントリに設定できます。
+
+<ParamField path="alphabetized" toc={true} type="boolean">
+  `true` の場合、すべてのセクションとエンドポイントをアルファベット順に整理します。
+
+</ParamField>
+
+<ParamField path="api" toc={true} type="string" required={true}>
+  API Reference セクションのタイトルです。
+
+</ParamField>
+
+<ParamField path="audiences" toc={true} type="list<string>">
+  API Reference に表示されるエンドポイント、スキーマ、プロパティを決定する[オーディエンス](/learn/docs/api-references/audiences)のリストです。
+
+</ParamField>
+
+<ParamField path="availability" toc={true} type="string">
+  API Reference 全体または特定のセクションの[可用性ステータス](#adding-availability)を設定します。
+
+</ParamField>
+
+<ParamField path="display-errors" toc={true} type="boolean">
+  API Reference のエンドポイントページに[エラースキーマ](#displaying-endpoint-errors)を表示します。
+
+</ParamField>
+
+<ParamField path="flattened" toc={true} type="boolean">
+  すべてのエンドポイントをトップレベルに表示し、API Reference セクションのタイトルを非表示にします。
+
+</ParamField>
+
+<ParamField path="icon" toc={true} type="string">
+  ナビゲーション内の API セクションの横に表示するアイコンです。
+
+</ParamField>
+
+<ParamField path="layout" toc={true} type="list">
+  ドキュメントサイトでの API エンドポイントの表示順序をカスタマイズします。詳細は [API Reference の並べ替え](#ordering-the-api-reference)をご覧ください。
+
+</ParamField>
+
+<ParamField path="paginated" toc={true} type="boolean">
+  `true` の場合、API Reference を(デフォルトの)1 つの長いスクロールページではなく、[エンドポイントごとに 1 ページ](#paginating-endpoints)に分割します。ページレイアウトのみを制御し、[エンドポイントのページネーション](/learn/api-definitions/openapi/extensions/pagination)とは無関係です。
+
+</ParamField>
+
+<ParamField path="show-scopes" toc={true} type="boolean">
+  `true` の場合、エンドポイントの `security` 要件に基づいて、エンドポイントの Authentication セクション内の各スキームの下に[各エンドポイントが必要とするスコープ](#showing-required-scopes)を一覧表示します。デフォルトは `false` です。
+
+</ParamField>
+
+<ParamField path="skip-slug" toc={true} type="boolean">
+  `true` の場合、API セクションのスラッグ生成をスキップします。
+
+</ParamField>
+
+<ParamField path="slug" toc={true} type="string">
+  API セクションのスラッグをカスタマイズします。デフォルトでは、スラッグは API のタイトルから生成されます。
+
+</ParamField>
+
+<ParamField path="sort-by-availability" toc={true} type="list<string>">
+  各セクション内のエンドポイントを[可用性](#sorting-endpoints-by-availability)順に並べ替えます。リストに指定した値が指定した順序で先頭に表示され、残りの値がデフォルトの順序で続きます。可用性のないエンドポイントには `unset` を使用します。
+
+</ParamField>
+
+<ParamField path="summary" toc={true} type="string">
+  API セクションの先頭に表示される Markdown ファイルへの相対パスです。
+
+</ParamField>
+
+<ParamField path="tag-description-pages" toc={true} type="boolean">
+  `true` の場合、OpenAPI のタグの説明を各セクションの概要ページとして使用します。
+
+</ParamField>
+
+<ParamField path="types" toc={true} type="boolean">
+  `true` の場合、エンドポイント、Webhook、WebSocket のいずれからも参照されていないすべてのスキーマに、API Reference の末尾にある `Types` セクション内の[専用ページ](#documenting-standalone-types)を作成します。デフォルトは `false` です。
+
+</ParamField>
+
+<ParamField path="playground" toc={true} type="object">
+  この API セクション内のすべてのエンドポイントに影響する [API Explorer](/learn/docs/api-references/api-explorer) の設定です。`layout` 内の[個々のセクションやエンドポイントに設定](#setting-api-explorer-options)して上書きすることもできます。
+
+</ParamField>
+
+<ParamField path="playground.oauth" toc={true} type="boolean">
+  `true` の場合、API Explorer で [OAuth クライアントクレデンシャルフロー](/learn/docs/api-references/api-explorer#authentication)を有効にします。
+
+</ParamField>
+
+<ParamField path="playground.environments" toc={true} type="list<string>">
+  API Explorer で利用可能なサーバー環境を制限します。空のリストにすると Explorer が無効になります。
+
+</ParamField>
+
+<ParamField path="playground.send-optional-defaults" toc={true} type="boolean">
+  `true` の場合、オプションのヘッダー、クエリ、パスパラメーターの宣言済みデフォルト値を[事前入力して送信](/learn/docs/api-references/api-explorer#autopopulate-with-examples)します。デフォルトは `false` です。
+
+</ParamField>
+
+<ParamField path="playground.hidden" toc={true} type="boolean">
+  `true` の場合、この API セクション内のすべてのエンドポイントで Try it ボタンを非表示にします。API Explorer は表示されません。`layout` 内の個々のセクションやエンドポイントに設定して上書きすることもできます。
+
+</ParamField>
+
+<ParamField path="api-name" toc={true} type="string">
+  プロジェクトに[複数の API](/learn/docs/api-references/generate-api-ref#include-more-than-one-api-reference)がある場合にのみ使用します。値は、API 定義を含むフォルダー名と一致する必要があります。API が 1 つしかない場合は、エラーの原因となるため、このプロパティを設定しないでください。
+
+</ParamField>
+
+<ParamField path="specs" toc={true} type="list<object>">
+  `generators.yml` を介さずに [docs.yml から直接読み込む](/learn/docs/api-references/generate-api-ref#reference-a-spec-directly-from-docsyml) API 仕様ファイルです。各エントリには `type`(`openapi`、`asyncapi`、`graphql`)と `path` があり、さらにオプションで `overrides`、`overlays`、`namespace` を指定できます。パスは、それを含む設定ファイルからの相対パスです。設定すると、`api-name` は無視されます。
+
+</ParamField>

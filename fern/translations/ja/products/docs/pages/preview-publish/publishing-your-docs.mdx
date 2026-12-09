@@ -1,0 +1,205 @@
+---
+title: ドキュメントの公開
+description: 自動化されたワークフローを使用して、Fern のドキュメントを本番サイトとステージングサイトに公開します。カスタムドメインを設定し、デプロイを簡単に管理できます。
+---
+
+
+ドキュメントを一般公開する準備ができたら、Fern CLI を使用して公開します。事前にレビュアーと変更内容を確認したい場合は、[プレビューリンク](/learn/docs/preview-publish/preview-changes#preview-links)を生成してください。次のいずれかの方法を選択できます。[本番サイトのみに公開する](#publish-to-production)方法、または[ステージングサイトと本番サイトを分けて公開する](#publish-to-staging-and-production)方法です。
+
+<Info>
+  CLI アクセスの管理、GitHub リポジトリの接続、アナリティクスや壊れたリンクの確認には、[Fern Dashboard](https://dashboard.buildwithfern.com) を使用します。
+</Info>
+
+## 本番環境に公開する
+
+ステージング環境を使わず、単一の本番サイトのみを運用する場合は、次のコマンドを実行してドキュメントを公開します。
+
+```bash
+fern generate --docs
+```
+
+```bash Example
+fern generate --docs
+[docs]: Found 0 errors and 1 warnings. Run fern check --warnings to print out the warnings.
+[docs]: ✓ All checks passed
+[docs]: Published docs to https://plantstore.docs.buildwithfern.com
+┌─
+│ ✓  https://plantstore.docs.buildwithfern.com
+└─
+```
+
+<Accordion title="公開プロセスを自動化する">
+
+GitHub Action ワークフローを使用すると、`main` ブランチにプッシュされたときにドキュメントを公開できます。GitHub Actions では、`FERN_TOKEN` シークレットを保存する代わりに、[GitHub OIDC で公開する](/learn/docs/preview-publish/github-oidc)こともできます。公開は、CLI をインストールでき、`FERN_TOKEN` シークレットを読み取れる任意の CI プロバイダーで実行できます。GitLab の場合は、[GitLab CI/CD パイプライン](/learn/docs/developer-tools/git-lab)を使用してください。
+
+<Steps>
+<Step title="API キーを生成する">
+
+<Markdown src="/snippets/fern-token.mdx" />
+</Step>
+<Step title="API キーをシークレットとして追加する">
+API キーを `FERN_TOKEN` という名前の[リポジトリシークレット](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions#creating-secrets-for-a-repository)として追加します。
+</Step>
+<Step title="ワークフローを作成する">
+Publish Docs ワークフローを作成し（[例](https://github.com/fern-api/docs/blob/main/.github/workflows/publish-docs.yml)）、そのシークレットを参照します。
+
+```yaml .github/workflows/publish-docs.yml maxLines=7 startLine=21 {21}
+name: Publish Docs
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'push' && contains(github.ref, 'refs/heads/main') && github.run_number > 1 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Fern
+        run: npm install -g fern-api
+
+      - name: Publish Docs
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: fern generate --docs
+```
+</Step>
+</Steps>
+</Accordion>
+
+## ステージングと本番環境に公開する
+
+本番環境に公開する前にステージングサイトで変更をプレビューするには、`docs.yml` ファイルで[複数のインスタンス](/learn/docs/configuration/site-level-settings#instances-configuration)を定義します。複数のインスタンスを設定した場合、公開時には `--instance` フラグを使用する必要があります。
+
+<Steps>
+<Step title="インスタンスを設定する">
+
+`docs.yml` ファイルにステージングと本番の両方の URL を追加します。URL に `https://` は含めないでください。
+
+```yaml docs.yml
+instances:
+  - url: plantstore-prod.docs.buildwithfern.com
+  - url: plantstore-staging.docs.buildwithfern.com
+```
+</Step>
+<Step title="特定のインスタンスに公開する">
+
+`--instance` フラグを使用して、特定の環境に公開します。
+
+```bash
+# Publish to staging
+fern generate --docs --instance plantstore-staging.docs.buildwithfern.com
+
+# Publish to production
+fern generate --docs --instance plantstore-prod.docs.buildwithfern.com
+```
+
+公開後、両方のインスタンスが [Fern Dashboard](https://dashboard.buildwithfern.com) に表示されます。
+
+</Step>
+</Steps>
+
+<Accordion title="公開プロセスを自動化する">
+
+GitHub Action ワークフローを使用すると、プッシュのたびに自動的にステージングへデプロイしつつ、本番へのデプロイは手動で行うようにできます。
+
+<Steps>
+<Step title="API キーを生成する">
+<Markdown src="/snippets/fern-token.mdx" />
+</Step>
+<Step title="API キーをシークレットとして追加する">
+API キーを `FERN_TOKEN` という名前の[リポジトリシークレット](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions#creating-secrets-for-a-repository)として追加します。
+</Step>
+<Step title="ステージングの自動デプロイワークフローを設定する">
+
+このワークフローは、`main` ブランチに変更がプッシュされると、ステージングインスタンスに自動的に公開します。
+
+```yaml .github/workflows/publish-staging.yml maxLines=7
+name: Publish Staging Docs
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Fern
+        run: npm install -g fern-api
+
+      - name: Validate configuration
+        run: fern check
+
+      - name: Publish to Staging
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: fern generate --docs --instance plantstore-staging.docs.buildwithfern.com
+```
+</Step>
+<Step title="本番の手動デプロイワークフローを設定する">
+
+このワークフローを使用すると、GitHub Actions の UI から本番デプロイを手動で実行できます。
+
+```yaml .github/workflows/publish-production.yml maxLines=7
+name: Publish Production Docs
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Fern
+        run: npm install -g fern-api
+
+      - name: Validate configuration
+        run: fern check
+
+      - name: Publish to Production
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: fern generate --docs --instance plantstore-prod.docs.buildwithfern.com
+```
+
+本番環境にデプロイするには、GitHub リポジトリの **Actions** タブに移動し、ワークフローを選択して **Run workflow** をクリックします。
+</Step>
+</Steps>
+</Accordion>
+
+## ホスティング
+
+ドキュメントを公開すると、Fern がホスティングを代行します。[カスタムドメインにドキュメントを公開する](/learn/docs/preview-publish/setting-up-your-domain)こともできます。
+
+### ドキュメントのセルフホスティング
+
+ドキュメントをオフラインで利用したい場合や、独自のサーバーでホストしたい場合は、Fern が[そのオプションも提供しています](/learn/docs/self-hosted/overview)。セルフホストのドキュメントでは、Ask Fern やアナリティクスなど、一部の機能の利用が制限されます。また、[Fern がホストするサイトをエクスポート](/learn/docs/preview-publish/export)してオフラインで使用することもできます。
+
+## ドキュメントの公開停止
+
+ドキュメントサイトの公開を停止するには、[Fern Dashboard](https://dashboard.buildwithfern.com) でサイトの **Settings** ページに移動し、**Unpublish** をクリックします。これにより、ドメインは一般公開されなくなりますが、サイト自体は削除されないため、いつでも再公開できます。下書きサイトを作成する場合や、サイトを一時的に非公開にする場合に便利です。
+
+<llms-only>
+## Common errors
+
+### No Fern account found
+
+The full message is `No Fern account found (not logged in and FERN_TOKEN is not set)`. `fern generate --docs` needs an authenticated session to publish. Run [`fern login`](/learn/cli-api-reference/cli-reference/general-commands#fern-login) locally, set `FERN_TOKEN` in your shell or CI environment, or rerun with [`--guest`](/learn/cli-api-reference/cli-reference/docs-commands#guest) to publish to a temporary site without an account. Generate an API key from the [API keys](/learn/dashboard/configuration/api-keys) page in the Dashboard or by running [`fern token`](/learn/cli-api-reference/cli-reference/general-commands#fern-token).
+
+### OpenAPI spec validation failed with N errors. Fix the errors above before generating docs.
+
+One or more [OpenAPI specs](/learn/docs/api-references/overview) referenced by the docs have fatal validation errors. The individual `<file>: <message>` lines above this message identify the exact problem — fix those in your spec, then re-run `fern generate --docs`.
+</llms-only>

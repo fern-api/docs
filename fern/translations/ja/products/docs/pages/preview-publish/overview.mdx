@@ -1,0 +1,61 @@
+---
+title: プレビューと公開のワークフロー
+description: ドキュメントの変更を、ローカル開発からプレビューとステージングを経て本番環境へ反映するための推奨フローです。
+---
+
+Fernでは、ドキュメントの変更を確認する方法が4つあります。それぞれ、ビルド時間とサイトのパフォーマンス、対象となる閲覧者のバランスが異なります。推奨される進め方は、次の順に進めることです。まずローカルで反復し、レビュー用にプレビューリンクを共有し、本番環境と同等の状態を確認するためにステージングインスタンスへ公開し、最後に本番環境へ公開します。
+
+| ステップ | コマンド | ビルド時間 | サイトの速度 | 対象者 |
+|------|---------|------------|------------|----------|
+| [ローカル開発](#local-development) | `fern docs dev` | 即時（ホットリロード） | 高速 | 自分 |
+| [プレビューリンク](#preview-links) | `fern generate --docs --preview` | 高速 | ナビゲーションは低速 | コントリビューター |
+| [ステージングインスタンス](#staging-instance) | `fern generate --docs --instance <staging-url>` | 低速 | 高速 | チームとステークホルダー |
+| [本番環境](#production) | `fern generate --docs` | 低速 | 高速 | 一般公開 |
+
+## ローカル開発
+
+執筆中は [`fern docs dev`](/learn/docs/preview-publish/preview-changes#local-development) を実行します。サーバーは `http://localhost:3000` でドキュメントをホットリロード付きでレンダリングするため、保存すると同時に編集内容が反映されます。一部の機能（検索、SEOメタデータ、認証）はローカルでは無効になっているため、これらの確認には以降のステップを使用してください。
+
+```bash
+fern docs dev
+```
+
+## プレビューリンク
+
+[`fern generate --docs --preview`](/learn/docs/preview-publish/preview-changes#preview-links) を実行すると、レビュー担当者と共有できるURLが取得できます。プレビューリンクは検索エンジンにインデックスされず、有効期限もありません。
+
+```bash
+fern generate --docs --preview
+# Or a stable URL that updates in place on each run
+fern generate --docs --preview --id plants-api-refresh
+```
+
+プレビューでは、本番サイトやステージングサイトで行われる静的ビルドがスキップされ、訪問者がリクエストした時点でページがオンデマンドにレンダリングされます。そのため、プレビューリンクは短時間で生成できますが、ページ間の移動は公開済みのサイトよりも遅くなります。プレビューリンクはコンテンツとレイアウトの確認用であり、サイトのパフォーマンスを評価するためのものではありません。
+
+## ステージングインスタンス
+
+変更が本番環境で配信されるのとまったく同じ状態を確認したい場合は、ステージングインスタンスに公開します。これには `docs.yml` に[複数のインスタンス](/learn/docs/configuration/site-level-settings#instances-configuration)を設定する必要があります。たとえば、本番ドメインに `staging.` プレフィックスを付ける方法があります。
+
+```yaml docs.yml
+instances:
+  - url: plantstore.docs.buildwithfern.com
+  - url: staging.plantstore.docs.buildwithfern.com
+```
+
+```bash
+fern generate --docs --instance staging.plantstore.docs.buildwithfern.com
+```
+
+ステージングへの公開では完全な静的ビルドが実行されるため、プレビューリンクより時間がかかりますが、生成されたサイトの読み込みとナビゲーションは本番環境と同じ速さです。公開前に、検索、認証、パフォーマンスなど、プレビューでは確認できない項目をチェックする際にご利用ください。
+
+## 本番環境
+
+変更を一般公開する準備ができたら、本番環境に公開します。[`fern generate --docs`](/learn/docs/preview-publish/publishing-your-docs) を実行してください。`docs.yml` で複数のインスタンスを定義している場合は、本番環境のURLを指定して `--instance` を渡します。
+
+```bash
+fern generate --docs
+# With multiple instances
+fern generate --docs --instance plantstore.docs.buildwithfern.com
+```
+
+多くのチームでは、後半の3つのステップをCIで自動化しています。具体的には、[すべてのプルリクエストでプレビューリンクを生成](/learn/docs/preview-publish/preview-changes#automate-with-github-actions)し、[マージのたびにステージングへ公開し、本番環境へは手動トリガーで公開](/learn/docs/preview-publish/publishing-your-docs#publish-to-staging-and-production)します。

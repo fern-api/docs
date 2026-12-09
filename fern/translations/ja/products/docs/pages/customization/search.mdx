@@ -1,0 +1,205 @@
+---
+title: 検索の設定
+description: Algolia DocSearch を使用して Fern ドキュメントの検索を設定します。検索フィルターの仕組み、結果のランキング方法、Algolia との連携方法について説明します。
+---
+
+
+Fern は、ドキュメントの検索機能に [Algolia DocSearch](https://docsearch.algolia.com/) を使用しています。
+DocSearch はドキュメントサイト向けに設計されており、ユーザーが必要な情報を見つけやすくします。
+
+## 検索の仕組み
+
+DocSearch は Fern サイトのコンテンツをスキャンしてインデックスを構築し、検索結果を生成します。
+サイトの設定に応じて動的に表示される組み込みのドロップダウンフィルターを備えており、ユーザーは検索を絞り込めます。
+
+- **Product:** ドキュメント内の特定のプロダクトに結果を絞り込みます(複数の[プロダクト](/learn/docs/configuration/products)を持つサイトの場合)
+- **Version:** ドキュメントのバージョンで結果を絞り込みます([バージョン管理されたドキュメント](/learn/docs/configuration/versions)を使用しているサイトの場合)
+- **Content type:** ガイド、変更履歴のエントリ、API エンドポイントで結果を絞り込みます
+- **API type:** プロトコル(HTTP、webhook、WebSocket、gRPC)で API の結果を絞り込みます
+- **HTTP method:** HTTP メソッド(`GET`、`POST`、`PUT`、`DELETE` など)で API の結果を絞り込みます
+- **Status code:** HTTP ステータスコードで API の結果を絞り込みます
+- **Availability:** Stable、Beta、Deprecated などの提供状況で API の結果を絞り込みます
+
+<Frame caption="Fern 自身のドキュメントサイトでは、Product、Content type、HTTP method のフィルターが表示されています。Version などの他のフィルターは、このサイトがバージョン管理されたドキュメントを使用していないため表示されません。">
+  <video
+    src="assets/search.mp4"
+    autoPlay
+    loop
+    playsInline
+    muted
+  >
+  </video>
+</Frame>
+
+<Note>
+    `nofollow` または `noindex` の[フロントマター](/learn/docs/configuration/page-level-settings#indexing-properties)が設定されたページは、Algolia DocSearch のインデックスから除外され、検索結果に表示されません。
+</Note>
+
+[ローカライズされたドキュメント](/learn/docs/localization/overview)を持つサイトでは、検索は閲覧者が選択している言語に自動的に限定されます。[マルチソースサイト](/learn/docs/preview-publish/multi-source-docs)では、サブパス間の検索スコープ(階層型か統合型か)は、[Fern Dashboard](https://dashboard.buildwithfern.com) でドメインごとに設定します。
+
+[Ask Fern](/learn/docs/ai-features/ask-fern/overview)(AI 検索)を使用している場合、検索ボックスはサイトのチャットウィンドウとしても機能します。
+
+### プロダクトまたはバージョンで検索範囲を限定する
+
+複数の[プロダクト](/learn/docs/configuration/products)または[バージョン](/learn/docs/configuration/versions)を持つサイトでは、`docs.yml` の `settings.search` オブジェクトを使用して、検索結果を閲覧者の現在のコンテキスト(アクティブなプロダクトとバージョン)に限定できます。次の 2 つのオプションがあります。
+
+- [`prioritize-current-product`](/learn/docs/configuration/site-level-settings#settingssearchprioritize-current-product) — *ゆるやか、デフォルトで有効*。現在のコンテキストの結果のランキングを引き上げますが、他のプロダクトやバージョンの一致も表示されます。
+- [`default-filter-by-current-product`](/learn/docs/configuration/site-level-settings#settingssearchdefault-filter-by-current-product) — *厳格、デフォルトで無効*。デフォルトで現在のコンテキスト外の結果を非表示にします。ユーザーは検索 UI からフィルターを解除して検索範囲を広げることができます。
+
+閲覧者の現在のプロダクトやバージョンに関係なく結果をランク付けするには、ブーストを無効にします。
+
+```yaml docs.yml
+settings:
+  search:
+    prioritize-current-product: false
+```
+
+<Note>
+`prioritize-current-product` はキーワード検索にのみ適用されます。[Ask Fern](/learn/docs/ai-features/ask-fern/overview) にはプロダクトごとのランキングブーストは適用されません。`default-filter-by-current-product` はキーワード検索と Ask Fern の取得の両方に適用されます。有効にすると、Ask AI の質問は閲覧者の現在のプロダクトとバージョンに絞り込まれます。
+</Note>
+
+### 人気の検索を表示する
+
+`docs.yml` で `settings.search.popular-searches` を `true` に設定すると、閲覧者が検索ボックスを開いたときに、サイトで最もよく検索されているクエリの一覧が表示されます。一覧からクエリを選択すると、その検索が実行されます。
+
+```yaml docs.yml
+settings:
+  search:
+    popular-searches: true
+```
+
+一覧には、過去 30 日間のクエリが最大 6 件表示されます。クエリが表示されるのは、5 回以上検索されていて、3〜50 文字で 6 語以下であり、ログアウト状態の閲覧者に対して結果が返される場合のみです。[認証](/learn/docs/authentication/overview)を使用しているサイトでは、ログアウト状態の閲覧者による検索のみがカウントされるため、ゲートされたコンテンツに関するクエリは提案されません。[ローカライズされたサイト](/learn/docs/localization/overview)では、言語ごとに独自の一覧が作成されます。一覧は毎日更新され、条件を満たすクエリが 1 件もない間、検索ボックスには何も表示されません。
+
+### 外部サイトマップをインデックスする
+
+Fern は、ドキュメントサイトの外部でホストされているページをインデックスし、ドキュメントと並べて検索結果に表示できます。`docs.yml` の [`experimental.external-sitemaps` キー](/learn/docs/configuration/site-level-settings#experimental-configuration)の下に、1 つ以上の外部サイトマップを記載します。
+
+```yaml docs.yml
+experimental:
+  external-sitemaps:
+    - https://example.com/sitemap.xml
+    - https://example.com/sitemap-index.xml
+```
+
+各エントリは `sitemap.xml` またはサイトマップインデックスを指します。ネストされたインデックスは自動的に展開されます。Fern は記載されたすべてのサイトマップを取得し、その URL をドキュメントと同じ Algolia インデックスにインデックスして、ドキュメントのドメインに関連付けます。外部の結果はサードパーティとしてフラグが付けられ、ランキングではすべてのファーストパーティのページより下位に配置されます。また、選択すると新しいタブで開きます。
+
+各外部結果には、そのページの実際のタイトルが使用されます。インデックス時に、Fern は記載された各ページをリクエストし、`og:title` を読み取ります。見つからない場合は `<title>` にフォールバックします。Zoomin がホストするヘルプセンター(`*.zoominsoftware.io` のサイトマップ)では、各記事の HTML ではなく Zoomin の API からタイトルを取得します。取得できなかったページには、URL から導出されたタイトルが使用されます。取得したタイトルはキャッシュされ、サイトマップ内のページの `<lastmod>` が変更されたとき、またはキャッシュされたタイトルが 7 日以上経過したときに更新されます。そのため、大規模なサイトマップでは、すべてのタイトルが反映されるまでに複数回の再インデックスが必要になることがあります。
+
+サイトマップ、`robots.txt`、ページに対する Fern のリクエストは、ユーザーエージェント `FernBot/1.0 (+https://buildwithfern.com)` を送信します。サイトの所有者は、ファイアウォールやボットフィルターでこれを許可リストに追加できます。Fern はサイトの `robots.txt` に従い、`FernBot` グループがある場合はそれを使用し、ない場合は `*` グループを使用します。そこで禁止されているページは取得されず、URL から導出されたタイトルのままになります。Fern は `Crawl-delay`(最大 30 秒)を尊重し、それ以外の場合はホストあたり約 1 秒に 1 回のリクエストを送信します。403 または 429 を連続して複数回返したホストは、次回の再インデックスまでスキップされます。
+
+再インデックス中にサイトマップが一時的に利用できない場合(サーバーエラー、タイムアウト、ブロックされたリクエスト、サイトマップではないレスポンスなど)、Fern は既存の外部結果を削除せずに保持します。404 または 410 を返すサイトマップは削除されたものとして扱われ、その結果は削除されます。
+
+複数の言語のページを記載しているサイトマップの場合、Fern は各 URL を、一致するサイトロケールの検索インデックスにのみインデックスします。URL の言語は、サイトマップ内の `hreflang` の代替指定、次に `/ja-jp/` や `/zh-tw/` のような先頭のロケールパスセグメント、次に値が ISO 639-1 言語コードである `_LANG`、`lang`、`language`、`locale`、`hl` のクエリパラメーター(`?lang=fr` や `?hl=ja-JP` など)の順で判定され、いずれもない場合はサイトのデフォルトロケールにフォールバックします。言語コードのみの指定はその地域バリアントに一致しますが(`ja` は `ja-jp` に一致)、異なる地域同士は一致しません(`zh-cn` は `zh-tw` に一致しません)。言語と地域を連結した Salesforce 形式の `_LANG` 値も読み取られます(`_LANG=esxm` は `es-xm` に一致)。サイトが[翻訳](/learn/docs/localization/overview)していない言語の URL はスキップされます。
+
+サイトマップの URL に使用可能な言語の手がかりがない場合(たとえば、サイトのデフォルトがオランダ語であるのに、英語のヘルプセンターがルートで提供されている場合)は、エントリに `locale` を設定して、そのサイトマップのすべての URL を 1 つのサイトロケールにインデックスします。これにより、そのサイトマップに対する URL ごとの検出が上書きされます。`locale` のないエントリは自動ルーティングのままです。
+
+```yaml docs.yml
+experimental:
+  external-sitemaps:
+    - https://example.com/sitemap.xml
+    - url: https://help.example.com/sitemap.xml
+      locale: en
+```
+
+`locale` の値は、`docs.yml` の `translations` に記載されている言語のいずれかと一致する必要があります。いずれにも一致しない場合、そのサイトマップはインデックスされないため、`fern check` が警告を表示します。
+
+## 結果のランキング方法
+
+Fern は、タイトルやキーワードなどシグナルの強い属性での一致を本文よりも優先するように Algolia のランキングを設定し、その後、新しさ、バージョン、ページ内の位置に基づくタイブレークを適用します。
+
+<AccordionGroup>
+  <Accordion title="属性の重み付け">
+    Algolia は、一致したテキストを含む属性に基づいて結果をランク付けします。先に記載された属性ほど、後に記載された属性よりも高く重み付けされます。Fern は、優先度の高い順に次の検索可能な属性を設定しています。
+
+    | 優先度 | 属性 | 説明 |
+    | --- | --- | --- |
+    | 1 | キーワード | ページのフロントマターに設定された[キーワード](/learn/docs/configuration/page-level-settings#document-properties)。コンテンツを変更せずに、特定のクエリでページを表示させるために使用します。 |
+    | 2 | ページタイトル | フロントマターまたは `docs.yml` に設定された[タイトル](/learn/docs/configuration/page-level-settings#title) |
+    | 3 | 見出し階層(h1〜h6) | ページ内の[見出し](/learn/docs/writing-content/markdown-basics#page-header)。h1(最高)から h6(最低)まで |
+    | 4 | エンドポイントパス | API エンドポイントのパス(例: `/plants/{plantId}`) |
+    | 5 | エンドポイントパスの代替表現 | エンドポイントパスの別の表現 |
+    | 6 | パラメーター名 | API パラメーターの名前 |
+    | 7 | メタデータ属性 | 提供状況、API type、HTTP メソッド、コンテンツタイプ、レスポンスタイプ、ステータスコード、パラメータータイプ |
+    | 8 | パンくずリスト | ページのナビゲーションパンくずリスト |
+    | 9 | 説明 | ページの[メタディスクリプション](/learn/docs/configuration/page-level-settings#subtitle-and-description) |
+    | 10 | 本文 | ページの本文全体 |
+    | 11 | コードスニペット | ページに埋め込まれた[コードブロック](/learn/docs/writing-content/components/code-blocks) |
+
+    すべての属性で `unordered` マッチングが使用されます。つまり、属性内でのクエリ語の位置はランキングに影響しません。たとえば、ページタイトルの末尾での一致は、先頭での一致と同じ順位になります。
+  </Accordion>
+  <Accordion title="タイブレーク">
+    複数の結果でテキスト関連度スコアが同じ場合、Fern はカスタムランキングルールをタイブレークとして適用します。
+
+    1. **日付(降順):** 新しいコンテンツほど上位にランク付けされます。これは主に、タイムスタンプを持つ変更履歴のエントリに影響します。
+    2. **バージョンインデックス(昇順):** デフォルトバージョンのコンテンツは、古いバージョンのコンテンツより上位にランク付けされます。これにより、バージョン管理されたドキュメント間での重複した結果を防ぎます。
+    3. **ページ内の位置(昇順):** ページの先頭に近いコンテンツは、より下にあるコンテンツより上位にランク付けされます。たとえば、ページ上部付近の見出しでの一致は、同じページのより下にあるセクションでの一致より上位になります。
+
+    さらに、Fern は正規化されたパス名で結果を重複排除するため、各ページは結果に最大 1 回だけ表示されます。重複が存在する場合、どのレコードがそのページを代表するかは、バージョンインデックスとページ内の位置のタイブレークによって決まります。
+  </Accordion>
+  <Accordion title="ページ階層">
+    ドキュメントのナビゲーション階層は、検索ランキングに直接影響しません。テキスト関連度の観点では、ネストされたページも最上位のページも同じ扱いです。ただし、1 つのページ内では見出しの深さが影響します。h1 見出しでの一致は h2 より上位、h2 は h3 より上位、というようにランク付けされます。見出し階層はレコードごとに保存されるため、Algolia はトップレベルのセクションでの一致とサブセクションでの一致を区別できます。
+  </Accordion>
+  <Accordion title="結果が空の場合の処理">
+    クエリが結果を返さない場合、Algolia は一般的なドキュメント用語を段階的に除外して検索範囲を広げます。完全一致が見つからない場合、次の単語は任意として扱われます: `endpoint`、`api`、`guide`、`documentation`、`doc`、`parameter`、`webhook`、`websocket`、`http`、`code`、`snippet`。
+
+    たとえば、`webhook endpoint` の検索結果がない場合、`webhook` と `endpoint` を個別に使って再試行されます。
+  </Accordion>
+</AccordionGroup>
+
+## Algolia との連携
+
+Fern のドキュメント検索を独自のアプリケーションやダッシュボードに統合する必要がある場合は、[スタンドアロンウィジェット](/learn/docs/ai-features/search-widget/overview)を使用して、すぐに使える React の検索またはチャットコンポーネントを埋め込むことができます。または、Fern チームに Algolia の認証情報をリクエストして、カスタム連携を構築することもできます。
+
+### 検索リクエストの送信
+
+認証情報を取得したら、Algolia の API にリクエストを送信してドキュメントを検索できます。
+
+アプリケーション ID とインデックス名については、Fern チームにお問い合わせください。セキュリティを維持するため、認証情報はお客様ごとに提供されます。
+
+<Note>
+    **注意:** Algolia の認証情報は安全に管理し、クライアント側のコードで公開しないようにしてください。Algolia へのリクエストを行うバックエンドプロキシの実装を検討してください。
+</Note>
+
+### カスタムページメタデータでファセットする
+
+`search-metadata` フロントマターオブジェクトの下にあるキーは、そのページのすべての Algolia レコードにコピーされ、ファセット用に宣言されます。これにより、カスタム連携で独自の分類体系に基づいて結果をグループ化およびフィルタリングできます。
+
+<CodeBlock title="plant-care.mdx">
+```mdx
+---
+title: Watering your monstera
+search-metadata:
+  category: plant_care
+  audience: [gardener, botanist]
+  discovery:
+    technology_tags: [humidity, drainage]
+---
+```
+</CodeBlock>
+
+Fern はこのブロックをレコードの `search_metadata` 属性の下に保存し、各キーをその完全なパスでファセットします。
+
+```js
+index.search("", {
+  facets: ["search_metadata.category", "search_metadata.discovery.technology_tags"],
+  facetFilters: [["search_metadata.audience:gardener"]],
+  distinct: true,
+});
+```
+
+値には、文字列、数値、ブール値、日付、配列、ネストされたオブジェクトを使用できます。日付は ISO 8601 形式の文字列としてインデックスされます。`:` または `.` を含むキーは、これらの文字が Algolia のフィルター構文の区切り文字であるため、削除されます。また、Fern は 5 階層より深くネストされたサブツリーを削除し、シリアライズ後に 4,000 バイトを超えるページのブロックは完全に削除します(ブロックはページのすべてのセクションレコードに複製されるためです)。これらの属性を持つのは Markdown ページのみで、API リファレンスと変更履歴のレコードには含まれません。カスタム属性は Algolia API からのみクエリでき、Fern の組み込み検索フィルターには表示されません。
+
+## 代替の検索を使用する
+
+[カスタム JavaScript](/learn/docs/building-and-customizing-your-docs/custom-css-global-js#custom-javascript) と Algolia の認証情報を使用して、Fern の検索を独自のソリューションに置き換えることができます。
+
+## 検索を無効にする
+
+Fern の検索を独自のソリューションに置き換える場合は、[`disable-search`](/learn/docs/configuration/site-level-settings#settingsdisable-search) を `true` に設定して、サイトからデフォルトの検索バーを削除します。
+
+```yaml docs.yml
+settings:
+  disable-search: true
+```
+
+検索機能は維持したまま、特定のコンテンツのみを結果から除外するには、代わりに [`hidden` と `noindex`](/learn/docs/customization/hiding-content) を使用してください。

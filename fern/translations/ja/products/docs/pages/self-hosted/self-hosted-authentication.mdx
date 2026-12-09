@@ -1,0 +1,296 @@
+---
+title: 認証
+description: パスワードまたはトークンベースの認証で、セルフホスト型ドキュメントを保護します。
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx" />
+
+セルフホスト型の Fern ドキュメントでは、Dockerfile に設定した環境変数による認証をサポートしています。認証用の環境変数が設定されていない場合、ドキュメントは完全に公開されます。
+
+次の 2 つの認証モードを利用できます。
+
+- **パスワード認証** - 共有パスワードによるシンプルな保護
+- **Basic トークン検証** - カスタムのログインフローを使用した JWT ベースの認証
+
+## パスワード認証
+
+パスワード認証では、シンプルなパスワード入力画面でドキュメントを保護します。ユーザーはドキュメントを閲覧するために、正しいパスワードを入力する必要があります。
+
+Dockerfile に次の環境変数を追加します。
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+ENV FERN_AUTH_TYPE="password"
+ENV FERN_AUTH_SECRET="<YOUR PASSWORD>"
+
+RUN fern-generate
+```
+
+`<YOUR PASSWORD>` を、ドキュメントにアクセスするためにユーザーが入力するパスワードに置き換えてください。
+
+ユーザーがドキュメントにアクセスすると、ログインページにリダイレクトされ、パスワードの入力が求められます。正しいパスワードを入力すると、ドキュメントを自由に閲覧できるようになります。
+
+## Basic トークン検証
+
+Basic トークン検証では、JWT(JSON Web Token)を使用してユーザーを認証します。自社のログインポータルなど、既存の認証システムとドキュメントを連携させたい場合に便利です。
+
+### 仕組み
+
+1. 未認証のユーザーがドキュメントにアクセスすると、ログインページ(`FERN_AUTH_REDIRECT`)にリダイレクトされます。
+2. ログインページでユーザーを認証します(例: データベースに対して認証情報を確認します)。
+3. 認証に成功したら、サーバーが共有シークレットを使用して署名済みの JWT を作成します。
+4. サーバーが、JWT を付けてユーザーを Fern のコールバックエンドポイント(`/api/fern-docs/auth/jwt/callback`)に送ります。トークンをクエリパラメーターとして付けた **GET** リダイレクト、または `application/x-www-form-urlencoded` ボディにトークンを含めた **POST** リクエストのいずれかで行えます。
+5. Fern ドキュメントのコンテナが JWT の署名と発行者を検証し、セッションクッキーを設定して、ユーザーをドキュメントにリダイレクトします。
+
+### 設定
+
+Dockerfile に次の環境変数を追加します。
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+ENV FERN_AUTH_TYPE="basic_token_verification"
+ENV FERN_AUTH_SECRET="my-test-secret-at-least-32-chars-long"
+ENV FERN_AUTH_ISSUER="https://my-test-issuer"
+ENV FERN_AUTH_REDIRECT="https://your-login-page.com/login"
+
+RUN fern-generate
+```
+
+| 変数 | 説明 |
+|---|---|
+| `FERN_AUTH_TYPE` | `basic_token_verification` を指定する必要があります |
+| `FERN_AUTH_SECRET` | JWT の署名と検証に使用する共有シークレットです。32 文字以上である必要があります。 |
+| `FERN_AUTH_ISSUER` | JWT の発行者クレーム(`iss`)です。署名を行うサーバーと Fern コンテナの間で一致している必要があります。 |
+| `FERN_AUTH_REDIRECT` | 未認証のユーザーをログインのためにリダイレクトする URL です。 |
+
+### ログインサーバーの構築
+
+ログインサーバーは、ユーザーを認証し、署名済みの JWT を付けてドキュメントにリダイレクトで戻す役割を担います。
+
+Fern コンテナは未認証のユーザーをリダイレクトする際、`FERN_AUTH_REDIRECT` に次のクエリパラメーターを付加します。
+
+- `redirect_uri` - Fern ドキュメントコンテナ上のコールバック URL(例: `https://docs.example.com/api/fern-docs/auth/jwt/callback`)
+- `state` - ユーザーがアクセスしようとしていたページ
+
+サーバーは次の処理を行う必要があります。
+
+1. ユーザーを認証します。
+2. 同じ `FERN_AUTH_SECRET` を使用し、HS256 アルゴリズムで署名した JWT を作成します。
+3. JWT を `fern_token` として、元の `state` を戻り先パスとして付けて、ユーザーを `redirect_uri` に送ります。どちらの方法も使用できます。
+   - **GET リダイレクト**: `fern_token` と `state` をクエリパラメーターとして付加します。
+   - **POST フォーム送信**: `fern_token` と `state` を `application/x-www-form-urlencoded` のフィールドとして送信します。POST を使用すると、トークンが URL やサーバーログに露出するのを避けられます。
+
+JWT のペイロードには、次のクレームを含める必要があります。
+
+| クレーム | 説明 |
+|---|---|
+| `fern` | オブジェクト(Fern の検証処理で必須)。通常のログインには `{}` を使用します。[RBAC](/learn/docs/authentication/features/rbac) のロールを付与する場合は `roles` を設定します(例: `{ "roles": ["partners"] }`) |
+| `iss` | 発行者。`FERN_AUTH_ISSUER` と一致している必要があります |
+| `iat` | 発行時刻のタイムスタンプ(エポックからの秒数) |
+| `exp` | 有効期限のタイムスタンプ(エポックからの秒数) |
+
+`fern.roles` のロールは、`docs.yml` で宣言されたロールと一致している必要があります。コンテナは、各ユーザーのロールが許可するページ、セクション、`<If>` ブロックのみを表示します。`roles` クレームを持たないユーザーには、`everyone` ロールのみが付与されます。
+
+以下は、JWT に署名してコールバックにリダイレクトする Node.js(Express)サーバーの例です。
+
+<Tabs>
+<Tab title="GET(クエリパラメーター)">
+```javascript
+const express = require("express");
+const crypto = require("crypto");
+
+const app = express();
+
+const SECRET = "my-test-secret-at-least-32-chars-long";
+const ISSUER = "https://my-test-issuer";
+
+function base64url(input) {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input, "utf8");
+  return buf.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function createFernJWT(secret, issuer) {
+  const header = { alg: "HS256", typ: "JWT" };
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    fern: {},
+    iat: now,
+    exp: now + 30 * 24 * 60 * 60, // 30 days
+    iss: issuer,
+  };
+
+  const headerB64 = base64url(JSON.stringify(header));
+  const payloadB64 = base64url(JSON.stringify(payload));
+  const signature = crypto
+    .createHmac("sha256", secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest();
+
+  return `${headerB64}.${payloadB64}.${base64url(signature)}`;
+}
+
+app.get("/login", (req, res) => {
+  const redirectUri = req.query.redirect_uri;
+  const state = req.query.state || "/";
+
+  // TODO: Add your own authentication logic here
+  // (e.g., check session, verify credentials, show a login form, etc.)
+
+  const token = createFernJWT(SECRET, ISSUER);
+
+  const callbackUrl = new URL(redirectUri);
+  callbackUrl.searchParams.set("fern_token", token);
+  callbackUrl.searchParams.set("state", state);
+
+  res.redirect(callbackUrl.toString());
+});
+
+app.listen(3001, () => {
+  console.log("Login server running on http://localhost:3001");
+});
+```
+</Tab>
+<Tab title="POST(フォームボディ)">
+```javascript
+const express = require("express");
+const crypto = require("crypto");
+
+const app = express();
+
+const SECRET = "my-test-secret-at-least-32-chars-long";
+const ISSUER = "https://my-test-issuer";
+
+function base64url(input) {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input, "utf8");
+  return buf.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function createFernJWT(secret, issuer) {
+  const header = { alg: "HS256", typ: "JWT" };
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    fern: {},
+    iat: now,
+    exp: now + 30 * 24 * 60 * 60, // 30 days
+    iss: issuer,
+  };
+
+  const headerB64 = base64url(JSON.stringify(header));
+  const payloadB64 = base64url(JSON.stringify(payload));
+  const signature = crypto
+    .createHmac("sha256", secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest();
+
+  return `${headerB64}.${payloadB64}.${base64url(signature)}`;
+}
+
+app.get("/login", (req, res) => {
+  const redirectUri = req.query.redirect_uri;
+  const state = req.query.state || "/";
+
+  // TODO: Add your own authentication logic here
+  // (e.g., check session, verify credentials, show a login form, etc.)
+
+  const token = createFernJWT(SECRET, ISSUER);
+
+  res.send(`
+    <html>
+      <body>
+        <form method="POST" action="${redirectUri}">
+          <input type="hidden" name="fern_token" value="${token}" />
+          <input type="hidden" name="state" value="${state}" />
+        </form>
+        <script>document.forms[0].submit();</script>
+      </body>
+    </html>
+  `);
+});
+
+app.listen(3001, () => {
+  console.log("Login server running on http://localhost:3001");
+});
+```
+</Tab>
+</Tabs>
+
+<Warning>
+ログインサーバーの `FERN_AUTH_SECRET` は、Dockerfile に設定したシークレットと完全に一致している必要があります。一致しない場合、JWT の検証に失敗し、ユーザーはログインできません。
+</Warning>
+
+### 組み込みのテストログインページでのテスト
+
+セルフホスト型コンテナには、開発およびテスト用に有効化できる組み込みのテストログインページが含まれています。独自のログインサーバーを構築しなくても、認証フローを検証できます。
+
+Dockerfile に次の環境変数を追加します。
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+ENV FERN_AUTH_TYPE="basic_token_verification"
+ENV FERN_AUTH_SECRET="my-test-secret-at-least-32-chars-long"
+ENV FERN_AUTH_ISSUER="https://my-test-issuer"
+ENV FERN_AUTH_REDIRECT="http://localhost:3000/__test-login"
+ENV FERN_AUTH_TEST_LOGIN="true"
+
+RUN fern-generate
+```
+
+`FERN_AUTH_TEST_LOGIN="true"` を設定すると、コンテナ上の `/__test-login` エンドポイントが有効になります。`FERN_AUTH_REDIRECT` がこのエンドポイントを指している場合、未認証のユーザーには「Login with Test」ボタンが 1 つだけ表示されるテストログインページが表示されます。このボタンをクリックすると、有効な JWT が生成され、認証フローが完了します。
+
+<Warning>
+テストログインページは、開発およびテスト専用です。本番環境では `FERN_AUTH_TEST_LOGIN` を有効にしないでください。
+</Warning>
+
+## ページ単位のアクセス制御
+
+認証を有効にすると、デフォルトではすべてのページで認証が必要になります。ログインを必要とするページを制御するには、`FERN_AUTH_ALLOWLIST` と `FERN_AUTH_DENYLIST` を使用します。どちらも、ページパスに対してマッチングされる正規表現パターンをカンマ区切りで指定できます。
+
+| 変数 | 説明 |
+|---|---|
+| `FERN_AUTH_ALLOWLIST` | これらのパターンに一致するページは、ログインなしで公開アクセスできます。 |
+| `FERN_AUTH_DENYLIST` | これらのパターンに一致するページはログインが必要です。許可リストより優先されます。 |
+
+たとえば、すべてのページを公開アクセス可能にするには、次のように設定します。
+
+```dockerfile
+ENV FERN_AUTH_ALLOWLIST="/(.*)"
+```
+
+API リファレンスのページのみログインを必要とするには、次のように設定します。
+
+```dockerfile
+ENV FERN_AUTH_DENYLIST="/api-reference/(.*)"
+```
+
+## API キーの挿入
+
+セルフホスト型デプロイメントでも、API Explorer で [API キーの挿入](/learn/docs/authentication/features/api-key-injection)を有効にできます。これにより、API Explorer に **Login** ボタンが表示され、ドキュメントサイト全体にログインを要求することなく、ユーザーが認証して API キーを自動入力できるようになります。
+
+Basic トークン検証の変数と併せて、Dockerfile に `FERN_API_KEY_INJECTION_ENABLED` を追加します。
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+ENV FERN_AUTH_TYPE="basic_token_verification"
+ENV FERN_AUTH_SECRET="my-test-secret-at-least-32-chars-long"
+ENV FERN_AUTH_ISSUER="https://my-test-issuer"
+ENV FERN_AUTH_REDIRECT="https://your-login-page.com/login"
+ENV FERN_API_KEY_INJECTION_ENABLED="true"
+ENV FERN_AUTH_ALLOWLIST="/(.*)"
+
+RUN fern-generate
+```
+
+`FERN_AUTH_ALLOWLIST="/(.*)"` を設定すると、すべてのドキュメントページが公開アクセス可能になり(ログインの壁はありません)、API Explorer にのみ **Login** ボタンが表示されます。ユーザーがログインすると、JWT の `fern` ペイロードが読み取られ、API キーが API Explorer に挿入されます。`fern` ペイロードの詳細なリファレンスについては、[API キーの自動入力](/learn/docs/authentication/features/api-key-injection)を参照してください。
