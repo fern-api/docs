@@ -164,6 +164,38 @@
     '.complete-options-toggle-close, .do-not-sell-explainer-close {',
     '  top: 14px;',
     '  right: 14px;',
+    '  width: 28px;',
+    '  height: 28px;',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  justify-content: center;',
+    '  border-radius: 6px;',
+    '}',
+    '.complete-options-toggle-close:hover, .do-not-sell-explainer-close:hover {',
+    '  background-color: rgba(0, 0, 0, 0.06);',
+    '}',
+    '.fern-cm-back-button {',
+    '  position: absolute;',
+    '  top: 14px;',
+    '  right: 46px;',
+    '  width: 28px;',
+    '  height: 28px;',
+    '  padding: 0;',
+    '  border: none;',
+    '  border-radius: 6px;',
+    '  background: transparent;',
+    '  color: #111111;',
+    '  cursor: pointer;',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  justify-content: center;',
+    '  z-index: 2;',
+    '}',
+    '.fern-cm-back-button:hover {',
+    '  background-color: rgba(0, 0, 0, 0.06);',
+    '}',
+    '.fern-cm-back-button-solo {',
+    '  right: 14px;',
     '}',
     '@media (min-width: 640px) {',
     '  .modal-container {',
@@ -179,16 +211,69 @@
     '}'
   ].join('\n');
 
+  var BACK_ARROW_SVG =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M19 12H5"/>' +
+    '<path d="M12 19l-7-7 7-7"/>' +
+    '</svg>';
+
+  var syncBackButton = function (root) {
+    var tm = window.transcend;
+    var viewState = tm && typeof tm.getViewState === 'function' ? tm.getViewState() : null;
+    var existing = root.getElementById('fern-cm-back-button');
+    var showBack = viewState === 'CompleteOptionsToggles' || viewState === 'CompleteOptions';
+    if (!showBack) {
+      if (existing) {
+        existing.remove();
+      }
+      return;
+    }
+    var modal = root.querySelector('.modal-container');
+    if (!modal) {
+      return;
+    }
+    var hasClose = Boolean(
+      root.querySelector('.complete-options-toggle-close, .do-not-sell-explainer-close')
+    );
+    var btn = existing;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'fern-cm-back-button';
+      btn.type = 'button';
+      btn.setAttribute('aria-label', 'Go back');
+      btn.title = 'Go back';
+      btn.innerHTML = BACK_ARROW_SVG;
+      btn.addEventListener('click', function () {
+        if (window.transcend && typeof window.transcend.showConsentManager === 'function') {
+          window.transcend.showConsentManager({ viewState: 'AcceptOrRejectAll' });
+        }
+      });
+      modal.appendChild(btn);
+    }
+    btn.className = hasClose
+      ? 'fern-cm-back-button'
+      : 'fern-cm-back-button fern-cm-back-button-solo';
+  };
+
   var injectConsentStyles = function () {
     var container = document.getElementById('transcend-consent-manager');
     var root = container && container.shadowRoot;
-    if (!root || root.getElementById('fern-transcend-ui-overrides')) {
+    if (!root) {
       return;
     }
-    var style = document.createElement('style');
-    style.id = 'fern-transcend-ui-overrides';
-    style.textContent = CM_STYLE_OVERRIDES;
-    root.appendChild(style);
+    if (!root.getElementById('fern-transcend-ui-overrides')) {
+      var style = document.createElement('style');
+      style.id = 'fern-transcend-ui-overrides';
+      style.textContent = CM_STYLE_OVERRIDES;
+      root.appendChild(style);
+    }
+    syncBackButton(root);
+    if (!root.__fernBackObserver && typeof MutationObserver === 'function') {
+      root.__fernBackObserver = new MutationObserver(function () {
+        syncBackButton(root);
+      });
+      root.__fernBackObserver.observe(root, { childList: true, subtree: true });
+    }
   };
 
   var transcend = (self.transcend = self.transcend || {
