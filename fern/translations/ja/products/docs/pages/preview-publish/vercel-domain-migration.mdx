@@ -1,0 +1,65 @@
+---
+title: カスタムドメインを Vercel から移行する
+description: Fern Docs は新しいホスティングに移行しました。現在も Vercel に解決されているカスタムドメインは、2026年12月31日までに cname.ferndocs.com を指すように変更してください。この日以降、該当ドメインへの公開は失敗します。
+---
+
+Fern Docs のサイトは[静的ページとして事前ビルド](https://buildwithfern.com/post/static-docs)され、エッジから配信されます。これにより、次のようなメリットがあります。
+
+- ページの読み込みが高速になります。
+- 公開によってサイトが遅くなることがなくなります。
+- すべてのページがより厳格なセキュリティポリシーで配信されます。
+
+Fern Docs のホスティングは Vercel から Cloudflare に移行しました。
+
+<Error>
+すべてのドメインは **2026年12月31日**までに `cname.ferndocs.com` を指すように設定する必要があります。この日以降、Vercel を指したままのドメインに対しては `fern generate --docs` が失敗します。DNS レコードを変更するまでは、現在の構成でドキュメントは引き続き公開されるため、切り替えによるダウンタイムは発生しません。
+</Error>
+
+## 影響を受ける対象
+
+DNS に次のいずれかのレコードがある場合、ドメインの移行が必要です。
+
+- `vercel-dns.com` ホストへの CNAME レコード(例: `cname.vercel-dns.com` や `b7278b3c9357963d.vercel-dns-013.com`)。
+- ルートドメインの場合、Vercel の IP アドレスへの `A` レコード(例: `76.76.21.21`)。
+
+サブパスのドメイン(`mydomain.com/docs`)や、[リバースプロキシ](/learn/docs/preview-publish/reverse-proxy)または独自の CDN を介して配信されているドメインは影響を受けません。
+
+ドメインを確認するには、DNS レコードを調べます。
+
+```bash
+dig +short CNAME docs.mydomain.com
+dig +short A mydomain.com
+```
+
+## 切り替えの手順
+
+次の手順は、Fern 組織の[管理者](/learn/dashboard/configuration/permissions)が実行する必要があります。
+
+<Steps>
+<Step title="切り替えを開始する">
+
+[Fern Dashboard](https://dashboard.buildwithfern.com/) を開き、ドキュメントサイトを選択して、**Make the switch** を選択します。以前に開始して完了していない場合は、ボタンの表示が **Finish the switch** になっています。
+</Step>
+
+<Step title="ドメインの所有権を確認する">
+
+Dashboard に表示される TXT レコードを DNS プロバイダーに追加します。ドメインの所有権用とSSL証明書用の2つがあります。証明書用のレコードは、所有権の確認後に表示されます。その後、**Verify TXT records** を選択します。
+
+TXT レコードに関するプロバイダー別ガイド: [Cloudflare](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/)、[GoDaddy](https://www.godaddy.com/help/add-a-txt-record-19232)、[Namecheap](https://www.namecheap.com/support/knowledgebase/article.aspx/317/2237/how-do-i-add-txtspfdkimdmarc-records-for-my-domain/)、[Route 53](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-creating.html)。
+</Step>
+
+<Step title="CNAME レコードを更新する">
+
+ドメインの CNAME レコードを `cname.ferndocs.com` に変更します。ルートドメインの場合は、`cname.ferndocs.com` を指す `ALIAS` レコードまたはフラット化された CNAME を使用します。Dashboard に戻り、DNS の変更を確認します。
+
+```
+CNAME   docs    cname.ferndocs.com
+```
+
+CNAME レコードに関するプロバイダー別ガイド: [Cloudflare](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/)、[GoDaddy](https://www.godaddy.com/help/add-a-cname-record-19236)、[Namecheap](https://www.namecheap.com/support/knowledgebase/article.aspx/9646/2237/how-to-create-a-cname-record-for-your-domain/)、[Route 53](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-creating.html)。Cloudflare では、レコードの[プロキシステータス](https://developers.cloudflare.com/dns/proxy-status/)を **DNS only** に設定してください。
+</Step>
+</Steps>
+
+DNS の変更が反映されると、サイトは Fern の新しいホスティングから配信され、`fern generate --docs` によるドメインに関する警告は表示されなくなります。DNS の一般的な設定方法については、[カスタムドメインを設定する](/learn/dashboard/configuration/custom-domains)を参照してください。
+
+サポートが必要な場合は、Fern の Slack チャンネルでお問い合わせいただくか、[support@buildwithfern.com](mailto:support@buildwithfern.com) までメールでご連絡ください。

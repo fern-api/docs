@@ -1,0 +1,128 @@
+---
+title: ロールベースアクセス制御
+subtitle: 顧客ごとに異なるドキュメントを表示する
+description: ロール、チーム、または料金プランごとにページを制限し、各ユーザーが閲覧すべきコンテンツのみを表示します。
+---
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+RBAC は、ロールに基づいてページ、セクション、その他のナビゲーション項目へのアクセスを制御し、各ユーザーが対象のコンテンツのみを閲覧できるようにします。[パスワード保護](/learn/docs/authentication/setup/password-protection)、[SSO](/learn/docs/authentication/setup/sso)、[JWT](/learn/docs/authentication/setup/jwt)、[OAuth](/learn/docs/authentication/setup/oauth) の各認証方式と組み合わせて使用できます。
+
+パートナー向けドキュメント、ベータ機能、料金プラン別のコンテンツ、社内リソースなどに活用できます。JWT または OAuth 認証を使用している場合は、[API キーインジェクション](/learn/docs/authentication/features/api-key-injection)と組み合わせることもできます。RBAC を設定すると、[Ask Fern](/learn/docs/ai-features/ask-fern/overview) は自動的にこれらの権限を尊重します。デフォルトでは、制限されたページは権限のないユーザーから完全に非表示になります。非表示ではなく、表示はされるがロックされた状態にしたい場合は、セットアップ時に Fern までお知らせください。
+
+制限されたページには、ページタイトルの横にロックアイコンが表示されます。アイコンにカーソルを合わせると、アクセス権を持つロールが表示されます。このバッジは、API リファレンスのエンドポイントを含む、すべての制限されたページタイプに自動的に表示されます。
+
+<Frame caption='`viewers` が指定されていないページには「認証済みユーザーのみ表示可能」と表示され、`viewers` が指定されているページには、そのページを閲覧できるロール名が一覧表示されます。'>
+  <img
+    src="assets/rbac-badge.png"
+    alt="ページヘッダーにロール制限を示す RBAC バッジが表示されている"
+  />
+</Frame>
+
+## セットアップ
+
+<Info>
+  RBAC は `docs.yml` で設定し、[Fern CLI](/learn/cli-api-reference/cli-reference/overview) を通じて管理します。[ガイド付き UI](https://dashboard.buildwithfern.com/get-started) を使用してサイトをセットアップした場合は、Fern Dashboard ではなく、Fern の設定ファイルを直接編集する必要があります。
+</Info>
+
+RBAC を有効にするには、まず認証方式（[パスワード保護](/learn/docs/authentication/setup/password-protection)、[SSO](/learn/docs/authentication/setup/sso)、[JWT](/learn/docs/authentication/setup/jwt)、[OAuth](/learn/docs/authentication/setup/oauth)、またはセルフホストサイトの場合は[基本的なトークン検証](/learn/docs/self-hosted/authentication#basic-token-verification)）を設定し、次に `docs.yml` でロールを定義します。
+
+```yml docs.yml
+roles:
+ - everyone # every user is given this role
+ - partners
+ - beta-users
+ - admins
+```
+
+未認証の訪問者を含め、すべてのユーザーに自動的に `everyone` ロールが付与されます。未認証の訪問者が制限されたページにアクセスすると、Fern はログインフローにリダイレクトし、認証後に元のページへ戻します。必要なロールを持たない認証済みユーザーには 404 ページが表示されます。定義できるロールの数に制限はありませんが、[パスワード保護](/learn/docs/authentication/setup/password-protection)を使用している場合は最大 3 つまでです。
+
+## コンテンツの制限
+
+RBAC を設定したら、ナビゲーションでは `viewers` を、ページ内では `<If />` コンポーネントを使用して、各ロールが閲覧できる内容を制御します。
+
+### ナビゲーションでの制限
+
+次のナビゲーション項目に `viewers` を割り当てることができます：`products`、`versions`、`tabs`、`sections`、`pages`、`api references`、`changelogs`。
+
+viewers を指定しない場合、コンテンツは_認証済み_のすべてのユーザーに表示されます。コンテンツを一般公開するには、viewers に明示的に `everyone` を設定してください。
+
+```yml docs.yml {6-7, 13-15}
+navigation:
+  - tab: Home
+    layout:
+      - page: Welcome # this page is public
+        path: pages/welcome.mdx
+        viewers:
+          - everyone
+  - tab: Documentation
+    layout:
+      - page: Overview # this page is visible to all logged-in users
+        path: pages/overview.mdx
+      - section: Beta Release # this section is visible to beta-users and admins
+        viewers:
+          - beta-users
+          - admins
+        contents:
+          ...
+```
+
+閲覧権限は継承されます。たとえば、セクションが `admins` のみ閲覧可能な場合、そのセクション内のすべてのページとネストされたセクションも admins のみが閲覧できます。
+
+### MDX ページでの制限
+
+`<If />` コンポーネントを使用すると、ユーザーのロールに基づいて[コンテンツを条件付きで表示](/learn/docs/writing-content/components/if)できます。1 つまたは複数のロールを指定でき、指定したロールの**いずれか**を持つユーザーにコンテンツが表示されます。
+
+```mdx
+<If roles={["partners", "admins"]}>
+  <Callout>
+    This content is visible to both partners and admins.
+  </Callout>
+</If>
+```
+
+`roles` は `products` や `versions` の props と組み合わせて使用することもできます。
+
+## ロールとしてプレビュー
+
+ドキュメントの[プレビューリンク](/learn/docs/preview-publish/preview-changes#preview-links)や、`fern docs dev` で起動する[ローカルプレビューサーバー](/learn/docs/preview-publish/preview-changes#local-development)では、ロールセレクターを使って特定の閲覧者としてサイトを表示し、公開前にロールベースの表示を確認できます。1 つ以上のロールを選択すると、それらのロールを持つユーザーとしてサイトが表示され、anonymous を選択すると一般公開ビューが表示されます。ナビゲーションの絞り込み、`<If />` ブロック、ロールで制限されたタブやプロダクトなど、その閲覧者の表示設定が適用された状態でドキュメントが再レンダリングされます。何も選択しない場合、プレビューにはロールに関係なくすべてのコンテンツが表示されます。
+
+## 例
+
+Fern の RBAC デモサイトでは、次のロールを定義しています。
+
+```yml docs.yml
+roles:
+  - everyone
+  - work-trial
+  - engineers
+  - contractors
+```
+
+未認証のユーザーは、`viewers: everyone` が設定されたセクションにのみアクセスできます。ログイン後は、`work-trial`、`engineers`、`contractors` のいずれかのロールを持つユーザーが、トライアル勤務向けコンテンツ、エンジニアリングドキュメント、業務委託者向け情報にアクセスできます。
+
+<Frame caption="`docs.yml` でロールを定義してセクションを制限し、[ライブサイト](https://engineering.ferndocs.com/rbac-demo/public-content/)で一般公開ビューを表示しています。">
+  <video
+    autoPlay
+    muted
+    loop
+  >
+    <source src="assets/rbac.mp4" type="video/mp4" />
+  </video>
+</Frame>
+
+<llms-only>
+## Common errors
+
+### Role "X" is used but not declared at the top level of the docs.yml file.
+
+A [`viewers:`](#ナビゲーションでの制限) entry or [`<If roles={[...]}>`](/learn/docs/writing-content/components/if) reference uses a role that isn't listed under the top-level `roles:` key in `docs.yml`. Add the role to the [`roles`](#セットアップ) list:
+
+```yaml title="docs.yml"
+roles:
+  - everyone
+  - partners
+  - beta-users
+  - admins
+```
+</llms-only>

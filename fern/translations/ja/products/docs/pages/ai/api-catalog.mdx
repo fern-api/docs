@@ -1,0 +1,52 @@
+---
+title: APIカタログディスカバリー
+description: Fern Docs サイトは標準に基づいた API カタログエンドポイントを公開しており、AI エージェント、MCP クライアント、API カタログクローラーが API を自動的に検出できます。
+---
+
+Fern Docs サイトは [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727) を実装しており、AI エージェント、MCP クライアント、API カタログクローラーが HTML をスクレイピングすることなく API を検出できます。カタログは表示可能な [API Reference](/learn/docs/api-references/overview) のナビゲーションから生成され、すべてのページで [`Link`](https://www.rfc-editor.org/rfc/rfc8288) レスポンスヘッダーを通じて通知されます。設定は不要です。`hidden: true` で非表示にされたリファレンス(またはすべてのエンドポイントが非表示のリファレンス)は除外されます。
+
+API カタログは `your-documentation-site.com/.well-known/api-catalog` で利用できます。たとえば、このサイトのカタログは [buildwithfern.com/learn/.well-known/api-catalog](https://buildwithfern.com/learn/.well-known/api-catalog) にあります。
+
+```bash
+curl -s https://buildwithfern.com/learn/.well-known/api-catalog | jq .
+```
+
+`/docs` のようなベースパスを持つサイトでは、カタログはそのベースパス配下に配置されます(例: `https://example.com/docs/.well-known/api-catalog`)。
+
+## 可視性
+
+カタログは、閲覧者が確認できる内容を反映します。
+
+- [認証](/learn/docs/authentication/overview)が設定されているサイトでは、未認証のリクエストに対して空のカタログ(`{"linkset": []}`)が返されます。
+- [ロールベースアクセス制御](/learn/docs/authentication/features/rbac)によって閲覧者に対して非表示になっている API リファレンスは除外されます。
+- `hidden: true` で非表示にされたリファレンス(またはすべてのエンドポイントが非表示のリファレンス)は除外されます。
+
+## レスポンス形式
+
+エンドポイントは、表示可能な各 API を一覧にした [Linkset ドキュメント](https://www.rfc-editor.org/rfc/rfc9264)を返します。各エントリには以下が含まれます。
+
+- **`anchor`** — 人間が読める API Reference ページの URL
+- **`service-desc`** — 機械可読な [OpenAPI spec](/learn/docs/developer-tools/openapi-spec)
+- **`service-doc`** — anchor と同じリファレンスページ
+
+```json title="Example response"
+{
+  "linkset": [
+    {
+      "anchor": "https://example.docs.com/api-reference",
+      "service-desc": [
+        {
+          "href": "https://example.docs.com/openapi.yaml?api=abc123",
+          "type": "application/yaml"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://example.docs.com/api-reference",
+          "type": "text/html"
+        }
+      ]
+    }
+  ]
+}
+```

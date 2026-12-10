@@ -1,0 +1,181 @@
+---
+title: アナリティクスと連携
+description: アナリティクスツールやサポートツールを Fern ドキュメントに接続します。PostHog、Segment、FullStory、Intercom、Postman コレクションを設定できます。
+---
+
+Fern の[組み込みウェブアナリティクス](/learn/dashboard/metrics/web-analytics)は、設定不要でサイト利用状況を集計してレポートします。このページで紹介する連携機能を使うと、ドキュメントを外部のアナリティクス、セッション録画、サポート、開発者向けツールに接続できます。Fern は、設定したプロバイダーに一連の[アナリティクスイベント](/learn/docs/integrations/analytics/events)を転送します。
+
+## サポートされているプロバイダー
+
+### アナリティクス
+
+<CardGroup cols={4}>
+
+<Card
+  title="PostHog"
+  href="/learn/docs/integrations/analytics/posthog"
+  horizontal
+  icon={<img src="https://cdn.brandfetch.io/id2veLU_gI/idG9S94wXO.svg" />}
+  iconSize={12}
+/>
+
+<Card
+  title="Google Analytics"
+  href="/learn/docs/integrations/analytics/google"
+  horizontal
+  icon={<img src="https://www.svgrepo.com/show/353804/google-analytics.svg" />}
+  iconSize={12}
+/>
+
+<Card
+  title="Segment"
+  href="/learn/docs/integrations/analytics/segment"
+  horizontal
+  icon={
+    <img src="https://cdn.brandfetch.io/idiousYjQz/theme/dark/symbol.svg?k=id64Mup7ac&t=1717151164256?t=1717151164256" />
+  }
+  iconSize={12}
+/>
+
+<Card
+  title="Mixpanel"
+  href="/learn/docs/integrations/analytics/mixpanel"
+  horizontal
+  icon={<img src="https://simpleicons.org/icons/mixpanel.svg" />}
+  iconSize={12}
+/>
+
+</CardGroup>
+
+### セッション録画とサポート
+
+<CardGroup cols={4}>
+
+<Card
+  title="FullStory"
+  href="/learn/docs/integrations/analytics/fullstory"
+  horizontal
+  icon={<img src="https://cdn.brandfetch.io/idRtIBDum6/w/400/h/400/theme/dark/icon.jpeg" />}
+  iconSize={12}
+/>
+
+<Card
+  title="Intercom"
+  href="/learn/docs/integrations/support/intercom"
+  horizontal
+  icon={<img src="https://cdn.brandfetch.io/idYJNDWF1m/theme/dark/symbol.svg" />}
+  iconSize={12}
+/>
+
+</CardGroup>
+
+### 開発者向けツール
+
+<CardGroup cols={4}>
+
+<Card
+  title="Postman"
+  href="/learn/docs/integrations/postman"
+  horizontal
+  icon={<img src="https://www.svgrepo.com/show/354202/postman-icon.svg" />}
+  iconSize={12}
+/>
+
+<Card
+  title="Context7"
+  href="/learn/docs/integrations/context7"
+  horizontal
+  icon={<img src="https://context7.com/favicon.ico" />}
+  iconSize={12}
+/>
+
+</CardGroup>
+
+## プロバイダーの設定
+
+プロバイダーの設定は `docs.yml` に定義します。接続したいプロバイダーのみを記述してください。
+
+```yaml docs.yml
+analytics:
+  posthog:
+    api-key: ${POSTHOG_API_KEY}
+    endpoint: https://self.hosted.posthog.com/
+  segment:
+    write-key: ${SEGMENT_WRITE_KEY}
+  intercom:
+    app-id: ${INTERCOM_APP_ID}
+    endpoint: https://intercom.custom-instance.com/
+  fullstory:
+    org-id: ${FULLSTORY_ORG_ID}
+```
+
+### 環境変数
+
+ドキュメントの設定が公開されている場合は、シークレット値を `docs.yml` に直接記述しないでください。
+代わりに、`${VARIABLE_NAME}` の構文で環境変数を参照します。
+
+<Note>
+GitHub Workflows を使ってドキュメント生成をトリガーする場合、ワークフローの実行中に環境変数を利用できる必要があります。
+
+```yaml {4}
+- name: Publish Docs
+  env:
+    FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+    POSTHOG_API_KEY: ${{ secrets.POSTHOG_PROJECT_API_KEY }}
+  run: |
+    npm install -g fern-api
+    fern generate --docs
+```
+
+</Note>
+
+## 訪問者の同意を必須にする
+
+`docs.yml` で `settings.require-analytics-consent` を設定すると、Ketch や OneTrust などの同意管理ツールを通じて訪問者が同意するまで、PostHog アナリティクスを無効のままにできます。この設定は、Fern の組み込み PostHog アナリティクスと、独自の [PostHog 連携](/learn/docs/integrations/analytics/posthog)が対象です。他のアナリティクスプロバイダーはこの設定の対象外です。すべての訪問者に対してアナリティクスを無効にする `settings.disable-analytics` とは異なり、この設定では同意した訪問者についてはアナリティクスが有効のままになります。Fern CLI バージョン `5.169.0` 以降が必要です。
+
+```yaml docs.yml
+settings:
+  require-analytics-consent: true
+```
+
+訪問者が同意するまで、PostHog は読み込まれません。Cookie やブラウザストレージの使用、フィーチャーフラグのリクエスト、セッション録画、イベント送信はいずれも行われません。同意前に発生したイベントはキューに保持されず、破棄されます。
+
+ページ側では、`window.fernAnalyticsConsent` を設定し、`window` に対して `fern-analytics-consent` イベントをディスパッチすることで同意状態を通知します。通常は、`strategy: beforeInteractive` で読み込む[カスタム JavaScript](/learn/docs/customization/custom-css-js#custom-javascript) ファイル内で、同意管理ツールのコールバックから実行します。次の例では Ketch を使用しています。
+
+```js custom.js
+window.fernAnalyticsConsent = false;
+ketch("on", "consent", function (consent) {
+  window.fernAnalyticsConsent = consent.purposes.analytics === true;
+  window.dispatchEvent(new Event("fern-analytics-consent"));
+});
+```
+
+```yaml docs.yml
+js:
+  - path: ./custom.js
+    strategy: beforeInteractive
+```
+
+- **同意の付与:** `window.fernAnalyticsConsent` を `true` に設定してイベントをディスパッチすると、PostHog が開始され、現在のページのページビューが記録されます。
+- **同意の撤回:** `true` 以外の値を設定してイベントをディスパッチすると、そのページの残りの間 PostHog が無効になり、PostHog の `ph_*` および `__ph_*` の Cookie とストレージキーが削除されます。同じページで後から同意を付与しても無視され、同意状態は次回のページの完全な読み込み時に再度読み取られます。PostHog が開始される前に訪問者が同意を撤回した場合、次に同意が付与されたときに通常どおり開始されます。
+
+`require-analytics-consent` を設定していないサイトでは、`window.fernAnalyticsConsent` と `fern-analytics-consent` イベントは無視されます。
+
+## カスタム JavaScript で他の連携を接続する
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+Fern が `docs.yml` でネイティブにサポートしていないサードパーティツールも、HTML タグベースのインストールに対応していれば、[カスタム JavaScript](/learn/docs/customization/custom-css-js#custom-javascript) を使って連携できます。次のようなツールで利用できます。
+
+- **アナリティクス:** Amplitude、Heap、Plausible
+- **セッション録画:** Hotjar、LogRocket、Microsoft Clarity
+- **サポートとチャット:** Zendesk、Crisp、Drift
+- **タグマネージャー:** Adobe Launch、Tealium
+
+ベンダーが提供する `<script>` スニペットをカスタム JS ファイルに貼り付け、`docs.yml` で参照します。
+
+<CodeBlock title="docs.yml">
+```yaml
+js: ./custom.js
+```
+</CodeBlock>

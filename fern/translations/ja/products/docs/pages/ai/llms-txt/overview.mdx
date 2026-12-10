@@ -1,0 +1,69 @@
+---
+title: "`llms.txt`"
+description: Fern は llms.txt Markdown ファイルを自動生成し、AI ツールがドキュメントを検出してインデックス化できるようにします。
+---
+
+[`llms.txt`](https://llmstxt.org/) は、ウェブサイトのコンテンツを AI 開発者ツールに公開するための標準です。Fern はこの標準を実装しており、`llms.txt` Markdown ファイルを自動的に生成・維持することで、AI ツールがドキュメントを検出してインデックス化できるようにします。個々のページについては、エージェントが [Markdown を直接](/learn/docs/ai-features/markdown)取得することもできます。
+
+`llms.txt` は、[`robots.txt`](/learn/docs/seo/robots-txt) と並んで、Fern が人間以外のコンシューマー向けに提供するルートレベルのファイルです。`robots.txt` は、どのクローラーがサイトにアクセスできるか、またどのような AI トレーニングシグナルを発信するかを決定します。一方 `llms.txt` は、AI エージェントがアクセスした後に何を受け取るかを決定します。
+
+<Frame>
+  <img
+    src="./assets/llms-txt.png"
+    alt="llms.txt の使用例"
+    className="rounded-lg border border-gray-200 dark:border-gray-700"
+  />
+</Frame>
+
+## `llms.txt` の内容
+
+`llms.txt` には、ドキュメントサイトの軽量なサマリーが含まれ、各ページは 1 文の説明と URL に要約されています。API エンドポイントを持つサイトでは、AI ツールが API スキーマ全体を直接解析できるよう、スタンドアロンの機械可読ファイルとして [OpenAPI 仕様](/learn/docs/developer-tools/openapi-spec)へのリンクも含まれます。WebSocket チャンネルを持つサイトでは、[AsyncAPI 仕様](/learn/docs/developer-tools/asyncapi-spec)へのリンクも含まれます。`llms.txt` に記載されたエンドポイントページを取得すると、[パラメータ、ボディ、レスポンス、認証が読みやすいプロパティリストとして](/learn/docs/ai-features/markdown#api-reference-pages)返されます。
+
+Fern は、サイトのルートと、ページを含むすべてのナビゲーションノード(セクション、プロダクト、バージョン、タブ、API リファレンス、変更履歴)で `llms.txt` を提供します(`/llms.txt`、`/docs/llms.txt`、`/docs/ai-features/llms.txt` など)。個々のページには独自の `llms.txt` はありません。`/<page>/llms.txt` へのリクエストは、クエリ文字列(例: `?lang=python`)を保持したまま、`/<page>.md` にあるそのページの [Markdown](/learn/docs/ai-features/markdown) へ `301` リダイレクトされるため、既存のリンクやクローラーでもページのコンテンツを取得できます。
+
+例: [Eleven Labs llms.txt](https://elevenlabs.io/docs/llms.txt)
+
+<Note>
+Fern は `llms-full.txt` を生成しません。サイト全体を連結すると、ほとんどのモデルのコンテキストウィンドウを超えてしまい、配信時のオーバーヘッドも大きく、`llms.txt` とページごとの [Markdown アクセス](/learn/docs/ai-features/markdown)の組み合わせと比べてほとんど利用されていなかったためです。`llms.txt` でページを検出し、個別に取得してください。
+</Note>
+
+## ローカライズされたサイト
+
+[ローカライゼーション](/learn/docs/localization/overview)が有効なサイトでは、デフォルト以外の各ロケールに、`/{locale}/llms.txt`(basepath にマウントされたサイトでは `/{basepath}/{locale}/llms.txt`)で独自の `llms.txt` インデックスが提供されます。このインデックス内のすべてのリンクにはロケールのプレフィックスが付くため、`guides/intro.md` は `/ja/guides/intro.md` になります。
+
+セクションレベルのインデックスも同様に動作します。`/{locale}/{section}/llms.txt` は、ロケールプレフィックス付きのリンクを持つ翻訳済みセクションインデックスを返します。ロケール内でデフォルト言語のコンテンツにフォールバックするページは `noindex` とマークされ、そのロケールのインデックスから除外されます。
+
+カスタム `llms.txt` ファイル(`docs.yml` の `agents` で設定)は、デフォルトロケールでのみ提供されます。デフォルト以外のロケールでは、常に自動生成されたインデックスが返されます。
+
+## ページの説明
+
+`llms.txt` には、[フロントマター](/learn/docs/configuration/page-level-settings)から取得したページの説明が含まれます。Fern は `description` フィールドがあればそれを使用し、なければ `subtitle` にフォールバックします。
+
+```mdx title="Frontmatter"
+---
+title: Fern Docs
+subtitle: Build beautiful documentation websites with Fern.
+---
+```
+
+各ページは、そのセクションの `llms.txt` に、リンクとそれに続く説明として表示されます。
+
+```txt title=".../section/llms.txt"
+- [Fern Docs](https://example.com/docs): Build beautiful documentation websites with Fern.
+```
+
+## 詳細情報
+
+<CardGroup cols={3}>
+  <Anchor id="custom-files">
+    <Card title="LLM 出力のカスタマイズ" icon="/assets/icons/sliders-horizontal.svg" href="/learn/docs/ai-features/customize-llm-output">
+      ページを除外したり、タグでコンテンツをフィルタリングしたり、独自のカスタムファイルを提供したりできます。
+    </Card>
+  </Anchor>
+  <Card title="エージェントディレクティブ" icon="/assets/icons/mouse-pointer-click.svg" href="/learn/docs/ai-features/agent-directives">
+    AI エージェントに提供されるすべてのページの先頭に付加されるデフォルトのディレクティブを設定します。
+  </Card>
+  <Card title="アナリティクスとインテグレーション" icon="/assets/icons/chart-line.svg" href="/learn/docs/ai-features/llms-txt-analytics">
+    LLM のトラフィックを追跡し、`llms.txt` エンドポイントを読者に公開します。
+  </Card>
+</CardGroup>

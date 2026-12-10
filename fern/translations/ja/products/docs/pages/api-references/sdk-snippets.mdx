@@ -1,0 +1,231 @@
+---
+title: SDKスニペットの表示
+description: API定義に記載されたリクエストとレスポンスの例から、TypeScript、Python、Goなどの SDK コード例を有効にします。有効にすると、Fern Docs が API Reference 内にスニペットを自動的に表示します。
+---
+
+
+Fern を使用して SDK を生成している場合、API Reference に SDK コードスニペットを表示できます。これらのスニペットは、TypeScript、Python、Go などのサポートされている言語で、実際の SDK を使用した例を示します。
+
+設定すると、SDK スニペットが [HTTP スニペット](/learn/docs/api-references/http-snippets)に置き換わります。
+
+<Note title="動的スニペット">
+  デフォルトでは、SDK スニペットは動的なコード例であり、ユーザーがパラメーターを変更すると、サポートされているすべての言語のコード例がリアルタイムで更新されます。
+  
+  または、[`docs.yml` で動的スニペットを無効化](/learn/docs/configuration/site-level-settings#experimentaldynamic-snippets)して、静的なコード例を使用することもできます。
+</Note>
+
+<Frame>
+![SDK code snippet selector](https://fern-image-hosting.s3.amazonaws.com/sdk-code-snippets.png)
+</Frame>
+
+## 設定
+
+Fern がコードスニペットを生成するには、API 定義からリクエスト例を読み取る必要があります。OpenAPI の場合は、[Swagger の examples に関するドキュメント](https://swagger.io/docs/specification/adding-examples/)に従ってください。
+
+その後、SDK の生成に使用しているファイルに応じた手順に従ってください。
+
+<Tabs>
+<Tab title="sdk-config.yml">
+
+[`sdk-config.yml`](/learn/sdks/reference/sdk-config) を使用すると、Fern は各 SDK ビルドのスニペットをサーバーに保存します。`fern generate --docs` がそれらを取得し、API Reference のエンドポイントに追加します。これは TypeScript、Python、Java、Go、Ruby、C#、PHP の SDK で利用できます。
+
+Fern CLI バージョン `5.188.0` 以降が必要です。更新するには `fern upgrade` を実行してください。
+
+<Steps>
+
+### `sdk-config.yml` でスニペットを有効にする
+
+すべてのターゲットが継承するトップレベル、または個別のターゲットの `docs` ブロックで、`docs.snippets.enabled` を `true` に設定します。Fern は `sdkName` によって各 SDK のビルドを特定するため、ターゲット自体に `sdkName` を設定するか、トップレベルの `sdkName` が必要です。
+
+<CodeBlock title="sdk-config.yml">
+```yaml {1, 3-5}
+sdkName: plant-store
+docs:
+  snippets:
+    enabled: true
+targets:
+  - language: python
+  - language: typescript
+```
+</CodeBlock>
+
+### `docs.yml` に SDK バージョンを追加する
+
+`api:` エントリの下に、ビルドする言語ごとに `snippets` エントリを追加し、これからビルドするバージョンを指定します。ビルドする言語のみを記載してください。
+
+<CodeBlock title="docs.yml">
+```yaml {3-9}
+navigation:
+  - api: API Reference
+    snippets:
+      python:
+        package: your-package-name
+        version: 1.2.0
+      typescript:
+        package: your-package-name
+        version: 1.2.0
+```
+</CodeBlock>
+
+### そのバージョンで SDK をビルドする
+
+`fern generate` を実行し、`docs.yml` の `version` と一致する新しい[バージョン](/learn/sdks/reference/sdk-config#sdkversion)で SDK をビルドします。Fern は、スニペットを有効にして成功したビルドからのみスニペットを読み取り、`sdkName` とバージョンが一致する各言語の最新のビルドを使用します。
+
+### ドキュメントを生成する
+
+`fern generate --docs` を実行します。出力には `Loaded SDK snippets (python: 12, typescript: 12)` のような行が含まれ、言語ごとに読み取られたエンドポイントスニペットの数が表示されます。スニペットは各エンドポイントの言語ドロップダウンに表示されます。同じ言語でエンドポイント用に[作成したコードサンプル](/learn/api-definitions/openapi/extensions/request-response-examples#code-samples)がある場合は、生成されたスニペットよりも優先されます。
+
+Fern が言語のスニペットを見つけられない、または読み取れない場合、CLI は警告をログに出力し、スニペットなしでドキュメントを公開します。
+
+</Steps>
+
+</Tab>
+<Tab title="generators.yml">
+
+<Steps>
+
+### SDK のパッケージ名を定義する
+
+`generators.yml` ファイルでパッケージ名を設定します。
+*  **Python、TypeScript、Ruby、.NET/C#** の場合は、`output` セクションに `package-name: your-package-name` を追加します。
+*  **Java** の場合は、`output` セクションに `coordinate: com.your-org:your-package-name` を追加します。
+*  **PHP** の場合は、`config` セクションに `packageName: YourPackageName` を追加します。
+*  **Go** の場合は、`github` セクションに `repository: your-organization/your-repository` を追加します。
+*  [Fern が生成する CLI](/learn/cli-generator/get-started/overview) の場合は、`fern-cli-generator` の `output` セクションに `package-name: your-package-name` を追加します。スニペットには、CLI の `binaryName` で始まるコマンドが表示されます。
+
+<Note>Fern は、TypeScript、Python、Ruby、Go、Java、PHP、.NET/C#、および Fern が生成する CLI の SDK スニペットをサポートしています。その他の言語を希望される場合は、[Issue を作成](https://github.com/fern-api/fern/issues)してください。</Note>
+
+<CodeBlock title="generators.yml">
+```yaml {9, 16, 22, 28, 34, 41, 46, 52}
+groups:
+  production:
+    generators:
+      - name: fern-python-sdk
+        version: <Markdown src="/snippets/version-number-python.mdx" />
+        output:
+          location: pypi
+          token: ${PYPI_TOKEN}
+          package-name: your-package-name # <--- add this field
+        ...
+      - name: fern-typescript-sdk
+        version: <Markdown src="/snippets/version-number-ts.mdx" />
+        output:
+          location: npm
+          token: ${NPM_TOKEN}
+          package-name: your-package-name # <--- add this field
+      - name: fern-ruby-sdk
+        version: <Markdown src="/snippets/version-number-ruby.mdx" />
+        output:
+          location: rubygems
+          token: ${RUBYGEMS_TOKEN}
+          package-name: your-package-name # <--- add this field
+      - name: fern-csharp-sdk
+        version: <Markdown src="/snippets/version-number-csharp.mdx" />
+        output:
+          location: nuget
+          api-key: ${NUGET_API_KEY}
+          package-name: your-package-name # <--- add this field
+        ...
+      - name: fern-java-sdk
+        version: <Markdown src="/snippets/version-number-java.mdx" />
+        output:
+          location: maven
+          coordinate: com.your-org:your-package-name # <--- add this field
+        ...
+      - name: fern-php-sdk
+        version: <Markdown src="/snippets/version-number-php.mdx" />
+        github:
+          repository: your-organization/your-repository
+        config:
+          packageName: YourPackageName # <--- add this field
+        ...
+      - name: fern-go-sdk
+        version: <Markdown src="/snippets/version-number-go.mdx" />
+        github:
+          repository: your-organization/your-repository # <--- add this field
+        ...     
+      - name: fern-cli-generator
+        version: <Markdown src="/snippets/version-number-cli-generator.mdx" />
+        output:
+          location: npm
+          package-name: your-package-name # <--- add this field
+        config:
+          binaryName: your-cli
+        ...
+```
+</CodeBlock>
+
+### ドキュメント設定にパッケージ名を追加する
+
+対応する SDK のパッケージ名を `docs.yml` ファイルに追加します。
+  *  **Python、TypeScript、Ruby、.NET/C# の場合**、`your-package-name` は `generators.yml` ファイルで設定した `your-package-name` と一致している必要があります。
+  *  **Java の場合**、`com.your-org:your-package-name` は `generators.yml` ファイルで設定した `coordinate` と一致している必要があります。
+  *  **PHP の場合**、`YourPackageName` は `generators.yml` ファイルで設定した `packageName` と一致している必要があります。
+  *  **Go の場合**、`https://github.com/` を含む、SDK リポジトリの正確な URL を使用します。
+  *  **CLI の場合**、`your-package-name` は `fern-cli-generator` の `output` セクションにある `package-name` と一致している必要があります。CLI ジェネレーターにパッケージ名がなく(たとえば、ローカルディレクトリに出力する場合など)、かつ API の `generators.yml` 内で唯一の CLI ジェネレーターである場合、Fern はそれを任意の `cli` 値に対して使用します。
+
+<CodeBlock title="docs.yml">
+```yaml {3-11}
+navigation:
+  - api: API Reference
+    snippets:
+      python: your-package-name  # <--- needs to match the naming in generators.yml
+      typescript: your-package-name # <--- needs to match the naming in generators.yml
+      ruby: your-package-name # <--- needs to match the naming in generators.yml
+      csharp: your-package-name # <--- needs to match the naming in generators.yml
+      java: com.your-org:your-package-name # <--- needs to match the coordinate in generators.yml
+      php: YourPackageName # <--- needs to match the packageName in generators.yml
+      go: https://github.com/your-organization/your-repository # <--- needs the https://github.com/ prefix
+      cli: your-package-name # <--- needs to match the package-name in generators.yml
+```
+</CodeBlock>
+
+<Note>
+  SDK ユーザーとドキュメントユーザーに異なるパッケージ名を表示するには、[オーバーライドファイルを使用](/learn/api-definitions/asyncapi/overrides#separate-overrides-for-sdks-and-docs)します。
+</Note>
+
+### 生成を実行する
+
+ローカルまたは CI/CD(GitHub Actions など)で `fern generate --docs` を実行して、ドキュメントの生成を開始します。SDK スニペットがドロップダウンに表示されます。
+
+</Steps>
+
+#### SDK バージョンを指定する
+
+コードスニペットの生成時に使用する SDK バージョンを指定できます。
+
+<CodeBlock title="docs.yml">
+```yaml {4-6}
+navigation:
+  - api: API Reference
+    snippets:
+      python:
+        package: your-package-name  # <--- needs to match the naming in generators.yml
+        version: your-version number # SDK version to use for snippets
+```
+</CodeBlock>
+
+</Tab>
+</Tabs>
+
+## 追加オプション
+
+### デフォルトのスニペット言語を設定する
+
+`docs.yml` の最上位のインデントレベルで `default-language` キーを使用します。この設定は SDK スニペットと HTTP スニペットの両方に適用されます。
+
+<CodeBlock title="docs.yml">
+```yaml {1}
+default-language: typescript
+
+navigation:
+  - api: API Reference
+    snippets:
+      python: your-package-name
+      typescript: your-package-name
+```
+</CodeBlock>
+
+## エンドポイントのリクエストおよびレスポンススニペット
+
+API エンドポイントのリクエストおよびレスポンススニペットの生成についてお探しですか?[エンドポイントリクエストスニペット](/learn/docs/writing-content/components/request-snippet)および[エンドポイントレスポンススニペット](/learn/docs/writing-content/components/response-snippet)に関するドキュメントをご覧ください。

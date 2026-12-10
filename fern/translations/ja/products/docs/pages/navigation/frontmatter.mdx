@@ -1,0 +1,401 @@
+---
+title: ページ設定
+subtitle: フロントマターを使用して、タイトル、説明、スラッグ、レイアウト、表示設定を行います
+description: フロントマターを使用して、さまざまなページプロパティとメタデータを設定します。
+---
+
+
+フロントマターを使用すると、各ページのタイトル、スラッグの上書き、メタディスクリプション、ページの編集を提案するための URL、OpenGraph 画像を任意で設定できます。また、目次、ページ内フィードバック、ページアクションなど、特定のページ要素を無効にすることもできます。
+
+<Tip>
+  フロントマターのオプションでは対応できない高度なスタイリングや機能のカスタマイズについては、[カスタム CSS と JavaScript](/learn/docs/customization/custom-css-js) を参照してください。
+</Tip>
+
+## フロントマターの構文
+
+フロントマターは、`.md` ファイルまたは `.mdx` ファイルの先頭、他のコンテンツよりも前に追加する必要があります。フロントマターの開始と終了を示すには、3 つのダッシュを使用します。
+
+<CodeBlock title="フロントマターの例">
+```mdx
+---
+title: Customize content using frontmatter
+subtitle: Set titles, add meta descriptions, and more 
+slug: frontmatter
+description: Use frontmatter to set the page title, subtitle, slug, meta description, its OpenGraph image, and a URL to suggest edits.
+keywords: frontmatter, seo, customization, metadata
+og:site_name: Your Company Inc.
+og:title: SEO Metadata Title
+---
+```
+</CodeBlock>
+
+### 特殊文字
+
+フロントマターは YAML 構文を使用しますが、値は MDX としても処理されます。一部の文字は引用符で囲む必要があり、それ以外の文字はバックスラッシュでエスケープする必要があります。
+
+| 文字 | 対処方法 | 例 |
+|------------|----------|---------|
+| `:` `#` `&` `*` `!` `%` | 引用符で囲む | `title: "OAuth: A guide"` |
+| `{` `}` `<` `>` | `\` でエスケープする | `title: "Using \<Callout\>"` |
+| `"` `'` | 反対の種類の引用符を使うか、`\` でエスケープする | `title: 'The "best" practices'` |
+
+<llms-only>
+### Common errors
+
+#### Failed to parse frontmatter
+
+If `fern check` reports `Failed to parse frontmatter`, the [YAML](#フロントマターの構文) between the `---` markers is invalid. The most common cause is an unquoted value containing one of the [special characters](#特殊文字). Wrap the value in quotes or escape the character and re-run `fern check`.
+</llms-only>
+
+## タイトル
+
+<ParamField path="title" type="string" required={false} default="Page name from docs.yml">
+  ページの [`<title>` 要素](https://web.dev/learn/html/document-structure#document_title)を設定します。ブラウザのタブ、ブックマーク、検索結果に表示されます。
+</ParamField>
+
+ページタイトルは 2 つの方法で設定できます。
+
+1. ページのフロントマターで設定する:
+```mdx title="welcome.mdx"
+---
+title: Welcome to our docs
+---
+```
+
+2. docs.yml のページ名から設定する(フロントマターのタイトルが設定されていない場合に使用されます):
+```yaml title="docs.yml"
+title: Fern | Documentation  # Site-wide title suffix
+navigation:
+  - page: Welcome          # This becomes the page title
+    path: ./pages/welcome.mdx
+```
+
+最終的なタイトルにはサイト全体のサフィックスが含まれます。例:
+- フロントマターあり: "Welcome to our docs - Fern | Documentation"
+- フロントマターなし: "Welcome - Fern | Documentation"
+
+## サイドバータイトル
+
+<ParamField path="sidebar-title" type="string" required={false} default="Page name from docs.yml">
+  サイドバーのナビゲーションに表示されるタイトルを設定します。`docs.yml` で定義されたサイドバータイトルよりも優先されます。ページタイトルは説明的なままで、ナビゲーションのラベルを短くしたい場合に使用します。
+</ParamField>
+
+サイドバータイトルは 2 つの方法で設定できます。
+
+1. ページのフロントマターで設定する:
+```mdx title="authentication.mdx"
+---
+title: Getting started with authentication # Browser tab and page header
+sidebar-title: Authentication # Shorter version for sidebar only
+---
+```
+
+2. docs.yml のページ名から設定する(フロントマターの `sidebar-title` が設定されていない場合に使用されます):
+```yaml title="docs.yml" 
+navigation:
+  - page: Authentication guide # Displays in sidebar if no frontmatter override
+    path: ./pages/authentication.mdx
+```
+
+## サブタイトルと説明
+
+`subtitle` と `description` は密接に関連していますが、目的が異なります。`subtitle` はページ上に表示され、`description` は検索エンジンやソーシャルプレビュー向けのメタデータです。`description` がない場合、Fern はメタデータとして `subtitle` を代わりに使用します。`subtitle` がない場合は、何も表示されません。
+
+| フィールド | ページ上に表示 | HTML メタディスクリプション | OpenGraph の description | llms.txt |
+|---|---|---|---|---|
+| `subtitle` | はい | `description` がない場合のフォールバック | `description` と `og:description` の両方がない場合のフォールバック | `description` がない場合のフォールバック |
+| `description` | いいえ | はい | `og:description` がない場合のフォールバック | はい |
+| `og:description` | いいえ | いいえ | はい | いいえ |
+
+<Tabs>
+<Tab title="MDX">
+<CodeBlock title="サブタイトルと説明の例">
+```mdx
+---
+title: Page-level settings
+subtitle: Set titles, descriptions, slugs, layout, and visibility using frontmatter
+description: Use frontmatter to set a variety of page properties and metadata.
+---
+```
+</CodeBlock>
+</Tab>
+<Tab title="レンダリング結果">
+<Frame>
+  <img src="./images/subtitle-description.png" alt="Subtitle and description" />
+</Frame>
+</Tab>
+</Tabs>
+
+<ParamField path="subtitle" type="string" required={false}>
+  ページタイトルの下に表示されるテキストとして描画されます。読者はページ上で直接確認できます。`description` が設定されていない場合、`subtitle` は HTML のメタディスクリプションや [`llms.txt`](/learn/docs/ai-features/llms-txt#page-descriptions) にも使用されます。
+</ParamField>
+
+<ParamField path="description" type="string" required={false}>
+  [SEO](https://developers.google.com/search/docs/appearance/snippet#meta-descriptions) 向けに HTML の[メタディスクリプション](https://web.dev/learn/html/metadata#description)を設定します。このテキストは検索エンジンの結果スニペットや [`llms.txt`](/learn/docs/ai-features/llms-txt#page-descriptions) に表示されます。`subtitle` とは異なり、`description` はページ自体には表示されません。
+
+  `description` が設定されていない場合、Fern は `subtitle` をメタディスクリプションとして使用します。[`og:description`](#seo-メタデータ) が設定されていない場合、Fern はソーシャル共有プレビュー用の OpenGraph の description として `description` を使用します。
+</ParamField>
+
+
+## 最終更新日
+
+<ParamField path="last-updated" type="string" required={false}>
+  ページのフッターに「最終更新日」のタイムスタンプを表示します。コンテンツが最後に変更された日時を読者に伝えるために使用します。値はそのまま表示されるため、任意の日付形式を使用できます。
+
+  このフィールドは、[サイトマップ](/learn/docs/seo/overview#what-fern-handles-automatically)のタイムスタンプとは別のものです。サイトマップのタイムスタンプは自動的に管理され、検索エンジン専用に使用されます。
+</ParamField>
+
+<CodeBlock title="last-updated の例">
+```mdx
+---
+title: API Reference
+last-updated: December 9, 2025
+---
+```
+</CodeBlock>
+
+<Tip>
+MDX ファイルが変更されたときに `last-updated` フィールドを自動的に更新したいですか?GitHub Action ワークフローの設定方法については、[最終更新日の自動更新](/learn/docs/developer-tools/auto-update-last-updated-dates)を参照してください。
+</Tip>
+
+## スラッグ
+
+<ParamField path="slug" type="string" required={false}>
+  ページの URL パスを上書きします。セクションやフォルダの階層は置き換えられますが、プロダクトやバージョンのプレフィックスは保持されます。`docs.yml` で設定されたスラッグよりも優先されます。プロダクトやバージョン内での動作を含む詳細な例については、[スラッグの設定](/learn/docs/seo/configuring-slugs#override-with-a-frontmatter-slug)を参照してください。
+</ParamField>
+
+## このページを編集
+
+<ParamField path="edit-this-page-url" type="string" required={false}>
+  GitHub 上のソース `.md` ファイルまたは `.mdx` ファイルへの絶対リンクを指定します。Fern はこれを使用してページに `Edit this page` リンクを追加し、ドキュメントの利用者が修正や追加を提案できるようにします。ページごとではなく、グローバルに設定することもできます。詳細は[グローバル設定](/learn/docs/configuration/site-level-settings#edit-this-page-configuration)を参照してください。
+
+  この URL は両方の[起動モード](/learn/docs/user-feedback#edit-this-page)で機能します。`launch: github` の場合、編集ボタンの主要なリンクになります。`launch: dashboard` の場合は、ダッシュボード画面から GitHub 上のソースにも移動できるよう、フォールバックとして渡されます。
+</ParamField>
+
+<CodeBlock title="edit-this-page-url の例">
+```mdx
+---
+title: API Reference
+edit-this-page-url: https://github.com/your-org/docs/blob/main/content/api-reference.mdx
+---
+```
+</CodeBlock>
+
+<Frame>
+  <img src="./assets/edit-this-page.png" alt="Edit this page feature" />
+</Frame>
+
+## メタ画像
+
+<ParamField path="image" type="string" required={false}>
+  オンラインでホストされている画像への絶対 URL を使用して、ページの OpenGraph 画像メタデータを設定します。この画像は、[OpenGraph](https://ogp.me/) メタデータプロトコルを使用して、ドキュメントのリンクがソーシャルメディアで共有されたときに表示されます。詳細については、[web.dev による OpenGraph の解説](https://web.dev/learn/html/metadata#open_graph)を参照してください。
+</ParamField>
+
+## 目次
+### 目次を非表示にする
+<ParamField path="hide-toc" type="boolean" required={false} default={false}>
+  ページ右側の目次機能を表示するかどうかを制御します。`true` に設定すると、この機能が無効になります。
+</ParamField>
+
+<CodeBlock title="hide-toc の例">
+```mdx
+---
+title: Landing Page
+hide-toc: true
+---
+```
+</CodeBlock>
+
+<Frame>
+  <img src="./assets/table-of-contents.png" alt="Table of contents feature" />
+</Frame>
+
+目次が非表示の場合、Fern はデフォルトでページのコンテンツを中央に配置します。ページのレイアウトを制御するには、[レイアウトのドキュメント](#レイアウト)を参照してください。
+
+### 最大の深さ
+<ParamField path="max-toc-depth" type="number" required={false}>
+  目次の最大の深さを設定します。たとえば、値を `3` にすると、目次には `<h1>`、`<h2>`、`<h3>` の見出しのみが表示されます。
+</ParamField>
+
+<CodeBlock title="max-toc-depth の例">
+```mdx
+---
+title: Sample Page
+max-toc-depth: 3
+---
+```
+</CodeBlock>
+
+<Frame>
+  <img src="./assets/max-toc.png" alt="Table of contents max depth" />
+</Frame>
+
+## ナビゲーションリンク
+<ParamField path="hide-nav-links" type="boolean" required={false} default={false}>
+  ページ下部のナビゲーションリンク(前へ、次へ)を表示するかどうかを制御します。true に設定すると、この機能が無効になります。
+  
+  この設定は[グローバル設定](/learn/docs/configuration/site-level-settings#layout-configuration)でグローバルに行うこともできます。
+</ParamField>
+
+<CodeBlock title="hide-nav-links の例">
+```mdx
+---
+title: Standalone Guide
+hide-nav-links: true
+---
+```
+</CodeBlock>
+
+<Frame>
+  <img src="./assets/nav-link.png" alt="Navigation links feature" />
+</Frame>
+
+## ページ内フィードバック
+<ParamField path="hide-feedback" type="boolean" required={false} default={false}>
+  ページ下部のページ内フィードバックフォームを表示するかどうかを制御します。true に設定すると、この機能が無効になります。
+  
+  この設定は[グローバル設定](/learn/docs/configuration/site-level-settings#layout-configuration)でグローバルに行うこともできます。
+</ParamField>
+
+<CodeBlock title="hide-feedback の例">
+```mdx
+---
+title: API Status Page
+hide-feedback: true
+---
+```
+</CodeBlock>
+
+<Frame>
+  <img src="./assets/on-page-feedback.png" alt="Leave feedback feature" />
+</Frame>
+
+## ページアクション
+<ParamField path="hide-page-actions" type="boolean" required={false} default={false}>
+  ページアクションボタン(Copy Page、View as Markdown、Ask AI、ChatGPT、Claude、Claude Code、Cursor)を表示するかどうかを制御します。true に設定すると、個別のページでページアクションがオフになります。
+
+  また、`docs.yml` ファイルで[サイト全体](/learn/docs/configuration/site-level-settings#page-actions-configuration)のページアクションを設定することもできます。
+</ParamField>
+
+<CodeBlock title="docs/getting-started/overview.mdx">
+```mdx
+---
+title: Overview
+hide-page-actions: true
+---
+```
+</CodeBlock>
+
+## ページロゴ
+<ParamField path="logo" type="object" required={false}>
+  ページ単位でサイト全体のロゴを上書きします。絶対 URL を使用して、ライトモードとダークモードで異なるロゴを指定できます。
+</ParamField>
+
+<CodeBlock title='index.mdx logo example'>
+```mdx
+---
+logo:
+  light: https://link-to-image.com/image-light-mode.png
+  dark: https://link-to-image.com/image-dark-mode.png
+---
+```
+</CodeBlock>
+
+<Info>
+現在、このフィールドでは相対パスはサポートされて_いません_。
+</Info>
+
+## レイアウト
+<ParamField path="layout" type="string" required={false} default="guide">
+  ページのレイアウトを設定します。使用可能なオプションは次のとおりです。
+  
+  - `guide`: 右側に目次を備えたデフォルトのドキュメントレイアウトです。チュートリアル、ハウツーガイド、セクション間を簡単に移動できると便利なあらゆるコンテンツに最適です。
+  
+  - `overview`: 目次とナビゲーションサイドバーを備えた、より幅の広いレイアウト(`guide` より 50% 広い)です。ナビゲーションを維持しながら、より多くの横幅が必要なランディングページやセクションの概要に最適です。
+  
+  - `reference`: API や SDK のリファレンス向けに最適化された全幅レイアウトです。常に目次を非表示にするため、コード例などの別のカラムを追加できます。ナビゲーションサイドバーは表示されたままです。
+  
+  - `page`: 目次とナビゲーションサイドバーの両方を非表示にする、邪魔のないフルスクリーンレイアウトです。集中して読むことが望ましい単独のコンテンツに最適です。
+  
+  - `custom`: すべてのデフォルトのスタイリング制約を取り除いた、白紙のレイアウトです。目次とナビゲーションサイドバーの両方を非表示にし、ページレイアウトを完全に制御できます。
+</ParamField>
+
+## SEO メタデータ
+
+これらのフィールドを使用すると、フロントマターから 1 ページ単位で SEO メタデータを設定できます。[同じメタデータを `docs.yml` でサイト全体に設定する](/learn/docs/configuration/site-level-settings#seo-metadata-configuration)こともできます。
+
+<Info>
+ドキュメント化されている SEO フィールドのみが、メタタグとして HTML の `<head>` に追加されます。カスタムのフロントマターフィールドは、ページのメタデータに自動的には表示されません。カスタムメタデータを追加するには、[カスタム JavaScript](/learn/docs/customization/custom-css-js#custom-javascript) を使用してください。
+</Info>
+
+<CodeBlock title="plantstore-quickstart.mdx">
+```mdx
+---
+title: PlantStore API Quick Start
+headline: "Get Started with PlantStore API | Developer Documentation"
+keywords: plants, garden, nursery
+canonical-url: https://docs.plantstore.dev/welcome
+og:site_name: PlantStore Developer Documentation
+og:title: "PlantStore API Quick Start Guide"
+og:description: "Learn how to integrate with PlantStore's API to manage plant inventory, process orders, and track shipments. Complete with code examples."
+og:image: https://plantstore.dev/images/api-docs-banner.png
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: "@PlantStoreAPI"
+noindex: false
+nofollow: false
+---
+```
+</CodeBlock>
+
+<AccordionGroup>
+<Accordion title="ドキュメントのプロパティ">
+<Markdown src="/products/docs/snippets/seo-fields-basic.mdx" />
+</Accordion>
+<Accordion title="OpenGraph のプロパティ">
+<Markdown src="/products/docs/snippets/seo-fields-open-graph.mdx" />
+</Accordion>
+<Accordion title="Twitter のプロパティ">
+<Markdown src="/products/docs/snippets/seo-fields-twitter.mdx" />
+</Accordion>
+<Accordion title="インデックスのプロパティ">
+<Markdown src="/products/docs/snippets/seo-fields-indexing.mdx" />
+</Accordion>
+<Accordion title="構造化データのプロパティ">
+Fern は、インデックス可能なすべてのページで [JSON-LD 構造化データ](/learn/docs/seo/setting-seo-metadata#structured-data-json-ld)を出力します。組み込みの出力をすべて抑制するには `jsonld: false` を使用し、パンくずリストのみを上書きするには `jsonld:breadcrumb` を使用します。
+
+<Markdown src="/products/docs/snippets/seo-fields-structured-data.mdx" />
+</Accordion>
+</AccordionGroup>
+
+## 提供状況
+
+<ParamField path="availability" type="string" required={false}>
+  ページに提供状況バッジを表示します。フロントマターで設定すると、[ナビゲーションで定義された提供状況](/learn/docs/configuration/navigation#availability)(`docs.yml`)よりも優先されます。有効な値は `stable`、`generally-available`、`in-development`、`pre-release`、`deprecated`、`beta` です。
+</ParamField>
+
+<CodeBlock title="fern/docs/pages/getting-started/feature.mdx">
+```mdx
+---
+title: New feature
+availability: beta
+---
+```
+</CodeBlock>
+
+これは、`docs.yml` のナビゲーション設定を変更せずに個々のページの提供状況を設定したい場合や、親セクションまたはフォルダから継承された提供状況を上書きしたい場合に便利です。
+
+## 検索メタデータ
+
+<ParamField path="search-metadata" type="object" required={false}>
+  ページの Algolia レコードにコピーされ、[ファセット](/learn/docs/customization/search#facet-on-custom-page-metadata)用に宣言されるカスタムのキーと値のメタデータです。値には、文字列、数値、ブール値、日付(ISO 8601 形式の文字列としてインデックスされます)、配列、ネストされたオブジェクトを使用できます。
+</ParamField>
+
+## 変更履歴のタグ
+
+<ParamField path="tags" type="array of strings" required={false}>
+  [変更履歴ページ](/learn/docs/configuration/changelogs)専用です。タグを使用すると、ユーザーは変更履歴のエントリを特定のカテゴリで絞り込めます。タグは、フロントマターで文字列の配列として定義します。
+</ParamField>
+
+<Markdown src="/products/docs/snippets/changelog-example.mdx" />

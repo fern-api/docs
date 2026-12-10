@@ -1,0 +1,81 @@
+---
+title: GitHub OIDCでの公開
+description: OpenID Connect (OIDC) を使用して、保存された FERN_TOKEN シークレットなしで GitHub Actions から Fern ドキュメントを公開します。
+---
+
+`fern generate --docs` は、保存された `FERN_TOKEN` シークレットなしで GitHub Actions から公開できます。`FERN_TOKEN` も保存済みのログイン情報も存在せず、ジョブに `id-token: write` が付与されている場合、Fern CLI は実行時の GitHub OpenID Connect (OIDC) トークンを、ドキュメントの公開に限定された1時間有効の組織トークンと交換します。
+
+## 前提条件
+
+- Fern CLI `5.230.0` 以降
+- `github.com` でホストされているリポジトリ (GitHub Enterprise Server はサポートされていません)
+- [Fern Dashboard](https://dashboard.buildwithfern.com) での組織の [Admin](/learn/dashboard/configuration/permissions) 権限 (API キーでは信頼済みリポジトリを管理できません)
+
+## GitHub OIDC のセットアップ
+
+<Steps>
+<Step title="Fern Dashboard でリポジトリを信頼する">
+
+1. Fern Dashboard で [Team Settings](https://dashboard.buildwithfern.com) を開きます。
+2. **Publish docs without a token (OIDC)** をオンにします。
+3. **Pick repositories** を選択し、必要に応じて GitHub を連携して、ドキュメントの公開を許可するリポジトリを選び、保存します。プライベートリポジトリもサポートされています。
+
+</Step>
+<Step title="GitHub Actions ワークフローを追加する">
+
+公開ジョブに `id-token: write` と `contents: read` を指定した `permissions` を追加し、`FERN_TOKEN` は省略します。
+
+```yaml .github/workflows/publish-docs.yml
+name: Publish docs
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  publish-docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g fern-api
+      - run: fern generate --docs
+```
+
+同じ OIDC 認証は、`fern generate --docs` の `--preview` フラグおよび `--instance` フラグでも動作します。
+
+</Step>
+<Step title="移行時に FERN_TOKEN を削除する">
+
+ワークフローですでに `FERN_TOKEN` を使用している場合は、ジョブから `env: FERN_TOKEN` の行を削除して、CLI が OIDC を使用するようにします。公開が成功したら、他のワークフローで使用していなければ、GitHub の `FERN_TOKEN` リポジトリシークレット (**Settings > Secrets and variables > Actions**) を削除してください。
+
+</Step>
+</Steps>
+
+## 公開できる実行を制限する
+
+デフォルトでは、信頼済みリポジトリ内のあらゆる GitHub Actions の実行でドキュメントを公開できます。受け入れる実行を制限するには、**Team Settings > Publish docs without a token (OIDC)** でリポジトリの横にある **Limit runs** を選択します。
+
+- **Branches and tags**: 1行につき1つのブランチまたはタグを入力します (最大50件)。`main` のような名前のみの指定は、ブランチ `refs/heads/main` に一致します。タグは `refs/tags/v1` のように完全な形で記述してください。一致は完全一致のため、ワイルドカード (`refs/heads/release/*` など) はサポートされていません。フィールドを空にすると、すべてのブランチとタグが許可されます。
+- **Environments**: 1行につき1つの GitHub Actions 環境名を入力します (最大50件)。ジョブの `environment:` 設定と一致する必要があります (大文字と小文字は区別されません)。設定すると、一致する `environment:` がない実行は公開できません。フィールドを空にすると、任意の環境または環境なしが許可されます。
+
+## セキュリティとスコープ
+
+- **ドキュメントの公開のみ**: GitHub OIDC は `fern generate --docs` (`--preview` を含む) にのみ適用されます。SDK の生成や `fern org token` などの他の CLI コマンドでは、引き続き `FERN_TOKEN` または `fern login` が必要です。
+- **認証情報の優先順位**: `FERN_TOKEN` と保存済みの `fern login` セッションが存在する場合は、OIDC より優先されます。
+- **変更不可のリポジトリ ID**: 信頼は、リポジトリ名ではなく GitHub の数値のリポジトリ ID とオーナー ID で照合されます。信頼済みリポジトリの名前を変更しても信頼は維持され、削除されたリポジトリと同じ名前で新しく作成されたリポジトリが信頼を引き継ぐことはありません。
+- **アクセスの取り消し**: **Team Settings** でリポジトリを削除するか、**Publish docs without a token (OIDC)** をオフにします。削除されたリポジトリは、直ちに公開時に `FERN_TOKEN` シークレットが必要になります。
+
+## トラブルシューティング
+
+| エラー | 原因と対処方法 |
+| --- | --- |
+| `FERN_TOKEN is not set and this GitHub Actions job is not allowed to request an ID token.` | ジョブに `id-token: write` がありません。ジョブに `permissions: { contents: read, id-token: write }` を追加してください。 |
+| `The GitHub repository <owner>/<repo> is not trusted to publish for the organization <org>.` | 組織の Admin がリポジトリを信頼していません。Fern Dashboard の **Team Settings > Publish docs without a token (OIDC)** で追加してください。 |
+| `...is trusted to publish for the organization <org>, but not from runs on the ref <ref> / no environment / the environment <env>.` | 実行がリポジトリの **Limit runs** ルールに一致していません。**Team Settings** で許可するブランチ、タグ、または環境を更新するか、ジョブに一致する `environment:` を設定してください。 |

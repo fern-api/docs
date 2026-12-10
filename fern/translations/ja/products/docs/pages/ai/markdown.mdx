@@ -1,0 +1,94 @@
+---
+title: Markdownアクセス
+description: AIエージェントやツール向けに、ページごとのURLと `llms.txt` を通じて、ドキュメントをMarkdownとして取得できます。
+---
+
+
+Fernは、あらゆるドキュメントページに対してクリーンなMarkdownを提供するため、エージェントはコンテンツを効率的に利用できます。エージェントは、ページURLの末尾に `.md` または `.mdx` を付加するか、[コンテンツネゴシエーション](https://developer.mozilla.org/en-US/docs/Web/HTTP/Content_negotiation)により `Accept: text/markdown` ヘッダーを送信することで、ソースを取得できます。[`llms.txt`](/learn/docs/ai-features/llms-txt) と組み合わせると、HTMLと比較してトークン消費量を90%以上削減できます。
+
+`.md` および `.mdx` のURLは、ナビゲーション、`sitemap.xml`、`llms.txt` に表示されないAPI Referenceのエンドポイントページを含め、ルーティング可能なすべてのページで解決されます。HTMLとして表示されるURLであれば、対応するMarkdown版を返し、ページの `/<page>/llms.txt` URLはそのMarkdown版にリダイレクトされます。
+
+<Frame caption="たとえば、`https://buildwithfern.com/learn/docs/ai-features/markdown.md` では、このページのMarkdownソースが表示されます。">
+  <img src="./assets/markdown.png"
+       alt="ページの元となるMarkdownを示す例"
+       className="rounded-lg border border-gray-200 dark:border-gray-700"
+  />
+</Frame>
+
+単一ページでも `llms.txt` でも同じMarkdownが使用され、同じ `<llms-only>` および `<llms-ignore>` のコンテンツ制御が適用されます。
+
+[ページごとのデフォルトディレクティブ](/learn/docs/ai-features/agent-directives)は、AIエージェントに提供される際、各ページのMarkdown出力の先頭に自動的に付加され、`.md` URLと `llms.txt` を案内します。このディレクティブは `docs.yml` で[上書きまたは無効化](/learn/docs/configuration/site-level-settings#agents-configuration)できます。ディレクティブはエージェントにのみ表示され、人間向けのドキュメントには影響しません。
+
+## API Referenceページ
+
+エンドポイントとWebhookのページは、フラット化されたプロパティリストとして出力されます。Fernは、パスパラメータ、クエリパラメータ、ヘッダー、ボディプロパティを含む `## Request` セクション、各ステータスコードのレスポンス形式を示す `## Response` セクション、そしてエンドポイントのセキュリティスキームを示す `## Authentication` セクションを出力します。
+
+各プロパティは、名前、型、必須フラグ、説明を含む箇条書きとして出力され、ネストされたオブジェクトは1レベルずつインデントされます。型はドキュメントUIと同じ省略表記(`string`、`list of objects`、`map from string to integer`)で記述されます。内部のコンポーネントスキーマ名や `$ref` チェーンは省略されます。
+
+```md title="plants/update-plant.md"
+## Authentication
+
+- `Authorization` header (bearer token, required)
+
+## Request
+
+### Path parameters
+
+- `plantId` (string, required) — The plant to update.
+
+### Body (application/json)
+
+- `name` (string, required) — Common name of the plant.
+- `sunlight` (object, optional)
+  - `hoursPerDay` (integer, required)
+
+## Response
+
+### 200
+
+- `id` (string, required) — Unique identifier for the plant.
+```
+
+## Changelogページ
+
+changelogのURLに `.md` を付加すると(例: `/changelog.md`)、単一エントリのソースではなく、集約されたMarkdownドキュメントが返されます。
+
+ドキュメントは、概要ページが設定されている場合、そのタイトル、説明、本文から始まります。概要ページがない場合、Fernは代わりに `# <changelog title>` 見出しを出力します。その後に、公開されている最新20件のエントリが、日付の新しい順に `## <entry title>` セクションとして続きます。非表示またはアクセス制限付きのエントリは除外されます。
+
+changelogのエントリが20件を超える場合、ドキュメント末尾の注記で、完全なインデックスとしてchangelogの `/llms.txt` が案内されます。この `llms.txt` は、エントリ本文を含めずに、公開されているすべてのエントリを `## Entries` 見出しの下に一覧表示するため、エージェントは全履歴を把握し、必要に応じて個別のエントリを取得できます。
+
+## Markdown出力内のインタラクティブコンポーネント
+
+[`<EndpointRequestSnippet>`](/learn/docs/writing-content/components/request-snippet)、[`<EndpointResponseSnippet>`](/learn/docs/writing-content/components/response-snippet)、[`<EndpointSchemaSnippet>`](/learn/docs/writing-content/components/endpoint-schema-snippet) などのインタラクティブコンポーネントは、Markdown出力ではフェンス付きコードブロックや構造化コンテンツとして出力されます。これにより、エージェントはHTMLを解析することなく、リクエストとレスポンスの完全な例を取得できます。
+
+## リダイレクト
+
+[`docs.yml` で設定された `redirects`](/learn/docs/seo/redirects) は、MarkdownのURLにも適用されます。リダイレクトされたページの `.md` または `.mdx` 版は、リクエストされた拡張子を保持したまま、リダイレクト先の対応するURLへ `308` を返します。たとえば、`/old/page.md` は `/new/page.md` に、`/old/page.mdx` は `/new/page.mdx` にリダイレクトされます。
+
+## 存在しないページ
+
+エージェントがどのページにもリダイレクトにも一致しない `.md` URLをリクエストした場合、レスポンスには `## Similar pages` 見出しの下に最大5件の候補ページが含まれ、それぞれが最も近い `.md` ソースへリンクします。これは、人間の読者が404ページで目にする「お探しのページはこちらですか?」という候補表示と同様の仕組みです。
+
+## 保護されたドキュメントへのアクセス
+
+[認証](/learn/docs/authentication/overview)が有効なサイトでは、個別ページでも `llms.txt` でも、すべてのMarkdownリクエストにエージェントがJWTを含める必要があります。[Fern APIキー](/learn/cli-api-reference/cli-reference/general-commands#fern-token)を[JWT](/learn/docs/fern-api-reference/get-jwt)と交換してください。
+
+```bash Get a JWT
+curl https://docs.example.com/api/fern-docs/get-jwt \
+  -H "FERN_API_KEY: $FERN_TOKEN"
+# → { "fern_token": "eyJ...", "roles": [] }
+```
+
+返されたJWTを、以降のリクエストで `FERN_TOKEN` ヘッダーとして送信します。
+
+```bash Fetch protected content
+curl https://docs.example.com/platform/overview \
+  -H 'Accept: text/markdown' \
+  -H "FERN_TOKEN: $JWT"
+```
+
+JWTの有効期間は30日間です。必要に応じてキャッシュおよび更新してください。
+
+## トラブルシューティングのためのMarkdown
+
+Markdownを直接表示することは、レイアウトの問題をトラブルシューティングする際にも役立ちます。**View as Markdown** ボタンはすべてのページでデフォルトで有効になっており、[ページアクションの設定](/learn/docs/configuration/site-level-settings#page-actions-configuration)で構成できます。

@@ -1,0 +1,107 @@
+---
+title: Mixpanel
+description: Fern Docs と Mixpanel を連携して、ユーザー行動と分析を追跡する方法を説明します。
+---
+
+
+Mixpanel を連携すると、ドキュメント内のプロダクト分析とユーザー行動（イベントトラッキング、ファネル分析、ユーザーコホートなど）を追跡できます。
+
+<Steps>
+	<Step title="Mixpanel のプロジェクトトークンを取得する">
+
+		Mixpanel プロジェクトで **Settings > Project Settings** に移動し、**Project Token** をコピーします。
+
+		<Note>
+		プロジェクトトークンはブラウザのソースコード上で確認できる状態になります。これはクライアントサイド分析では一般的なことであり、Mixpanel のトークンはクライアント側で公開されても安全なように設計されています。
+		</Note>
+
+	</Step>
+
+	<Step title="Mixpanel スクリプトを作成する">
+
+		`fern` ディレクトリの下に、`scripts` フォルダがまだ存在しない場合は作成します。
+		
+		`scripts` フォルダ内に `mixpanel.js` という名前のファイルを作成し、次のスクリプトを追加します（`YOUR_PROJECT_TOKEN` は実際のプロジェクトトークンに置き換えてください）。
+
+		<CodeBlock title="fern/scripts/mixpanel.js">
+		```js maxLines=10
+		// Add the JS snippet to load the script
+		(function (f, b) {
+		  if (!b.__SV) {
+		    var e, g, i, h;
+		    window.mixpanel = b;
+		    b._i = [];
+		    b.init = function (e, f, c) {
+		      function g(a, d) {
+		        var b = d.split(".");
+		        if (b.length === 2) {
+		          a = a[b[0]];
+		          d = b[1];
+		        }
+		        a[d] = function () {
+		          a.push([d].concat(Array.prototype.slice.call(arguments, 0)));
+		        };
+		      }
+
+		      var a = b;
+		      if (typeof c !== "undefined") {
+		        a = b[c] = [];
+		      } else {
+		        c = "mixpanel";
+		      }
+
+		      a.people = a.people || [];
+		      a.toString = function (a) {
+		        var d = "mixpanel";
+		        if (c !== "mixpanel") d += "." + c;
+		        if (!a) d += " (stub)";
+		        return d;
+		      };
+		      a.people.toString = function () {
+		        return a.toString(1) + ".people (stub)";
+		      };
+
+		      i = "disable time_event track track_pageview track_links track_forms register register_once alias unregister identify name_tag set_config reset people.set people.set_once people.unset people.increment people.append people.union people.track_charge people.clear_charges people.delete_user".split(" ");
+		      for (h = 0; h < i.length; h++) g(a, i[h]);
+
+		      b._i.push([e, f, c]);
+		    };
+		    b.__SV = 1.2;
+		    e = f.createElement("script");
+		    e.type = "text/javascript";
+		    e.async = true;
+		    e.src = "https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js";
+		    g = f.getElementsByTagName("script")[0];
+		    g.parentNode.insertBefore(e, g);
+		  }
+		})(document, window.mixpanel || []);
+
+		// Create an instance of the Mixpanel object
+		mixpanel.init('YOUR_PROJECT_TOKEN', { autocapture: true });
+		```
+		</CodeBlock>
+
+	</Step>
+
+	<Step title="`docs.yml` に Mixpanel を追加する">
+
+		`docs.yml` ファイルに、JavaScript ファイルの設定を追加します。
+
+		<CodeBlock title="docs.yml">
+		```yaml
+		js:
+		  - path: ./scripts/mixpanel.js
+		    strategy: beforeInteractive
+		```
+		</CodeBlock>
+
+	</Step>
+
+	<Step title="連携をテストする">
+
+		`fern docs dev` を実行し、ブラウザの開発者ツールで Mixpanel スクリプトが正しく読み込まれていることを確認します。ドキュメント内を移動して、Mixpanel のダッシュボードにイベントが表示されることを確認してください。
+
+		高度な設定オプションについては、[Mixpanel JavaScript SDK のドキュメント](https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript)を参照してください。
+
+	</Step>
+</Steps>

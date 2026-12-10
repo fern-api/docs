@@ -1,0 +1,151 @@
+---
+title: サイト向けカスタムスキル
+description: 作成者が用意したエージェントスキルを Fern Docs サイトから配信し、「Install skills」ボタンを設定します。
+availability: beta
+---
+
+Fern Docs サイトでは、独自の [Agent Skills](https://www.skills.sh) を配信できるため、ユーザーは [skills CLI](https://www.skills.sh) を使ってスキルを見つけてインストールできます。また、ドキュメントの UI に「Install skills」ボタンを追加すると、インストールコマンドとスキル一覧を表示するモーダルが開きます。
+
+<Steps toc={true} tocDepth={2}>
+  <Step title="バンドルを配置する">
+
+スキルは `fern/` フォルダ内の `.well-known/agent-skills/`(現行の v0.2.0 仕様)または `.well-known/skills/`(従来の v0.1.0 レイアウト)の下に配置します。どちらもサポートされており、共存させることもできます。各スキルは、少なくとも `SKILL.md` を含むサブディレクトリです。補助ファイルを同じ場所に置くこともできます。
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="docs.yml" />
+    <Folder name=".well-known" defaultOpen>
+      <Folder name="agent-skills" defaultOpen>
+        <File name="index.json" comment="discovery manifest (required)" />
+        <Folder name="plant-care" defaultOpen>
+          <File name="SKILL.md" comment="skill instructions" />
+        </Folder>
+        <Folder name="garden-planner" defaultOpen>
+          <File name="SKILL.md" />
+          <Folder name="references" defaultOpen>
+            <File name="api.md" comment="supporting files (optional)" />
+          </Folder>
+        </Folder>
+        <File name="garden-planner.tgz" comment="archive of a multi-file skill" />
+      </Folder>
+    </Folder>
+  </Folder>
+</Files>
+
+  </Step>
+  <Step title="各 SKILL.md を作成する">
+
+各 `SKILL.md` には、[Agent Skills 仕様](https://agentskills.io)に従い、`name` と `description` を含む YAML フロントマターが必要です。
+
+```markdown title="fern/.well-known/agent-skills/plant-care/SKILL.md"
+---
+name: plant-care
+description: Guide for diagnosing and treating common plant diseases.
+---
+
+# Plant Care
+
+When diagnosing a plant issue, check for...
+```
+
+  </Step>
+  <Step title="ディスカバリーマニフェストを追加する">
+
+スキルディレクトリのルートにある `index.json` は必須です。このファイルはすべてのスキルを列挙しており、クライアントは 1 回のリクエストでスキルを検出できます。各エントリは `url` と `digest` で 1 つのアーティファクトを指し、`type` によって skills CLI がダウンロードする内容が決まります。
+
+- `skill-md`: `url` は `SKILL.md` を指します。インストールされるのはそのファイルのみのため、単一ファイルのスキルにはこの type を使用します。
+- `archive`: `url` はスキルディレクトリ全体の `.tgz` または `.zip` を指します。CLI はダイジェストを検証してすべてのファイルを展開するため、スクリプト、リファレンス、その他の補助ファイルを含むスキルにはこの type を使用します。アーカイブはスキルフォルダの隣、スキルディレクトリ内に配置してください。Fern がバンドルの他のファイルと一緒に配信します。
+
+```json title="fern/.well-known/agent-skills/index.json"
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "plant-care",
+      "type": "skill-md",
+      "description": "Guide for diagnosing and treating common plant diseases.",
+      "url": "/.well-known/agent-skills/plant-care/SKILL.md",
+      "digest": "sha256:c4d5e6f7..."
+    },
+    {
+      "name": "garden-planner",
+      "type": "archive",
+      "description": "Plan garden layouts and planting schedules.",
+      "url": "/.well-known/agent-skills/garden-planner.tgz",
+      "digest": "sha256:a1b2c3d4..."
+    }
+  ]
+}
+```
+
+従来の v0.1.0 マニフェストでは、`type`、`url`、`digest` の代わりに、スキルごとに `files` 配列を記述します。CLI は `SKILL.md` と記載された各ファイルを個別に取得するため、複数ファイルのスキルでもアーカイブは不要ですが、すべてのファイルを列挙する必要があります。
+
+```json title="fern/.well-known/skills/index.json"
+{
+  "skills": [
+    {
+      "name": "garden-planner",
+      "description": "Plan garden layouts and planting schedules.",
+      "files": ["SKILL.md", "references/api.md"]
+    }
+  ]
+}
+```
+
+  </Step>
+  <Step title="公開する">
+
+Fern は `fern generate --docs` の実行中にバンドルをアップロードし、ファイルをそのまま配信します。`docs.yml` での設定は不要です。`fern check` はアップロード時にバンドルを検証し、次のような問題を検出します。
+
+- `index.json` が存在しない、または解析できない
+- `SKILL.md` の `name` がケバブケースではない、64 文字を超えている、または親ディレクトリ名と一致しない
+- `SKILL.md` の `description` が存在しない、または空である(最大 1,024 文字)
+
+公開後、スキルは次の場所で配信されます。
+
+- `https://your-docs-domain.com/.well-known/agent-skills/index.json`(ディスカバリーマニフェスト)
+- `https://your-docs-domain.com/.well-known/agent-skills/<skill-name>/SKILL.md`(個別のスキル)
+- `https://your-docs-domain.com/.well-known/agent-skills/<skill-name>/<path>`(スキルディレクトリ内の補助ファイル、またはスキルディレクトリに配置したアーカイブ)
+- `https://your-docs-domain.com/.well-known/skills/index.json`(従来の v0.1.0 マニフェスト)
+
+`/docs` のようなベースパスを持つサイトでは、エンドポイントはそのベースパスの下に配置されます(例: `https://example.com/docs/.well-known/agent-skills/index.json`)。
+
+  </Step>
+  <Step title="スキルをインストールする">
+
+バンドルを公開すると、誰でも次のコマンドでスキルをインストールできます。
+
+```bash
+npx skills add https://your-docs-domain.com
+```
+
+`https://` スキームは必須です。ドメインのみを指定した場合は、GitHub リポジトリの省略形として扱われます。
+
+  </Step>
+  <Step title="「Install skills」ボタンを設定する">
+
+[ページアクションバー](/learn/docs/configuration/site-level-settings#page-actions-configuration)に「Install skills」ボタンを追加して、ドキュメントの UI でスキルを表示します。`docs.yml` で `page-actions.options.skills` を設定すると、ボタンからモーダルが開き、コピー可能なインストールコマンド、利用可能なスキルの一覧、およびソースリポジトリへのオプションのリンクが表示されます。
+
+```yaml docs.yml
+page-actions:
+  options:
+    skills:
+      title: Plant API Skills
+      description: Skills for working with the Plant Store API.
+      repository: https://github.com/your-org/plant-api-skills
+      install-command: npx skills add https://your-docs-domain.com
+      skills:
+        - name: plant-care
+          description: Guide for diagnosing and treating common plant diseases.
+          url: https://github.com/your-org/plant-api-skills/tree/main/plant-care
+        - name: garden-planner
+          description: Plan garden layouts and planting schedules.
+```
+</Step>
+</Steps>
+
+## Install skills のプロパティ
+
+`docs.yml` の `page-actions.options.skills` で、「Install skills」ボタンを設定します。
+
+<Markdown src="/products/docs/snippets/install-skills-properties.mdx" />

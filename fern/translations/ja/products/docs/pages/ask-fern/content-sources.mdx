@@ -1,0 +1,60 @@
+---
+title: 追加のコンテンツソース
+description: FAQ、サポートチケット、ブログなどのソースからのコンテンツで、Ask Fern のナレッジを拡張します。
+---
+
+
+社内 FAQ、サポートチケット、ブログ記事、ナレッジベース記事などの追加コンテンツソースを加えることで、Ask Fern のナレッジをコアとなるドキュメントの範囲を超えて拡張できます。Ask Fern がカスタムソースのコンテンツを参照する場合、関連する URL が引用元として含まれます。
+
+## 公開されているコンテンツ
+
+マーケティングサイト、ブログ記事、外部のナレッジベースなど、Web 上で公開されているコンテンツについては、Ask Fern が自動的にクロールしてインデックス化できます。設定方法は 2 つあります。
+
+### `docs.yml` の設定
+
+最も簡単な方法は、`docs.yml` の `ai-search.datasources` に URL を直接追加することです。
+
+```yaml docs.yml
+ai-search:
+  datasources:
+    - url: https://example.com/additional-docs
+      title: Additional documentation
+    - url: https://blog.example.com
+      title: Company blog
+```
+
+各データソースには `url` が必須で、任意で `title` を指定できます。`title` は、引用されたコンテンツの出典をユーザーが把握するのに役立ちます。
+
+### Websites API
+
+クロール対象をより細かく制御したい場合は、[Websites API](/learn/docs/ai-features/ask-fern/api-reference/website/index-website) を使用します。フィルターを適用して、特定のサブドメインや URL パスを対象にできます。
+
+| フィルター | 説明 | 例 |
+| --- | --- | --- |
+| `domain_filter` | クロールを特定のサブドメインに制限します | `help.example.com` を指定すると、そのサブドメインのページのみがクロールされ、`www.example.com` や `docs.example.com` はクロールされません |
+| `path_filter` | クロールをサイトの特定のセクションに制限します | `/getting-started` を指定すると、パスに `/getting-started` を含む URL（例: `docs.example.com/getting-started`）のみがクロールされ、`docs.example.com/api-reference` はクロールされません |
+
+`path_filter` を使用した例を次に示します。
+
+```json Example wordWrap
+{
+    "base_url": "https://docs.example.com",
+    "path_filter": "/getting-started"
+}
+```
+
+API はクロールの進行状況を追跡するための `job_id` を返します。参照される際、Ask Fern はコンテンツが見つかった元の URL を引用します。
+
+## 公開されていないコンテンツ
+
+社内ドキュメント、サポートチケットの要約、独自のナレッジベース記事など、公開されていないコンテンツには、[Documents API](/learn/docs/ai-features/ask-fern/api-reference/document/create-document) を使用して Markdown コンテンツを直接アップロードします。これにより、インデックス化する内容を細かく制御できます。
+
+```json Example wordWrap
+{
+    "document": "Ferns are plants native to the tropical and subtropical regions of the world. They are characterized by their fronds, which are large, leaf-like structures that are often found in the understory of forests.",
+    "title": "What are ferns?",
+    "url": "https://en.wikipedia.org/wiki/Fern"
+}
+```
+
+URL は引用のためだけに使用され、Ask Fern がクロールすることはありません。完全なコンテンツは `document` フィールドで指定します。

@@ -1,0 +1,145 @@
+---
+title: Fern Docs の仕組み
+description: Fern が API 仕様とドキュメントを統合された開発者体験に変換する仕組みを学びます
+---
+
+
+Fern は、API 仕様、静的な Markdown ファイル(ハウツーガイドやチュートリアルなど)、メディアアセット(画像、動画など)、そして `docs.yml` ファイルで定義したカスタム設定を組み合わせて、美しくインタラクティブなホスト型ドキュメントサイトを生成します。
+
+このプロセスは、ドキュメントの**編集**と**デプロイ**という 2 つの主要なワークフローを中心に構成されています。
+
+<Accordion title="システムアーキテクチャ">
+
+この図は、ドキュメント生成プロセスを支える技術インフラストラクチャを示しています。
+
+```mermaid
+flowchart TD
+    %% Input sources at the top
+    subgraph inputs ["Input Sources"]
+        API["API Specs"]
+        DOCS["Docs.yml"]
+        MDX["MDX files"]
+        MEDIA["Media content"]
+    end
+
+    %% Generation process
+    GENERATE[["fern generate<br/>--docs"]]
+
+    %% AWS VPC section
+    subgraph vpc ["Fern AWS VPC"]
+        direction LR
+        MICROSERVICE["Fern Docs<br/>microservice"]
+        DATABASE[("Database")]
+        S3[("S3")]
+    end
+
+    %% External services
+    SERVICES["External Services<br/>(UpStash, Algolia, PostHog,<br/>TurboPuffer, AI Inference)"]
+
+    %% Vercel hosting
+    subgraph vercel ["Vercel"]
+        direction LR
+        STATIC["Static site"]
+        EXPLORER["API explorer"]
+        EDGE["Vercel Edge<br/>(Middleware)"]
+    end
+
+    %% External connections as hexagons
+    CLOUDFLARE{{"Cloudflare (CORS)"}}
+    WORKOS{{"WorkOS"}}
+    CUSTOMER{{"Customer API"}}
+
+    USER(("User"))
+
+    %% Vertical flow connections
+    API --> GENERATE
+    DOCS --> GENERATE
+    MDX --> GENERATE
+    MEDIA --> GENERATE
+    
+    GENERATE --> MICROSERVICE
+    MICROSERVICE --> SERVICES
+    SERVICES <--> STATIC
+    
+    STATIC --> CLOUDFLARE
+    EXPLORER <--> CLOUDFLARE
+    EDGE <--> WORKOS
+    
+    CLOUDFLARE --> CUSTOMER
+    EDGE <--> USER
+
+    %% Internal connections
+    MICROSERVICE -.-> DATABASE
+    MICROSERVICE -.-> S3
+```
+</Accordion>
+
+## コンテンツワークフロー
+
+ドキュメントは次の 3 つの方法で更新できます。
+
+- **直接編集**: [ドキュメントを含む GitHub リポジトリ](/learn/docs/getting-started/project-structure)(`docs.yml` 設定ファイルや Markdown ファイルを含む)で、直接プルリクエストを作成します。
+- **Fern Editor**: [Fern Editor](/learn/docs/writing-content/fern-editor) を使用すると、コードに触れずにドキュメントを編集できます。Fern GitHub App がドキュメントリポジトリから現在の状態を取得し、Fern Editor に渡します。変更を送信すると、Fern GitHub App がレビュー用のプルリクエストを自動的に作成します。
+- **Fern Clerk**: [Fern Clerk](/learn/docs/ai-features/fern-clerk) に、コードリポジトリ内のプルリクエストをレビューさせます。変更にドキュメントの更新が必要な場合は、ドキュメントリポジトリにドキュメント用のプルリクエストを作成します。
+
+更新内容がレビュープロセスを通過すると、承認者がマージできます。
+
+<Info>
+    [Fern Dashboard](http://dashboard.buildwithfern.com) を使用して、GitHub リポジトリの接続、組織メンバー(追加または削除)、ドメイン、Fern CLI のバージョンを管理できます。
+</Info>
+
+## デプロイワークフロー
+
+ドキュメントリポジトリにプルリクエストがマージされると、自動化されたパイプラインがコンテンツをライブのドキュメントサイトに変換し、API の変更と同期します。このプロセスは主に 3 つのステージで構成されます。
+
+<Steps>
+
+### GitHub Action のトリガーと API 仕様の取得
+
+マージされた PR が Fern の GitHub Action をトリガーします。この Action は、セキュアなトークン認証を使用して、別のリポジトリから API 仕様を取得します。GitHub Action は、実行元の特定のドキュメントリポジトリにのみアクセスできます。
+
+### コンテンツの生成と処理
+[Fern CLI](/learn/cli-api-reference/cli-reference/overview) は `fern generate --docs` を実行し、API 仕様とドキュメントコンテンツをマージします。内部では、このプロセスに次の主要なコンポーネントが関わっています。
+
+- **入力処理**: システムは、API 仕様ファイル、`docs.yml` 設定ファイル、`.mdx` ファイル、メディアコンテンツを組み合わせます。
+- **コアインフラストラクチャ**: 生成プロセスは Fern の AWS VPC インフラストラクチャ上で実行され、Fern Docs マイクロサービスが中央のオーケストレーターとして機能します。このマイクロサービスはコンテンツ処理を調整し、インデックス化されたコンテンツを保存するデータベースと、アセットを保存する S3 に接続します。
+- **コンテンツのインデックス化**: 生成中に、Fern はドキュメントコンテンツを自動的にインデックス化し、サイト全体で検索機能を利用できるようにします。このインデックス化は外部サービスと連携しています。高度な検索機能には [Algolia](/learn/docs/customization/search)、キャッシュには UpStash、分析には PostHog、ベクトルストレージには TurboPuffer、インテリジェントなコンテンツ処理には AI 推論サービス(Bedrock、Claude)を使用します。
+
+### ホスティングプラットフォームへのデプロイ
+
+処理されたコンテンツは、ドキュメントサイトとして Vercel にデプロイされます。このサイトには [API Explorer](/learn/docs/api-references/api-explorer) が組み込まれており、ユーザーはドキュメント内で直接エンドポイントをテストできます。
+
+Vercel Edge のミドルウェアが、ルーティング、認証、パフォーマンス最適化を担当します。
+
+デプロイされたドキュメントサイトは、CORS 管理のための Cloudflare や、エンタープライズ認証のための WorkOS などの外部システムと連携します。
+
+
+</Steps>
+
+<Accordion title="編集とデプロイのワークフロー">
+
+この図は、編集からデプロイまでのコンテンツの流れを示しています。
+
+```mermaid
+flowchart TD
+    FE[Fern Editor]
+    U[User]
+    DR[Docs Repo]
+    CLI[Fern CLI]
+    Decision{Make a PR or edit in Fern Editor?}
+    Spec((API Spec Repo))
+    GA[GitHub Actions]
+
+    U ==> Decision
+    Decision == Make edit ==> FE
+    Decision == Open and Merge PR ==> DR
+
+    FE <== Fetches state and opens PR ==> DR
+    DR == ① Merged PR triggers deployment flow ==> GA
+    
+    Spec <-. ② Fetches and merges API spec .-> GA
+
+    GA == ③ Triggers doc regeneration ==> CLI
+    CLI == ④ Deploys updated docs ==> Server[Fern Docs Server]
+```
+</Accordion>

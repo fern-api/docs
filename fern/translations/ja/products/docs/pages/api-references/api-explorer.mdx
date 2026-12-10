@@ -1,0 +1,75 @@
+---
+title: API Explorer
+subtitle: API リファレンス内から実際の API 呼び出しを可能にして、「200 を得るまでの時間」を短縮します。
+---
+
+
+Fern の API Explorer を使用すると、ユーザーはドキュメントから離れることなく、認証付きリクエストを API に送信できます。
+
+## 例による自動入力
+Fern は、API 仕様に設定されている値をエンドポイントのフィールドに自動的に入力します。必須パラメータには、宣言された `default`（または [`x-fern-default`](/learn/api-definitions/openapi/extensions/default-values)）が使用されます。オプションのヘッダー、クエリ、パスパラメータは、`docs.yml` で [`playground.send-optional-defaults`](/learn/docs/api-references/customize-api-reference-layout#setting-api-explorer-options) を有効にしない限り空のままです。有効にすると、宣言されたデフォルト値があらかじめ入力され、リクエストに含まれます。モックレスポンスのセレクターなど、API がすべてのリクエストでオプションのヘッダーを必要とする場合に有効にしてください。
+
+<div style="position: relative; padding-bottom: 50.63657407407407%; height: 0;"><iframe src="https://www.loom.com/embed/a48d921459b54dde9652c3fcc85ebc54?sid=2c0b4f4d-7e24-4fc5-a617-8d933195bfec?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe></div>
+
+## 認証
+
+API Explorer は、OpenAPI 仕様（API リファレンスが仕様を `generators.yml` から読み込む場合は `generators.yml`）で設定された[すべての認証スキーム](/learn/api-definitions/openapi/authentication)をサポートしており、複数の認証スキームにも対応しています。OAuth クライアント認証情報を使用するには、さらに `docs.yml` で [`playground.oauth`](/learn/docs/api-references/customize-api-reference-layout#setting-api-explorer-options) を有効にする必要があります。
+
+複数のスキームが利用可能な場合、API Explorer はそれらをドロップダウンメニューに自動的に表示し、ユーザーはリクエストを送信する前に、使用する認証方法を選択して設定できます。ユーザーが認証情報を設定すると、その認証情報は探索セッション全体を通して保持されます。
+
+<div style="position: relative; padding-bottom: 50.63657407407407%; height: 0;"><iframe src="https://www.loom.com/embed/7de9948ae878448094b5e92da5effd41?sid=702889b7-aa3d-4669-994e-83c196d7bc3e?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe></div>
+
+認証情報はブラウザ内に保持されます。Explorer は、認証情報を `sessionStorage` の `playground-auth-state` キーに保存し、タブのブラウジングセッションの範囲内で管理します。Fern が認証情報をサーバー側に保存することはありません。リクエストはデフォルトで Fern のプロキシ経由で送信されるため、認証情報は転送中にプロキシを通過します。代わりに [`disable-explorer-proxy`](/learn/docs/configuration/site-level-settings#settingsdisable-explorer-proxy) を使用すると、ブラウザから API へ直接リクエストが送信されます。
+
+ログイン済みユーザーに対して API キーを自動入力するには、[API キーインジェクション](/learn/docs/authentication/features/api-key-injection)をご覧ください。
+
+### Playground 専用の認証手順
+
+API リファレンスの Authorization の説明を変更せずに、API Explorer の認証入力欄の下にガイダンスを表示するには、OpenAPI 仕様のセキュリティスキームに [`x-fern-playground-description`](/learn/api-definitions/openapi/authentication#playground-only-descriptions) を追加するか、Fern Definition のスキームに [`playground-docs`](/learn/api-definitions/ferndef/authentication) を追加します。このテキストは情報コールアウトとして表示され、リンク、インラインコード、段落をサポートします。
+
+```yaml title="openapi.yml" {7-8}
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Use your account API token.
+      x-fern-playground-description: |-
+        Generate a short-lived token in the [dashboard](https://plantstore.example.com/tokens).
+```
+
+## 複数の環境
+
+[OpenAPI](/learn/api-definitions/openapi/extensions/server-names-and-url-templating) で複数のサーバー URL が設定されている場合、ユーザーは API Explorer のドロップダウンから環境（本番環境とサンドボックス環境など）を切り替えることができます。選択した環境は、ページ間を移動しても保持されます。デフォルトでは設定されているすべての環境が表示されます。利用可能な環境を制限するには、`docs.yml` の [`playground.environments`](/learn/docs/api-references/customize-api-reference-layout#setting-api-explorer-options) オプションを使用します。
+
+<div style="position: relative; padding-bottom: 50.63657407407407%; height: 0;"><iframe src="https://www.loom.com/embed/cb642161678e41cabcb677b900006f40?sid=5e45243c-3ba1-45cf-860b-72eee1970fc5?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe></div>
+
+サーバー URL をダブルクリックして手動で編集することもでき、カスタム環境やエンドポイントに対してすばやくテストできます。
+
+
+以下は、複数のサーバー名が設定された [Flagright のドキュメントサイト](https://docs.flagright.com/framl-api/api-reference/api-reference/transactions/get)の例です。
+
+<CodeBlock>
+```yaml
+openapi: 3.0.0
+servers:
+  - url: https://sandbox.api.flagright.com
+    x-fern-server-name: Sandbox API server (eu-1)
+  - url: https://sandbox-asia-1.api.flagright.com
+    x-fern-server-name: Sandbox API server (asia-1)
+```
+</CodeBlock>
+
+## WebSocket Playground
+
+WebSocket 接続をサポートする API の場合、API Explorer には **WebSocket** 専用の Playground が含まれます。WebSocket Playground では、API との接続を確立し、メッセージをリアルタイムで送受信することもできます。
+
+<div style="position: relative; padding-bottom: 56.2%; height: 0;"><iframe src="https://www.loom.com/embed/be4da30404794e9983c4fe639f78d4c8?sid=73b7aeda-98fa-4531-87ed-1e5909500fe2?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe></div>
+
+## API Explorer を無効にする
+
+OpenAPI 仕様では、API Explorer はデフォルトですべてのエンドポイントで有効になっています。グローバルに、またはエンドポイントごとに無効にするには、[`x-fern-explorer`](/learn/api-definitions/openapi/extensions/api-explorer-control) 拡張を使用します。これは、破壊的な操作、決済処理、管理者専用のエンドポイントで Explorer を無効にする際によく使用されます。同じ拡張は、AsyncAPI 仕様では[チャネルごと](/learn/api-definitions/asyncapi/extensions/api-explorer-control)に、OpenRPC 仕様では[メソッドごと](/learn/api-definitions/openrpc/extensions/api-explorer-control)に適用されます。
+
+<Note>
+  [`disable-explorer-proxy`](/learn/docs/configuration/site-level-settings#settingsdisable-explorer-proxy) を設定しても、Explorer は無効になりません。Explorer は引き続き動作し、リクエストは Fern のプロキシを経由せず、API に直接送信されます。
+</Note>

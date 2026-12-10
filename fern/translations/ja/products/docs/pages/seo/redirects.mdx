@@ -1,0 +1,212 @@
+---
+title: リダイレクトの設定
+subtitle: Fern Docs でリダイレクトを設定する方法を説明します。完全一致パスのリダイレクトと正規表現パターンを設定し、ページ移動時の SEO 評価を維持します。
+---
+
+リダイレクトは、古い URL を新しい URL に対応付けることで、ページの移動、スラッグの変更、削除が行われた場合でも、外部からのリンクや検索順位を維持します。リダイレクトは [Markdown URL](/learn/docs/ai-features/markdown) にも適用されます。リダイレクトされたページの `.md` または `.mdx` 版は、リダイレクト先の対応する版に `308` を返します。
+
+## リダイレクトを設定する
+
+内部パスまたは外部 URL へのリダイレクトは、`docs.yml` 内、または `docs.yml` から参照する[別ファイル](#リダイレクトを別ファイルで管理する)で設定します。単一の URL が移動する場合は完全一致のパスを使用し、あるパス配下のページがまとめて移動する場合は[パターン](#pattern-syntax)を使用します。完全一致の `source` は、その URL のみに一致し、その配下には一致しません。たとえば `/old-folder` は `/old-folder/page` には影響しません。
+
+ドキュメントがサブパス(`buildwithfern.com/learn` など)でホストされている場合は、ソースとリダイレクト先の両方のパスにサブパスを含めてください。
+
+<CodeBlock title="docs.yml">
+  ```yml
+  redirects:
+    # Exact path redirects
+    - source: "/old-path"
+      destination: "/new-path"
+    - source: "/old-folder/path"
+      destination: "/new-folder/path"
+    - source: "/old-folder/path"
+      destination: "https://www.example.com/fern" # External destination
+    - source: "/temporary-redirect"
+      destination: "/new-location"
+      permanent: false # Use 307 (temporary) instead of 308 (permanent)
+
+    # Pattern-based redirects
+    - source: "/old-folder/:slug" # Matches single segments: /old-folder/foo
+      destination: "/new-folder/:slug"
+    - source: "/old-folder/:slug*" # Matches multiple segments: /old-folder/foo/bar/baz
+      destination: "/new-folder/:slug*"
+    - source: "/old-:slug(.*)" # Matches mid-segment: /old-guides/setup
+      destination: "/new-:slug(.*)"
+  ```
+</CodeBlock>
+
+### パターン構文 [#pattern-syntax]
+
+パラメータは `:` で始まる名前です。各パラメータは受信した URL の一部を取得し、`destination` で同じ名前を使って再利用されます。
+
+| パターン | `source` の例 | 一致するもの |
+|---------|------------------|---------|
+| `:slug` | `/plants/:slug` | `/plants/monstera` に一致します。`/plants/indoor/monstera` には一致しません |
+| `:slug*` | `/plants/:slug*` | `/plants` と `/plants/indoor/monstera` |
+| `:slug+` | `/plants/:slug+` | `/plants/indoor/monstera` に一致します。`/plants` には一致しません |
+| `:slug(regex)` | `/plants-:slug(.*)` | `/plants-indoor/monstera` |
+| `(regex)` | `/plants/(\d+)` | `/plants/42` |
+
+名前のないグループは再利用するための名前を持たないため、`destination` では `:0` として表されます。
+
+セグメントの途中で一致させるには正規表現を使うしかありません。`:slug`、`:slug*`、`:slug+` はいずれも `/` の後ろに置く必要があるためです。また、正規表現はパラメータの範囲を広げるのではなく狭めます。`/v:version(\d+)/plants/:slug*` は `/v2/plants/monstera/care` に一致し、`version` を `2` として取得します。
+
+`destination` でも正規表現を繰り返し記述してください。`source` で `:slug(.*)` と記述したパラメータは、`destination` でも `:slug(.*)` のままにします。単なる `:slug` では `/` を含む値を保持できないためです。正規表現を省略すると、リダイレクトは文字列 `/new-folder/:slug` そのものに解決されます。
+
+オプション修飾子(`?`)はサポートされていません。Fern は検索パラメータを取り除くため、各 `source` を最初の `?` で切り捨てます。そのため `/old-folder/:slug?` は `/old-folder/:slug` として照合されます。
+
+## リダイレクトを別ファイルで管理する
+
+`docs.yml` の `redirects` に、1 つまたは複数の YAML ファイルパスを設定します。
+
+<Tabs>
+<Tab title="1 つのファイル">
+```yaml title="docs.yml"
+redirects: ./redirects.yml
+```
+</Tab>
+
+<Tab title="複数のファイル">
+```yaml title="docs.yml"
+redirects:
+  - ./redirects/api.yml
+  - ./redirects/guides.yml
+```
+</Tab>
+</Tabs>
+
+各ファイルには、トップレベルに `redirects` リストを含める必要があります。
+
+```yaml title="redirects.yml"
+redirects:
+  - source: "/old-path"
+    destination: "/new-path"
+  - source: "/old-folder/:slug*"
+    destination: "/new-folder/:slug*"
+```
+
+ファイルパスは `docs.yml` からの相対パスです。Fern は記載された順にファイルを評価します。ファイルパスとインラインのリダイレクトエントリのどちらか一方のみを使用してください。両方を併用することはできません。
+
+## 評価順序
+
+リダイレクトは上から順に評価され、最初に一致したものが適用されます。そのため、具体的なパスを、より広範なパスよりも先に記述してください。
+
+<CodeBlock title="docs.yml">
+  ```yml
+  redirects:
+    # Specific path first — matches /docs/api/billing/overview, etc.
+    - source: "/docs/api/billing/:slug*"
+      destination: "/docs/reference/billing/:slug*"
+
+    # Broader catch-all second — matches everything else under /docs/api/
+    - source: "/docs/api/:slug*"
+      destination: "/docs/reference/:slug*"
+  ```
+</CodeBlock>
+
+## プロパティ
+
+`redirects` 配下の各エントリでは、次のプロパティを指定できます。
+
+<Markdown src="/products/docs/snippets/redirects.mdx" />
+
+## リダイレクトを追加すべきでない場合
+
+サイトのパフォーマンスを最適に保つため、必要な場合にのみリダイレクトを追加してください。Fern はすでに 404 とバージョンのルーティングを処理しており、これらと重複するリダイレクトは逆効果になります。
+
+### 404 の処理
+
+リンク切れをホームページにリダイレクトしないでください。
+
+```yaml title="docs.yml"
+redirects:
+  - source: /docs/event-notifications
+    destination: / # Don't do this
+```
+
+代わりに、[`docs.yml` で自動ホームページリダイレクトを有効にする](/learn/docs/configuration/site-level-settings#settings-configuration)と、404 ページを表示する代わりに、リンク切れをホームページに転送できます。
+
+```yaml title="docs.yml"
+settings:
+  hide-404-page: true
+```
+
+### バージョン管理
+
+[バージョン](/learn/docs/configuration/versions)を設定している場合、デフォルトバージョンはバージョンなしのパス(`/docs/getting-started`)を使用し、それ以外のバージョンはバージョン付きのパス(`/docs/v2/getting-started`)を使用します。Fern は、リンク切れのバージョン付きリンクをデフォルトバージョンにリダイレクトし、正規 URL を管理することで、バージョンのルーティングを自動的に処理します。
+
+バージョンなしの URL からバージョン付きの URL へのリダイレクトは避けてください。
+
+```yaml title="docs.yml"
+redirects:
+  - source: /docs/event-notifications
+    destination: /docs/v2/event-notifications # Don't do this
+```
+
+デフォルトのバージョン管理の動作を手動で上書きすると、予期しないリダイレクトパターンが発生することがあります。デフォルトバージョンから別のバージョンへのリダイレクトが頻繁に必要な場合は、バージョン設定でデフォルトに指定するバージョンを変更してください。
+
+## 不足しているリダイレクトの検出
+
+[`fern check`](/learn/cli-api-reference/cli-reference/general-commands#fern-check) で実行される [`missing-redirects` ルール](/learn/docs/configuration/site-level-settings#check-configuration)は、ローカルの YAML から構築されたナビゲーションツリーと、サイトの最新の**公開**状態を比較します。そして、以前に公開されていた URL のうち、解決できなくなっていて `redirects:` のエントリでカバーされていないものを検出します。これにより、移動または削除したページが、既存の外部リンクに対して 404 を返し始める前に把握できます。重大度は `docs.yml` で調整できます。
+
+<llms-only>
+## Common errors
+
+Errors below are surfaced by `fern check` and `fern generate --docs`.
+
+### Page "X" was moved from "/old" to "/new". The old URL will return 404 without a redirect. Consider adding a redirect in docs.yml to preserve existing links.
+
+A page's [slug](/learn/docs/seo/configuring-slugs) changed relative to the last [published version](/learn/docs/preview-publish/publishing-your-docs) of your docs. Add a [redirect](/learn/docs/configuration/site-level-settings#redirects-configuration) in `docs.yml` so existing links keep working:
+
+```yaml title="docs.yml"
+redirects:
+  - source: /old
+    destination: /new
+```
+
+### Page "X" was removed. The previously published URL "/old" will return 404 without a redirect. Consider adding a redirect in docs.yml to preserve existing links.
+
+A [published page](/learn/docs/preview-publish/publishing-your-docs) no longer exists in the [navigation](/learn/docs/configuration/navigation). Add a [redirect](/learn/docs/configuration/site-level-settings#redirects-configuration) to another relevant page to avoid breaking incoming links:
+
+```yaml title="docs.yml"
+redirects:
+  - source: /old
+    destination: /new-home
+```
+
+### Redirect from "/path" to "/path" creates an infinite loop (source equals destination).
+
+A [redirect](/learn/docs/configuration/site-level-settings#redirects-configuration) points at itself — a request to `/path` would be redirected to `/path`, and so on forever. Either delete the redirect (if `/path` is a valid page) or point `destination` at a different URL.
+
+```yaml title="docs.yml"
+redirects:
+  - source: /path
+    destination: /new-path  # must differ from `source`
+```
+
+### Failed to load redirects: /path/to/redirects.yml does not exist
+
+`redirects` in `docs.yml` points at a file that isn't on disk. Filepaths resolve relative to `docs.yml`, so `redirects: ./redirects.yml` refers to a file that sits next to it.
+
+### Failed to parse /path/to/redirects.yml: the file must nest the list under a top-level `redirects` key
+
+A redirects file holds a `redirects` key, not a bare list:
+
+```yaml title="redirects.yml"
+redirects:
+  - source: /old
+    destination: /new
+```
+
+### Circular redirect chain detected: /a → /b → /a
+
+Two or more [redirects](/learn/docs/configuration/site-level-settings#redirects-configuration) form a cycle: `/a` redirects to `/b`, and `/b` redirects back to `/a` (directly or through more hops). The browser would bounce between them indefinitely. Point every `source` in the chain at the final destination directly, so no `destination` is itself another `source`.
+
+```yaml title="docs.yml"
+redirects:
+  - source: /a
+    destination: /c  # skip `/b` and go straight to the final page
+  - source: /b
+    destination: /c
+```
+</llms-only>

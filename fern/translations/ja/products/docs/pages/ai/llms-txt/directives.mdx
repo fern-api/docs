@@ -1,0 +1,47 @@
+---
+title: エージェントディレクティブ
+description: AIエージェントに提供されるすべてのページの先頭に付加されるデフォルトのディレクティブを設定する、またはカスタムディレクティブで上書きします。
+---
+
+AIエージェントに提供されるすべてのページには、ドキュメントをプログラムで辿る方法をエージェントに伝えるデフォルトのディレクティブが自動的に先頭に付加されます。
+
+```text title="Default page directive" wordWrap
+For clean Markdown of any page, append .md to the page URL.
+For a complete documentation index, see https://docs.example.com/llms.txt.
+For AI client integration (Claude Code, Cursor, etc.), connect to the MCP server at https://docs.example.com/_mcp/server.
+```
+
+ディレクティブ内のURLは、サイトのドメインとベースパスから生成されます。[`page-actions.options.mcp`](/learn/docs/configuration/site-level-settings#page-actionsoptionsmcp)が`false`の場合、または[Ask Fern](/learn/docs/ai-features/ask-fern/overview)が無効の場合、[MCPサーバー](/learn/docs/ai-features/mcp-server)の行は省略されます。同じルールが、`llms.txt`の「Instructions for AI Agents」セクションにあるMCPの行にも適用されます。ディレクティブは、フロントマターのメタデータセクションの後、ページ本文の前に挿入されるため、エージェントがページの残りを切り詰めた場合でも、最初にディレクティブを確認できます。ディレクティブは個別ページのMarkdown(`.md`/`.mdx`のURL)に適用され、ユーザー向けのドキュメントには影響しません。
+
+## エージェントディレクティブのカスタマイズ
+
+デフォルトを上書きするには、[`docs.yml`の`agents`キー](/learn/docs/configuration/site-level-settings#agents-configuration)を使用してカスタムディレクティブを設定します。
+
+```yaml docs.yml
+agents:
+  page-directive: "For a complete page index, fetch https://docs.example.com/llms.txt"
+```
+
+ディレクティブを完全に無効にするには、`page-directive`に空文字列を設定します。
+
+```yaml docs.yml
+agents:
+  page-directive: ""
+```
+
+## プロダクトとバージョンのコンテキスト
+
+バージョン管理されているサイトや複数のプロダクトを持つサイトでは、Fernは各ページのエージェント向けMarkdown(`.md`/`.mdx`のURLおよびMarkdown API)に、プロダクトとバージョンのコンテキストブロックも追加します。このブロックには、ページが属するプロダクトとバージョンが示され、バージョン管理されたページでは各バージョンの`llms.txt`インデックスへのリンクが含まれます。これにより、エージェントはバージョン間でコンテンツを混在させることなく、適切なバージョンに切り替えられます。
+
+```text title="Example product and version context" wordWrap
+> This page is for Video Calling, version Current (version ID: 4.x) (default).
+> For other versions, use one of these documentation indexes:
+> - Current (version ID: 4.x) (default): https://example.com/docs/video/latest/llms.txt
+> - 3.x: https://example.com/docs/video/3.x/llms.txt
+```
+
+バージョンIDは、バージョンの表示名と異なる場合にのみ表示され、`(default)`はデフォルトバージョンを示します。インデックスの一覧には、ページのバージョングループに含まれるバージョンのうち、非表示のバージョンと認証が必要なバージョンを除いたものが含まれます。プロダクトやバージョンのコンテキストがないページには、このブロックは追加されません。
+
+コンテキストブロックは、ページディレクティブの直前に空行を挟んで挿入されます。カスタムの`page-directive`を置き換えるのではなく、それと併せて追加され、`page-directive`に空文字列を設定した場合でも含まれます。ページのコピーボタンでコピーされたコンテンツには含まれません。
+
+同じテキストは、ページのHTML内でも`data-fern-agent-context`属性を持つ非表示要素としてレンダリングされます。これにより、HTMLを読み取るエージェントも、閲覧者には表示されないまま同じコンテキストを取得できます。

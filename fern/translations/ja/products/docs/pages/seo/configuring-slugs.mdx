@@ -1,0 +1,213 @@
+---
+title: スラッグの設定
+description: Fern ドキュメントサイトの URL パスをカスタマイズします。ページ、セクション、タブ、ランディングページ、サブ見出しのスラッグの名前を変更したり、スラッグ自体を省略したりできます。
+---
+
+Fern は各ナビゲーション項目の URL スラッグを自動的に生成し、それらを連結して各ページの完全な URL を作成します。スラッグは[名前を変更](#スラッグの名前変更)したり、階層を[スキップ](#スラッグのスキップ)したり、ページのフロントマターでパスを[上書き](#フロントマターのスラッグで上書きする)したりできます。
+
+## スラッグの生成方法
+
+デフォルトでは、Fern は `docs.yml` 内の各ナビゲーション項目の表示名からスラッグを生成します。名前を小文字に変換し、スペースをハイフンに置き換え、括弧などの特殊文字を削除します。[フォルダベースのナビゲーション](/learn/docs/configuration/navigation#add-a-folder)のページは、代わりにファイル名からスラッグが決まります。
+
+| ナビゲーション項目 | スラッグの生成元 | 例 | 自動生成されるスラッグ |
+|---|---|---|---|
+| Product | `display-name` | `My Product` | `my-product` |
+| Version | `display-name` | `v3 (Latest)` | `v-3-latest` |
+| Tab | `display-name` | `API Reference` | `api-reference` |
+| Section | `section` 名 | `Key Concepts` | `key-concepts` |
+| Folder | ディレクトリ名または `title` | `api-guides` | `api-guides` |
+| Page | `page` 名 | `Quick Start` | `quick-start` |
+
+ページの完全な URL は、最も外側のスコープから内側に向かって、product、version、tab、section と folder、そして page の順にこれらのスラッグを連結して作られます。
+
+<AccordionGroup>
+<Accordion title="タブなしの例">
+```yaml docs.yml {5, 7}
+instances:
+  - url: plantstore.docs.buildwithfern.com
+  
+navigation:
+  - section: Get Started
+    contents: 
+      - page: Welcome 
+        path: ./docs/pages/welcome.mdx
+```
+
+上記の例では、**Welcome** ページは `plantstore.docs.buildwithfern.com/get-started/welcome` でホストされます。
+</Accordion>
+<Accordion title="タブありの例">
+```yaml docs.yml {5, 13, 15}
+instances:
+  - url: plantstore.docs.buildwithfern.com
+  
+tabs: 
+  docs:
+    display-name: Docs
+  reference: 
+    display-name: API Reference
+  
+navigation:
+  - tab: docs
+    layout: 
+      - section: Get Started
+        contents: 
+          - page: Welcome 
+            path: ./docs/pages/welcome.mdx
+```
+
+上記の例では、**Welcome** ページは `plantstore.docs.buildwithfern.com/docs/get-started/welcome` でホストされます。
+</Accordion>
+</AccordionGroup>
+
+## スラッグの名前変更
+
+URL パスをカスタマイズするには、`docs.yml` またはページのフロントマターで `slug` プロパティを設定します。どこで設定するかによって、URL のどの部分が置き換えられるかが決まります。
+
+- **`docs.yml`**: そのナビゲーション項目自身のセグメントのみを置き換えます。
+- **ページの[フロントマター](#フロントマターのスラッグで上書きする)**: ページのセクションとフォルダの階層全体を置き換え、同じページの `docs.yml` のスラッグよりも優先されます。
+- **Product と version のプレフィックス**: どちらの場合も保持されます。
+
+<Note>
+  スラッグを変更すると、ページの URL も変更されます。[`fern check`](/learn/cli-api-reference/cli-reference/general-commands#fern-check) を実行すると、[リダイレクト](/learn/docs/seo/redirects#catching-missing-redirects)なしで移動したページを検出でき、既存のリンクが壊れるのを防げます。
+</Note>
+
+### タブのスラッグを変更する
+
+タブに使用されるスラッグを変更するには、`tabs` オブジェクト内で `slug` を設定します。
+
+```yaml docs.yml {4}
+tabs: 
+  docs:
+    display-name: Docs
+    slug: guides
+  reference: 
+    display-name: API Reference
+  
+navigation:
+  - tab: docs
+    layout: 
+      - section: Get Started
+        contents: 
+          - page: Welcome 
+            path: ./docs/pages/welcome.mdx
+```
+
+上記の例では、**Welcome** ページは `plantstore.docs.buildwithfern.com/guides/get-started/welcome` でホストされます。
+
+### ページまたはセクションのスラッグを変更する
+ページまたはセクションに使用されるスラッグを変更するには、`navigation` オブジェクト内で `slug` を設定します。
+
+```yaml docs.yml {3, 6}
+navigation:
+  - section: Get Started
+    slug: start
+    contents: 
+      - page: Welcome 
+        slug: intro
+        path: ./docs/pages/get-started/welcome.mdx
+```
+
+上記の例では、**Welcome** ページは `plantstore.docs.buildwithfern.com/start/intro` でホストされます。
+
+### ランディングページのスラッグを変更する
+ランディングページに使用されるスラッグを変更するには、`landing-page` オブジェクト内で `slug` を設定します。
+
+```yaml title="docs.yml" {4}
+landing-page: 
+  page: Page Title
+  path: path/to/landing-page.mdx
+  slug: /welcome
+```
+### サブ見出しのスラッグの名前を変更する
+
+デフォルトでは、サブ見出しへのディープリンクは、ページの URL に `#` と、サブ見出しのタイトル(`kebab-casing-convention` に変換されたもの)を追加して生成されます。
+
+```yaml docs.yml
+navigation:
+  - section: Get Started
+    contents: 
+      - page: Welcome 
+        path: ./docs/pages/welcome.mdx
+```
+
+```jsx welcome.mdx
+...
+
+## Frequently Asked Questions 
+...
+```
+
+このセクションへのリンクは `plantstore.docs.buildwithfern.com/get-started/welcome#frequently-asked-questions` になります。
+
+`##` または `###` のサブ見出しのスラッグを変更するには、希望するスラッグを追加します。
+
+```jsx welcome.mdx
+## Frequently Asked Questions [#faqs]
+```
+
+このセクションへのリンクは `plantstore.docs.buildwithfern.com/get-started/welcome#faqs` になります。
+
+### フロントマターのスラッグで上書きする
+
+サイドバー上の位置とは無関係に、短くて覚えやすい URL が必要なページ(トップレベルのクイックスタート、キャンペーン用のランディングページ、移動したが以前の URL を維持する必要があるページなど)には、フロントマターの `slug` を使用します。
+
+**Welcome** を `/start/intro` に配置する[ページとセクションのスラッグ](#ページまたはセクションのスラッグを変更する)がある場合、ページのフロントマターに `slug` を追加すると、その階層全体が置き換えられます。
+
+```markdown title="./docs/pages/get-started/welcome.mdx"
+---
+slug: welcome
+---
+```
+
+このページは `plantstore.docs.buildwithfern.com/welcome` に解決され、`docs.yml` のスラッグよりも優先されます。サイドバーでは引き続き「Get Started」の下に表示されますが、URL はその構造を反映しなくなります。
+
+<Info>
+  フロントマターのスラッグは、[product](/learn/docs/configuration/products) や [version](/learn/docs/configuration/versions) のプレフィックスを超えることはありません。product `platform` 内の **Quickstart** ページにフロントマター `slug: quickstart` を設定した場合、`/quickstart` ではなく `/platform/quickstart` に解決され、その product の version `v2` では `/platform/v2/quickstart` になります。
+  
+  ページをドキュメントの絶対的なルートに移動するには、ナビゲーション内で product や version の外側に配置してください。
+</Info>
+
+## スラッグのスキップ
+スラッグの生成時にタブまたはセクションを無視するには、`skip-slug: true` を指定します。
+
+<AccordionGroup>
+<Accordion title="タブなしの例" defaultOpen>
+```yaml docs.yml {6}
+instances:
+  - url: plantstore.docs.buildwithfern.com
+  
+navigation:
+  - section: Get Started
+    skip-slug: true
+    contents: 
+      - page: Welcome 
+        path: ./docs/pages/welcome.mdx
+```
+
+上記の例では、**Welcome** ページは `plantstore.docs.buildwithfern.com/welcome` でホストされます。
+</Accordion>
+<Accordion title="タブありの例">
+```yaml docs.yml {7, 15}
+instances:
+  - url: plantstore.docs.buildwithfern.com
+  
+tabs: 
+  docs:
+    display-name: Docs
+    skip-slug: true
+  reference: 
+    display-name: API Reference
+  
+navigation:
+  - tab: docs
+    layout: 
+      - section: Get Started
+        skip-slug: true
+        contents: 
+          - page: Welcome 
+            path: ./docs/pages/welcome.mdx
+```
+
+上記の例では、**Welcome** ページは `plantstore.docs.buildwithfern.com/welcome` でホストされます。
+</Accordion>
+</AccordionGroup>
