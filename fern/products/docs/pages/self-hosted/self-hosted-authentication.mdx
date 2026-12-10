@@ -1,6 +1,6 @@
 ---
 title: Authentication
-description: Protect your self-hosted documentation with password or token-based authentication.
+description: Protect your self-hosted documentation with a password, your own JWT login service, or an OIDC provider such as Okta.
 ---
 
 
@@ -8,10 +8,11 @@ description: Protect your self-hosted documentation with password or token-based
 
 Self-hosted Fern documentation supports authentication via environment variables set in your Dockerfile. When no auth environment variables are configured, your docs are fully public.
 
-Two authentication modes are available:
+Three authentication modes are available:
 
 - **Password authentication** - Simple shared-password protection
 - **Basic token verification** - JWT-based authentication with a custom login flow
+- **OIDC / OAuth 2.0** - Login through an identity provider such as Okta, Keycloak, Microsoft Entra ID, or Auth0
 
 ## Password authentication
 
@@ -251,6 +252,81 @@ Setting `FERN_AUTH_TEST_LOGIN="true"` enables the `/__test-login` endpoint on th
 The test login page is intended for development and testing only. Do not enable `FERN_AUTH_TEST_LOGIN` in production environments.
 </Warning>
 
+## OIDC / OAuth 2.0
+
+With `FERN_AUTH_TYPE="oauth2"`, the container signs users in through any identity provider (IdP) that supports the OpenID Connect or OAuth 2.0 authorization code flow. You don't need to run your own login service.
+
+### How it works
+
+1. An unauthenticated user visits a protected page. The container redirects them to your IdP's authorize endpoint with a random `state` and `nonce`, which it also stores in a short-lived `HttpOnly` cookie in the user's browser.
+2. The user signs in with the IdP, which redirects back to the container's callback endpoint (`/api/fern-docs/oauth2/callback`) with an authorization code. The container rejects the callback unless its `state` matches the cookie, so a login can only finish in the browser that started it.
+3. The container exchanges the code at your IdP's token endpoint and verifies the returned ID token against the IdP's signing keys (signature, issuer, audience, expiry, and `nonce`). It reads the user's roles from the ID token, and from the access token when that's a JWT carrying the same claim.
+4. The container sets a session cookie signed with `OAUTH_JWT_SECRET` and sends the user back to the page they requested.
+
+### Configuration
+
+Set `FERN_AUTH_ISSUER` to your IdP's issuer URL. When the container starts, it reads the issuer's `/.well-known/openid-configuration` to find the authorize endpoint, token endpoint, and signing keys, so you don't configure them yourself.
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+ENV FERN_AUTH_TYPE="oauth2"
+ENV FERN_AUTH_ISSUER="https://idp.example.com"
+ENV FERN_AUTH_CLIENT_ID="<CLIENT ID>"
+ENV FERN_AUTH_CLIENT_SECRET="<CLIENT SECRET>"
+ENV FERN_AUTH_SCOPE="openid profile groups"
+ENV FERN_AUTH_ROLES_CLAIM="groups"
+ENV OAUTH_JWT_SECRET="<RANDOM STRING, AT LEAST 32 CHARACTERS>"
+
+RUN fern-generate
+```
+
+Authentication settings are read when the container starts, so you can also pass them at runtime (for example, `docker run -e FERN_AUTH_CLIENT_SECRET=...` or a Kubernetes secret) instead of baking secrets into the image.
+
+| Variable | Required | Description |
+|---|---|---|
+| `FERN_AUTH_TYPE` | Yes | Must be `oauth2`. |
+| `FERN_AUTH_CLIENT_ID` | Yes | The client ID of the application registered with your IdP. |
+| `FERN_AUTH_CLIENT_SECRET` | Yes | The client secret of that application. |
+| `OAUTH_JWT_SECRET` | Yes | Signs the docs session cookie. Must be at least 32 characters, for example the output of `openssl rand -hex 32`. Use the same value on every replica. |
+| `FERN_AUTH_ISSUER` | Yes, for roles from the ID token | Your IdP's issuer URL, exactly as it appears in the `iss` claim of its tokens. The container discovers the endpoints from it. |
+| `FERN_AUTH_ENDPOINT` | Only without `FERN_AUTH_ISSUER` | Your IdP's authorize endpoint. Overrides the discovered value. |
+| `FERN_AUTH_TOKEN_ENDPOINT` | Only without `FERN_AUTH_ISSUER` | Your IdP's token endpoint. Overrides the discovered value. |
+| `FERN_AUTH_JWKS_URI` | No | The URL of your IdP's signing keys. Overrides the discovered value. Without signing keys, the container ignores the ID token. |
+| `FERN_AUTH_TOKEN_ENDPOINT_AUTH_METHOD` | No | How the container sends the client secret to the token endpoint: `client_secret_basic` (an HTTP Basic header) or `client_secret_post` (form fields). Defaults to `client_secret_basic`, or to `client_secret_post` when that's the only method your IdP lists. |
+| `FERN_AUTH_SCOPE` | No | Space-separated scopes to request. Defaults to `openid`. |
+| `FERN_AUTH_ROLES_CLAIM` | No | The claim that lists the user's roles, as an array or a space-separated string. Defaults to `roles`. |
+| `FERN_AUTH_REDIRECT` | No | The callback URL registered with your IdP. Defaults to `<docs origin>/api/fern-docs/oauth2/callback`. Set it when a proxy in front of the container changes the public host or scheme. |
+| `FERN_AUTH_LOGOUT` | No | Where to send users after they sign out of the docs, such as your IdP's logout endpoint. Without it, signing out only clears the docs session. |
+
+If a required variable is missing, discovery fails and the endpoints aren't set explicitly, or `OAUTH_JWT_SECRET` is shorter than 32 characters, the container responds with `503` instead of serving your docs. If the ID token fails verification, the login fails and no session is created.
+
+Roles from `FERN_AUTH_ROLES_CLAIM` work with [role-based access control](/learn/docs/authentication/features/rbac): a user whose ID token lists `admin` can see pages whose `viewers` include `admin`. Roles apply even when `FERN_AUTH_ALLOWLIST` makes every page public, so pages restricted to a role stay hidden from users without it.
+
+### Okta example
+
+Okta's standard org authorization server is enough, because the roles come from the ID token. You don't need a custom authorization server or the API Access Management add-on.
+
+1. In the Okta Admin Console, go to **Applications** > **Create App Integration** and create an **OIDC - OpenID Connect** **Web Application**.
+2. Under **Sign-in redirect URIs**, add `https://<your docs domain>/api/fern-docs/oauth2/callback`. Assign the users or groups who should have access.
+3. On the application's **Sign On** tab, edit **OpenID Connect ID Token** and set the **Groups claim type** to **Filter**, with the claim name `groups` and a filter such as **Matches regex** `.*` (or a narrower filter for only the groups you use as docs roles).
+4. Configure the container with the application's credentials and your Okta domain as the issuer:
+
+```dockerfile
+ENV FERN_AUTH_TYPE="oauth2"
+ENV FERN_AUTH_ISSUER="https://<your Okta domain>"
+ENV FERN_AUTH_CLIENT_ID="<OKTA CLIENT ID>"
+ENV FERN_AUTH_CLIENT_SECRET="<OKTA CLIENT SECRET>"
+ENV FERN_AUTH_SCOPE="openid profile groups"
+ENV FERN_AUTH_ROLES_CLAIM="groups"
+ENV FERN_AUTH_LOGOUT="https://<your Okta domain>/oauth2/v1/logout"
+ENV OAUTH_JWT_SECRET="<RANDOM STRING, AT LEAST 32 CHARACTERS>"
+```
+
+Okta group names become docs roles, so a user in the Okta group `partners` can see pages restricted to the `partners` role. If you use a custom authorization server instead, set `FERN_AUTH_ISSUER` to its issuer, such as `https://<your Okta domain>/oauth2/default`.
+
 ## Page-level access control
 
 By default, all pages require authentication when auth is enabled. Use `FERN_AUTH_ALLOWLIST` and `FERN_AUTH_DENYLIST` to control which pages require login. Both accept comma-separated regex patterns matched against page paths.
@@ -276,7 +352,7 @@ ENV FERN_AUTH_DENYLIST="/api-reference/(.*)"
 
 You can enable [API key injection](/learn/docs/authentication/features/api-key-injection) in the API Explorer for self-hosted deployments. This shows a **Login** button in the API Explorer so users can authenticate and have their API keys auto-populated, without requiring login for the entire documentation site.
 
-Add `FERN_API_KEY_INJECTION_ENABLED` to your Dockerfile alongside the basic token verification variables:
+Add `FERN_API_KEY_INJECTION_ENABLED` to your Dockerfile alongside the basic token verification or OIDC variables:
 
 ```dockerfile
 FROM fernenterprise/fern-self-hosted:latest
