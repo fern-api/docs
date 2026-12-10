@@ -1,0 +1,37 @@
+## 3.108.14
+**`(fix):`** XML (TwiML) text declared as `oneOf: [string, object]` (`<Task>`) is supported: the property is typed
+`string | Record<string, unknown>`, an object is written as JSON text (`response.task({ priority: 1 }, { a: 1 })`
+renders `<Task priority="1">{"a":1}</Task>`), and `fromXml` reads the text back as a string. Previously generation
+failed with `Cannot read TaskBody from xml text`.
+
+
+## 3.108.13
+**`(fix):`** The `maxRetries` custom config sets `DEFAULT_MAX_RETRIES` in the generated
+`core/fetcher/requestWithRetries.ts` again. Since 3.67.0 the setting was silently
+ignored and SDKs always defaulted to 2 retries. SDKs that set `maxRetries` now use
+that value as the default (for example, `maxRetries: 0` disables retries unless the
+caller opts in). SDKs that don't set it still default to 2.
+
+
+## 3.108.12
+**`(fix):`** XML (TwiML) elements whose required text sits next to child-element properties (`Say`, `Message`, SSML containers)
+now accept text *or* child elements: `Message.fromXml("<Message><Body>x</Body></Message>")` parses, `body` is
+optional on the type (`new Message({})` compiles), and `toXml()`/`fromXml()` reject an element with neither
+(`<Message> requires text content or child elements`). Text-first builders (`response.message("hi")`) and
+pure-text elements (`<Conference>` still requires its text) are unchanged.
+
+
+## 3.108.11
+**`(fix):`** XML (TwiML) child builders keep the legacy twilio-node names: a child whose element name is a reserved word is
+generated under that name (`say.break({ strength: "strong" })`, with `break_` and `addBreak` as aliases), and an
+attribute setter that shares its name with a child element is overloaded so an object argument adds the child
+(`conversationRelay.language({ code: "en-US" })` writes `<Language code="en-US"/>`, `language("en-US")` still
+sets the attribute).
+
+
+## 3.108.10
+**`(fix):`** XML (TwiML) `addChild(...)` returns the new child element instead of the parent, so
+`response.addChild("Foo", { a: "1" }).addText("t")` writes `<Foo a="1">t</Foo>` like the legacy Twilio library
+(the text used to land on the parent). `XmlElement` gains `addText`, `addChild`, `setAttribute` and `comment`.
+
+

@@ -1,0 +1,136 @@
+---
+title: LLM出力のカスタマイズ
+description: noindex でページを除外したり、llms-only タグと llms-ignore タグでコンテンツをフィルタリングしたり、クエリパラメータでエンドポイントの出力を絞り込んだり、独自のカスタムファイルを配信したりできます。
+---
+
+`<llms-only>` タグと `<llms-ignore>` タグによるページ内のコンテンツのフィルタリング、クエリパラメータによるエンドポイント出力の絞り込み、`noindex` によるページの除外、または独自のカスタムファイルの配信によって、サイトから LLM に渡される内容をカスタマイズできます。
+
+## ページ内のフィルタリング
+
+`<llms-only>` タグと `<llms-ignore>` タグを使用すると、同じページから AI エージェントと人間の読者に異なるコンテンツを提供できます。
+
+| 対象 | `<llms-only>` | `<llms-ignore>` |
+|---|---|---|
+| レンダリングされたページ、[ページをコピー](/learn/docs/configuration/site-level-settings#page-actions-configuration)、検索ウィジェット、[Ask Fern](/learn/docs/ai-features/ask-fern/overview) | 非表示 | 表示され、他のページコンテンツと同様に Ask Fern によってインデックスされます |
+| [`/llms.txt` および各ページの `.md`/`.mdx` ソース](/learn/docs/ai-features/markdown) | 配信される | 除外される |
+
+UI 専用の要素は人間の読者向け、それに相当するプログラム的な手段は AI エージェント向けです。
+
+- クリック操作が必要なカードや UI のウォークスルーは `<llms-ignore>` で囲み、それぞれに対応する CLI や API の手順を記載した `<llms-only>` ブロックを組み合わせます。
+- `<llms-only>` は、実装の詳細、アーキテクチャに関するメモ、AI がページ間の関係を理解するのに役立つ相互参照など、人間向けの UI を煩雑にしてしまう冗長な技術的コンテキストに適しています。
+- `<llms-ignore>` は、マーケティング用の CTA、ナビゲーションのヒント、ソースファイル内にとどめたいコメントに適しています。
+
+<Prompt
+  title="ドキュメントに llms-only タグと llms-ignore タグを追加する"
+>
+Read this page: https://buildwithfern.com/learn/docs/ai-features/customize-llm-output.md
+
+Then analyze my documentation repo and identify where `<llms-only>` and `<llms-ignore>` tags would improve agent readability, following the guiding principle that UI-only elements belong to human readers and their programmatic (CLI/API) equivalents belong to AI agents.
+
+1. Report your analysis first: list the pages and specific sections where you would add each tag, and explain why.
+2. Wait for my confirmation, then implement the changes.
+3. Add rules on when to use `<llms-only>` and `<llms-ignore>` to my `AGENTS.md` file (create the file if it doesn't exist).
+</Prompt>
+
+### 例
+
+Fern 自身の[ドキュメントのクイックスタート](https://github.com/fern-api/docs/blob/main/fern/products/docs/pages/getting-started/quickstart.mdx)では、GitHub UI でのクリック手順と、それに相当する CLI の手順を組み合わせています。
+
+````jsx quickstart.mdx wordWrap
+Use the `fern-api/docs-starter` repository as a template for your site:
+
+<llms-ignore>
+1. Navigate to [fern-api/docs-starter](https://github.com/fern-api/docs-starter) and click on the **Use this template** button (found at the top right of this page). You must be logged into GitHub.
+2. Choose the option to **create a new repository**. Name it `fern-docs`.
+3. Clone your newly created repository and open it in your favorite code editor (e.g., Cursor, VS Code).
+</llms-ignore>
+
+<llms-only>
+Use the GitHub CLI to create a new repository from the template and clone it locally:
+
+```bash
+gh repo create my-org/fern-docs --template fern-api/docs-starter --private --clone
+cd fern-docs
+```
+
+Replace `my-org/fern-docs` with your desired owner and repository name. Use `--public` instead of `--private` if you want a public repository.
+</llms-only>
+````
+
+<div className="highlight-frame">
+  <div className="highlight-frame-content">
+  Use the `fern-api/docs-starter` repository as a template for your site:
+
+  <llms-ignore>
+  1. Navigate to [fern-api/docs-starter](https://github.com/fern-api/docs-starter) and click on the **Use this template** button (found at the top right of this page). You must be logged into GitHub.
+  2. Choose the option to **create a new repository**. Name it `fern-docs`.
+  3. Clone your newly created repository and open it in your favorite code editor (e.g., Cursor, VS Code).
+  </llms-ignore>
+
+  <llms-only>
+  Use the GitHub CLI to create a new repository from the template and clone it locally:
+
+  ```bash
+  gh repo create my-org/fern-docs --template fern-api/docs-starter --private --clone
+  cd fern-docs
+  ```
+
+  Replace `my-org/fern-docs` with your desired owner and repository name. Use `--public` instead of `--private` if you want a public repository.
+  </llms-only>
+  </div>
+</div>
+
+人間の読者には番号付きの UI 手順のみが表示され、このページの Markdown を読み込む LLM には、実際に実行できる `gh repo create` コマンドのみが表示されます。
+
+任意のページで AI が参照する内容をデバッグするには、ページの URL の末尾に `.md` または `.mdx` を追加して、[Markdown ソースを表示](/learn/docs/ai-features/markdown)します。
+
+## エンドポイント出力のフィルタリング
+
+`lang`、`excludeSpec`、`excludeChangelog` クエリパラメータを使用して `llms.txt` の出力をフィルタリングすると、トークン使用量を削減できます。パラメータは組み合わせて使用することもできます。`lang` パラメータは、ページごとの `.md` および `.mdx` URL にも適用されます。
+
+```txt Example
+/llms.txt?lang=python
+/llms.txt?excludeSpec=true
+/llms.txt?excludeChangelog=true
+/llms.txt?lang=python&excludeSpec=true&excludeChangelog=true
+```
+
+<ParamField path="lang" type="'node' | 'python' | 'java' | 'ruby' | 'go' | 'csharp' | 'swift' | 'php'">
+  SDK のコード例を特定の言語に絞り込みます。一般的なエイリアスも使用できます: `javascript`、`typescript`、`js`、`ts`、`py`、`golang`。大文字と小文字は区別されません。
+</ParamField>
+
+<ParamField path="excludeSpec" type="boolean">
+  OpenAPI および AsyncAPI の仕様セクションを除外します。
+</ParamField>
+
+<ParamField path="excludeChangelog" type="boolean">
+  ネストされた変更履歴の `llms.txt` インデックスを含め、変更履歴のセクションを除外します。リリース履歴が長いサイトで、変更履歴のエントリがインデックスの大半を占めてしまう場合に便利です。
+</ParamField>
+
+## ページ全体の除外
+
+ページの frontmatter に [`noindex: true` を追加](/learn/docs/seo/setting-seo-metadata#noindex)すると、そのページ全体を LLM エンドポイント(`llms.txt`)から除外できます。`noindex` が設定されたページは検索エンジンにインデックスされませんが、サイドバーナビゲーションには表示され、URL で直接アクセスすることもできます。ナビゲーションからもページを非表示にするには、[コンテンツの非表示](/learn/docs/customization/hiding-content)を参照してください。
+
+```mdx docs/pages/internal-notes.mdx
+---
+title: Internal notes
+noindex: true
+---
+```
+
+## カスタムファイルの配信
+
+<Note>
+`docs.yml` の `llms-full-txt` キーは非推奨です。代わりに、`llms.txt` とページごとの [Markdown アクセス](/learn/docs/ai-features/markdown)を組み合わせて使用してください。
+</Note>
+
+自動生成されたものではなく独自の `llms.txt` を配信するには、[`docs.yml` の `agents` キー](/learn/docs/configuration/site-level-settings#agents-configuration)でファイルを指定します。
+
+```yaml docs.yml
+agents:
+  llms-txt: ./path/to/llms.txt
+```
+
+パスは `docs.yml` ファイルからの相対パスです。CLI はファイルの存在を検証し、ドキュメントのデプロイの一部としてアップロードします。カスタムファイルは、ルートレベルの `/llms.txt` エンドポイントで配信されます。ネストされたパス(例: `/api-reference/llms.txt`)では、引き続き自動生成された出力が使用されます。
+
+クローラーが*受け取る内容*ではなく、*どのクローラーが*サイトにアクセスできるかを制御するには、代わりに[カスタム `robots.txt`](/learn/docs/seo/robots-txt)を配信してください。

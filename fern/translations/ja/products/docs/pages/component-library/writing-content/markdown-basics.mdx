@@ -1,0 +1,111 @@
+---
+title: Markdownの基本
+description: MarkdownとMDXを使用して、見出し、コンポーネント、リンク、APIエンドポイントへのリンクなど、Fernドキュメントサイトにコンテンツを追加する方法を説明します。
+---
+
+
+MarkdownとMDXを使用して、見出し、コンポーネント、リンクなどのコンテンツをドキュメントに追加する方法を説明します。
+
+<Note title="用語について">
+このドキュメント全体で、「Markdown」はMarkdownとMDXの両方を指します。[MDX](https://mdxjs.com/)は、JSXコンポーネントを使用できるように拡張されたMarkdownの一種です。
+</Note>
+
+## MarkdownまたはMDXページの追加
+
+Markdown(`.md`)ファイルまたはMDX(`.mdx`)ファイルを作成して、ドキュメントにページを手動で追加します。Markdownを初めて使用する場合は、[Markdown Guide: Getting started](https://www.markdownguide.org/getting-started/)をご覧ください。
+
+ページは `fern/` フォルダ内に配置し、`docs.yml` ファイルの[ナビゲーション設定](/learn/docs/configuration/navigation)からリンクします。
+
+以下の例では、MDXファイルは `pages/` という名前のフォルダ内にあります。
+
+<CodeBlock title='フォルダ構成の例'>
+```bash
+fern/
+├─ fern.config.json
+├─ docs.yml
+└─ pages/
+  ├─ welcome.mdx
+  └─ quickstart.mdx
+```
+</CodeBlock>
+
+<CodeBlock title='docs.yml'>
+```yml
+navigation:
+  - section: Overview
+    contents:
+      - page: Welcome
+        path: ./pages/welcome.mdx
+      - page: Quickstart
+        path: ./pages/quickstart.mdx
+```
+</CodeBlock>
+
+## ページヘッダー
+
+Fernは、`docs.yml` の `page` の値を使用して、各ページの `<h1>` ページヘッダーを自動的に生成します。たとえば、次のエントリはこのページのページヘッダーを「Markdown basics」に設定します。
+
+```yml docs.yml
+- page: Markdown basics
+  path: ./pages/component-library/writing-content/markdown-basics.mdx
+```
+
+`<h1>` は自動的に生成されるため、ページのコンテンツは `<h1>` ではなく `<h2>` の見出しから始めてください。
+
+## Markdownでのリンク
+
+### リンク形式
+
+ドキュメントサイト内の別のページにリンクするには、`/` で始まる、リンク先の**公開サイトパス**を記述します。Fernは、ディスク上のファイルの場所ではなく、[`docs.yml` と製品のYAMLファイル](/learn/docs/configuration/navigation)内のスラッグからこのパスを構築します。別のページの見出しにリンクするには、パスの末尾に `#anchor` を追加します。
+
+<Info>
+  `./` や `../` のようなファイル相対パスは、ページ間リンクではサポートされていません。代わりに公開サイトパスを使用してください。(ファイル相対パスは、[画像などのメディア](/learn/docs/writing-content/markdown-media)やYAML設定内の `path:` 参照では引き続き正しい指定方法です。)
+</Info>
+
+<CodeBlock title='内部リンクの例'>
+```mdx wordWrap
+Learn about [how Fern SDKs work](/learn/sdks/overview/how-it-works).
+
+Configure [sidebar icons](/learn/docs/configuration/navigation#sidebar-icons) to add visual cues to your navigation.
+```
+</CodeBlock>
+
+[バージョン管理されたドキュメント](/learn/docs/configuration/versions)では、バージョンなしの形式(デフォルトバージョン)で記述するか、バージョン付きの形式(例: `/learn/docs/v2/getting-started`)で記述するかによって、同じパスでも異なるバージョンに遷移します。単一ページ内でバージョン固有のコンテンツをインラインで表示するには、[`<If versions=…>`](/learn/docs/writing-content/components/if#by-version)または[`<Versions>`](/learn/docs/writing-content/components/versions)を使用します。
+
+### リンクの検証
+
+Fernには、リンク切れを検出する方法が2つあります。[`broken-links` ルール](/learn/docs/configuration/site-level-settings#check-configuration)は、`fern docs dev` の実行中を含め、[`fern check`](/learn/cli-api-reference/cli-reference/general-commands#fern-check)によって実行され、**ローカル**のYAMLから構築されたナビゲーションツリーに対して各内部リンクを検証します。公開済みサイトのリンクを確認するには、[`fern docs link check`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-link-check)または[Fern Dashboard](https://dashboard.buildwithfern.com/)を使用します。
+
+| | `fern check` の broken-links ルール | `fern docs link check` |
+|---|---|---|
+| チェック対象 | **ローカル**のYAMLナビゲーションツリー内の内部リンク | **公開済み**サイト上のすべてのリンク |
+| 外部リンク | チェックされません | チェックされます |
+| 公開済みサイトの必要性 | 不要 | 必要 |
+| 使用するタイミング | 公開前のCI | 公開後、本番環境での404や外部URLのリンク切れを検出する場合 |
+
+### APIリンクの構文
+
+<Markdown src="/products/docs/snippets/api-link-syntax.mdx" />
+
+### リンクターゲット
+
+<Markdown src="/products/docs/snippets/link-target.mdx" />
+
+リンクやその他のナビゲーション要素については、[こちら](/learn/docs/configuration/navigation)をご覧ください。
+
+## テーブル
+
+パイプ(`|`)とハイフン(`-`)を使用した標準的なMarkdown構文でテーブルを作成します。
+
+```markdown
+| Column 1 | Column 2 | Column 3 |
+|----------|----------|----------|
+| Row 1    | Data     | Data     |
+| Row 2    | Data     | Data     |
+```
+
+長いデータセット向けの固定ヘッダーなど、より高度なテーブル機能については、[Tableコンポーネント](/learn/docs/writing-content/components/tables)のドキュメントをご覧ください。
+
+## Fernコンポーネント
+
+Fernには、Markdownで使用できる組み込みのコンポーネントライブラリがあります。[コンポーネントを見る](/learn/docs/writing-content/components/overview)

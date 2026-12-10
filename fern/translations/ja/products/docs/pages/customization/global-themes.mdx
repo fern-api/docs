@@ -1,0 +1,144 @@
+---
+title: グローバルテーマ
+subtitle: 複数のドキュメントサイト間で一貫したビジュアルアイデンティティを共有します。
+description: グローバルテーマを使用して、1つのリポジトリでブランディングを定義し、子ドキュメントサイトに自動的に適用する方法を説明します。
+---
+
+グローバルテーマを使用すると、1つの「コントロール」リポジトリで、組織のドキュメント全体に共通するビジュアルアイデンティティ（ロゴ、カラー、フォント、レイアウト、CSS、JS など）を定義できます。子リポジトリはテーマを名前で参照し、公開時にその設定を自動的に継承します。
+
+これは、組織が同じブランディングを共有すべき複数のドキュメントサイトを運用している場合に便利です。
+
+## グローバルテーマを設定する
+
+<Steps>
+
+<Step title="コントロールリポジトリからテーマをエクスポートする">
+
+標準となるブランディングを定義しているリポジトリから、テーマを[エクスポート](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-theme-export)します。
+
+```bash
+fern docs theme export
+```
+
+このコマンドは、`docs.yml` からテーマ対象のフィールドを読み取り、`theme.yml` ファイルと、ローカルアセット（ロゴ、フォント、CSS、JS）のコピーを `fern/theme/` ディレクトリに生成します。
+
+別のディレクトリを指定するには `--output` を使用します。
+
+```bash
+fern docs theme export --output ./my-theme
+```
+
+</Step>
+
+<Step title="テーマをアップロードする">
+
+エクスポートしたテーマを Fern のレジストリに[アップロード](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-theme-upload)します。
+
+```bash
+fern docs theme upload --name my-theme
+```
+
+これにより、テーマの設定と、参照されているすべてのファイルアセットがアップロードされます。`--name` を省略すると、テーマは `default` として保存されます。
+
+</Step>
+
+<Step title="アップロードを確認する">
+
+組織のすべてのテーマを[一覧表示](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-theme-list)します。
+
+```bash
+fern docs theme list
+```
+
+`updatedAt` タイムスタンプを含む機械可読な出力が必要な場合は、`--json` を使用します。
+
+```bash
+fern docs theme list --json
+```
+
+</Step>
+
+<Step title="子リポジトリからテーマを参照する">
+
+子リポジトリの `docs.yml` に次を追加します。
+
+```yaml docs.yml
+global-theme: my-theme
+```
+
+</Step>
+
+<Step title="通常どおり公開する">
+
+子リポジトリから標準の[公開コマンド](/learn/cli-api-reference/cli-reference/docs-commands#fern-generate---docs)を実行します。
+
+```bash
+fern generate --docs
+```
+
+CLI は Fern のレジストリから指定された名前のテーマを取得し、ファイルアセットをダウンロードして、テーマをローカルの `docs.yml` 設定にマージし、マージ後の結果を公開します。追加の手順は不要です。
+
+</Step>
+
+</Steps>
+
+## テーマが制御する内容
+
+グローバルテーマが適用されると、子リポジトリの `docs.yml` にあるブランディング関連のフィールドよりもテーマの値が優先されます。一方、コンテンツと構造については子リポジトリが引き続き制御します。子リポジトリでは、子リポジトリが所有するフィールドのみを編集してください。テーマが所有するフィールドにローカルで加えた変更は、テーマがマージされる際の公開時に上書きされます。
+
+
+<StickyTable>
+| フィールド | 所有者 | 説明 |
+| --- | --- | --- |
+| [`logo`](/learn/docs/configuration/site-level-settings#logo-configuration) | テーマ | ブランドロゴ画像とリンク |
+| [`favicon`](/learn/docs/configuration/site-level-settings#favicon) | テーマ | ブラウザタブのアイコン |
+| [`background-image`](/learn/docs/configuration/site-level-settings#background-image-configuration) | テーマ | ページの背景 |
+| [`colors`](/learn/docs/configuration/site-level-settings#colors-configuration) | テーマ | アクセントカラーと背景色 |
+| [`typography`](/learn/docs/configuration/site-level-settings#typography-configuration) | テーマ | 本文、見出し、コードのフォント |
+| [`layout`](/learn/docs/configuration/site-level-settings#layout-configuration) | テーマ | サイドバーの幅、コンテンツの幅、タブと検索バーの配置 |
+| [`theme`](/learn/docs/configuration/site-level-settings#theme-configuration) | テーマ | ライト/ダークモードのデフォルト |
+| [`settings`](/learn/docs/configuration/site-level-settings#settings-configuration) | テーマ | 表示設定 |
+| [`integrations`](/learn/docs/configuration/site-level-settings#integrations-configuration) | テーマ | アナリティクスとトラッキング |
+| [`css`](/learn/docs/customization/custom-css-js) | テーマ | カスタムスタイルシート |
+| [`js`](/learn/docs/customization/custom-css-js) | テーマ | カスタムスクリプト |
+| [`header`](/learn/docs/configuration/site-level-settings#header) | テーマ | カスタムヘッダーコンポーネント |
+| [`footer`](/learn/docs/configuration/site-level-settings#footer) | テーマ | カスタムフッターコンポーネント |
+| [`navbar-links`](/learn/docs/configuration/site-level-settings#navbar-links-configuration) | テーマ | トップナビゲーションのリンク |
+| [`footer-links`](/learn/docs/configuration/site-level-settings#footer-links-configuration) | テーマ | フッターナビゲーションのリンク |
+| [`ai-search`](/learn/docs/configuration/site-level-settings#ask-fern-configuration) | テーマ | AI 検索の設定 |
+| [`announcement`](/learn/docs/customization/announcement-banner) | テーマ | お知らせバナー |
+| [`metadata`](/learn/docs/configuration/site-level-settings#seo-metadata-configuration) | テーマ | SEO メタデータ |
+| [`navigation`](/learn/docs/configuration/navigation) | 子リポジトリ | タブ、セクション、ページ |
+| [`apis`](/learn/docs/api-references/overview) | 子リポジトリ | API リファレンス |
+| [`redirects`](/learn/docs/configuration/site-level-settings#redirects-configuration) | 子リポジトリ | リダイレクト |
+| [`versions`](/learn/docs/configuration/versions) | 子リポジトリ | バージョン |
+| [`instances`](/learn/docs/configuration/site-level-settings#instances-configuration) | 子リポジトリ | ドメインと URL |
+</StickyTable>
+
+## テーマを更新する
+
+テーマを更新するには、コントロールリポジトリの `docs.yml` に変更を加え、再エクスポートし、同じ名前で再アップロードします。次回子リポジトリが公開される際に、更新されたテーマが自動的に取り込まれます。
+
+```bash
+fern docs theme export
+fern docs theme upload --name my-theme
+```
+
+各子リポジトリが再度公開されるのを待たずに更新を適用するには、[`fern docs theme rebuild`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-theme-rebuild) を実行します。このコマンドは、古いバージョンのテーマでビルドされた組織内のすべてのサイトを、そのサイトの最後の公開時のコンテンツを使用して再ビルドします。実行には組織の管理者権限が必要です。
+
+```bash
+fern docs theme rebuild --name my-theme --dry-run
+fern docs theme rebuild --name my-theme
+```
+
+## アップロードの権限
+
+テーマのアップロードまたは削除には、[`fern login`](/learn/cli-api-reference/cli-reference/general-commands#fern-login) でログインした組織の管理者、または組織の `FERN_TOKEN` が必要です。テーマの一覧表示には組織のメンバーであることが必要です。テーマを参照する子リポジトリの公開には、追加のロールは必要ありません。
+
+権限はリポジトリではなく、ユーザーまたはトークンに適用されます。管理者としてログインしている、または組織の `FERN_TOKEN` を持つリポジトリであれば、公開に同じトークンを使用する子リポジトリを含め、どのリポジトリからでもテーマをアップロードできます。テーマの変更をコントロールリポジトリに限定するには、`fern docs theme upload` をそのリポジトリの CI からのみ実行し、組織の管理者の数を制限してください。
+
+1つのリポジトリから複数のテーマをアップロードできます。`fern docs theme upload` は常に `fern/theme/` を読み取るため、別の `--name` でアップロードするたびに、事前にそのディレクトリの内容を（`fern docs theme export` または `fern docs theme download` で）置き換えてください。
+
+## セルフホストサイト
+
+[セルフホスト](/learn/docs/self-hosted/set-up#vendor-a-global-theme)のコンテナは Fern のレジストリにアクセスできないため、[`fern docs theme download`](/learn/cli-api-reference/cli-reference/docs-commands#fern-docs-theme-download) でイメージに組み込んだテーマのコピーから `global-theme` を解決します。

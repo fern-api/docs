@@ -1,0 +1,368 @@
+---
+title: リバースプロキシの設定
+description: Fern docs をドメインのサブパスから配信するためのリバースプロキシを設定します。ルーティングとキャッシュに関するプロバイダー別の手順も記載しています。
+---
+
+Fern docs を `mydomain.com/docs` のような[サブパス](/learn/docs/preview-publish/setting-up-your-domain)でホストする場合、インフラストラクチャでそのパスへのリクエストを Fern のオリジンにプロキシする必要があります。サブドメイン構成(`docs.mydomain.com`)では代わりに CNAME レコードを使用するため、リバースプロキシは不要です。Fern がホストするドメインの一部を自社のアプリから配信したい場合は、[リモートパス](/learn/docs/preview-publish/remote-paths)を使用してください。
+
+## 仕組み
+
+正しく動作するリバースプロキシは、次の 2 つを行います。
+
+1. **リクエストのルーティング**: サブパスへのリクエストを、元のパスを保持したまま `app.buildwithfern.com` にある Fern のオリジンへルーティングします。`x-fern-host` ヘッダーにより、Fern はどの docs サイトを配信すべきかを判断します。
+2. **キャッシュの無効化**: HTML レスポンスをキャッシュしないようにし、訪問者が常に最新のデプロイを受け取れるようにします。
+
+プロキシされるすべてのリクエストには、次の 2 つのヘッダーが必要です。
+
+| ヘッダー | 値 | 目的 |
+|---|---|---|
+| `x-fern-host` | サブパスを含まないドメイン(例: `mydomain.com`。`mydomain.com/docs` ではありません) | Fern にどの docs サイトを配信するかを伝えます |
+| `Host` | `app.buildwithfern.com` | リクエストを Fern のオリジンにルーティングします |
+
+Fern のオリジンへの TLS 接続では、SNI サーバー名として `app.buildwithfern.com` も送信する必要があります。オリジンは SNI のないハンドシェイクを拒否し、多くのプロキシではこれが `502 Bad Gateway` として報告されます。オリジンの IP アドレスは時間とともに変わるため、IP アドレスを固定せず、DNS を通じて `app.buildwithfern.com` を解決するようにプロキシを設定してください。
+
+Fern は HTML レスポンスに `Cache-Control: public, max-age=0, must-revalidate` を設定しており、ほとんどのプロバイダーはこれをデフォルトで尊重します。お使いのプロバイダーがオリジンのキャッシュヘッダーを上書きしたり、独自の有効期限(TTL)を適用したりする場合は、プロキシ対象のパスのキャッシュを明示的に無効にしてください。
+
+<Warning>
+Fern の HTML レスポンスをキャッシュしないでください。キャッシュされた HTML は、すでに存在しない古いデプロイの JavaScript や CSS を参照するため、ページの読み込みに失敗します。静的アセット(JavaScript、CSS、フォント)はコンテンツハッシュ付きの URL を持ち、`Cache-Control: public, max-age=31536000, immutable` で配信されるため、キャッシュしても問題ありません。
+</Warning>
+
+## プロバイダーの設定
+
+
+<AccordionGroup>
+<Accordion title="Cloudflare Workers">
+
+<Steps>
+<Step title="Worker を作成する">
+
+docs のサブパスへのリクエストをインターセプトし、Fern にプロキシする [Cloudflare Worker](https://developers.cloudflare.com/workers/) を作成します。
+
+```js
+const SUBPATH = "/docs";
+const FERN_HOST = "mydomain.com";
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+
+    if (
+      url.pathname !== SUBPATH &&
+      !url.pathname.startsWith(`${SUBPATH}/`)
+    ) {
+      return new Response("Not found", { status: 404 });
+    }
+
+    const upstreamUrl = new URL(request.url);
+    upstreamUrl.protocol = "https:";
+    upstreamUrl.hostname = "app.buildwithfern.com";
+    upstreamUrl.port = "";
+
+    const proxiedRequest = new Request(upstreamUrl, request);
+    proxiedRequest.headers.set("x-fern-host", FERN_HOST);
+
+    const response = await fetch(proxiedRequest, { redirect: "manual" });
+
+    if (isRedirect(response)) {
+      const location = response.headers.get("Location");
+      if (location) {
+        const redirectUrl = new URL(location, request.url);
+        if (redirectUrl.hostname === url.hostname) {
+          redirectUrl.hostname = "app.buildwithfern.com";
+          const redirectReq = new Request(redirectUrl, request);
+          redirectReq.headers.set("x-fern-host", FERN_HOST);
+          return fetch(redirectReq);
+        }
+      }
+    }
+
+    return response;
+  },
+};
+
+function isRedirect(response) {
+  return [301, 302, 303, 307, 308].includes(response.status);
+}
+```
+
+`SUBPATH` と `FERN_HOST` を、お使いのサブパスとサブパスを含まないドメインに置き換えてください。
+</Step>
+<Step title="Worker をルートにアタッチする">
+
+Cloudflare ダッシュボードの **Workers Routes** で、`mydomain.com/docs/*` のようなルートパターンに Worker をアタッチします。
+</Step>
+<Step title="競合するキャッシュルールを確認する">
+
+Worker は Fern の `Cache-Control` ヘッダーを転送するため、キャッシュは自動的に正しく動作します。Cloudflare ダッシュボードで、`/docs*` に対して「Cache Level: Cache Everything」を設定している Page Rule や Cache Rule がないことを確認してください。存在する場合は、削除するか「Cache Level: Bypass」で上書きしてください。
+</Step>
+</Steps>
+</Accordion>
+
+<Accordion title="AWS CloudFront">
+
+<Steps>
+<Step title="Fern のオリジンを追加する">
+
+CloudFront ディストリビューションで **Origins** に移動し、新しいオリジンを作成します。
+
+| 設定 | 値 |
+|---|---|
+| **Origin domain** | `app.buildwithfern.com` |
+| **Protocol** | HTTPS only |
+| **HTTPS port** | 443 |
+| **Minimum origin SSL protocol** | TLSv1.2 |
+
+**Add custom header** で、次を追加します。
+
+| ヘッダー名 | 値 |
+|---|---|
+| `x-fern-host` | `mydomain.com` |
+
+`mydomain.com` を、サブパスを含まないお使いのドメインに置き換えてください。
+</Step>
+<Step title="docs パス用のキャッシュビヘイビアを作成する">
+
+**Behaviors** に移動し、新しいビヘイビアを作成します。
+
+| 設定 | 値 |
+|---|---|
+| **Path pattern** | `/docs*` |
+| **Origin** | 先ほど作成した Fern のオリジン |
+| **Viewer protocol policy** | Redirect HTTP to HTTPS |
+| **Cache policy** | `CachingDisabled`(AWS マネージド) |
+| **Origin request policy** | `AllViewerExceptHostHeader`(AWS マネージド) |
+
+`AllViewerExceptHostHeader` は、ビューアーのすべてのヘッダー、クエリ文字列、Cookie をオリジンに転送しつつ、CloudFront が `Host` ヘッダーを `app.buildwithfern.com` に設定できるようにします。これは必須です。Fern のオリジンはルーティングに `Host` ヘッダーを使用し、認識できないホストのリクエストを拒否します。
+
+<Warning>
+`AllViewer` オリジンリクエストポリシーは使用しないでください。オリジンのホストではなく、ビューアーの `Host` ヘッダー(お使いのドメイン)が転送されるため、Fern のオリジンがエラーを返したり、HTML ではなく生の React Server Component ペイロードを返したりします。
+</Warning>
+</Step>
+<Step title="ビヘイビアの順序を確認する">
+
+CloudFront はビヘイビアを順番に評価します。docs へのリクエストがプライマリサイトではなく Fern のオリジンにルーティングされるよう、`/docs*` のビヘイビアがデフォルト(`*`)のビヘイビアより**上**にあることを確認してください。
+</Step>
+</Steps>
+
+<Warning>
+CloudFront は `CDN-Cache-Control` と `Surrogate-Control` を無視し、標準の `Cache-Control` ヘッダーのみを読み取ります。`CachingDisabled` の代わりにカスタムキャッシュポリシーを使用する場合は、デフォルト、最小、最大の TTL をすべて `0` に設定してください。デフォルト TTL が 0 以外の場合、Fern の `Cache-Control: max-age=0` ディレクティブに関係なく HTML レスポンスがキャッシュされ、古いコンテンツやエラーの原因となることがあります。
+</Warning>
+</Accordion>
+
+<Accordion title="Netlify">
+
+<Steps>
+<Step title="リライトルールを追加する">
+
+`netlify.toml`(または `_redirects`)に次を追加します。
+
+```toml netlify.toml
+[[redirects]]
+  from = "/docs/*"
+  to = "https://app.buildwithfern.com/docs/:splat"
+  status = 200
+  force = true
+
+  [redirects.headers]
+    x-fern-host = "mydomain.com"
+```
+</Step>
+<Step title="docs パスのレート制限を無効にする">
+
+Fern は、同時リクエストでページキャッシュをウォームアップすることで docs サイトを再検証します。Netlify の[トラフィックルール](https://docs.netlify.com/manage/security/secure-access-to-sites/traffic-rules/)はこれを不正なトラフィックと解釈してリクエストをブロックすることがあり、その結果、再検証が失敗します。
+
+Netlify ダッシュボードの **Security** > **Traffic rules** でレート制限を有効にしている場合は、docs のサブパス(`/docs/*`)をレート制限の対象から除外するルールを追加してください。
+
+</Step>
+<Step title="プロキシのタイムアウトを確認する">
+
+Fern の再検証エンドポイントは、ページキャッシュをウォームアップしている間、長時間のレスポンスをストリーミングします。Netlify は[プロキシのリライトリクエストを 26 秒に制限](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/#limitations)しており、数百ページを超えるサイトではウォームアップが完了する前にストリームが終了することがあります。
+
+再検証が「terminated」ステータスで繰り返し失敗する場合は、このタイムアウトが原因である可能性が高いです。[Netlify サポート](https://www.netlify.com/support/)に連絡してサイトのタイムアウトの延長を依頼するか、代替のウォームアップ方法について [Fern サポート](mailto:support@buildwithfern.com)にお問い合わせください。
+
+</Step>
+</Steps>
+
+<Note>
+`status = 200` の Netlify リライトはリバースプロキシとして機能します。訪問者のブラウザにはお使いのドメインが表示され、コンテンツは Fern から配信されます。Netlify はオリジンの `Cache-Control` ヘッダーを尊重するため、キャッシュに関する追加設定は不要です。
+</Note>
+</Accordion>
+
+<Accordion title="Vercel">
+
+<Steps>
+<Step title="transform 付きのルートを追加する">
+
+[transform ルール付きのルート](https://vercel.com/changelog/transform-rules-are-now-available-in-vercel-json)を使用して、パスの書き換えと `x-fern-host` の設定を一度に行います。
+
+```json vercel.json
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
+    {
+      "src": "/docs(/.*)?",
+      "dest": "https://app.buildwithfern.com/docs$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-fern-host" },
+          "args": "mydomain.com"
+        }
+      ]
+    }
+  ]
+}
+```
+</Step>
+</Steps>
+
+<Note>
+Vercel はリライト先に対してオリジンの `Cache-Control` ヘッダーを尊重するため、キャッシュに関する追加設定は不要です。
+</Note>
+</Accordion>
+
+<Accordion title="Nginx">
+
+<Steps>
+<Step title="`location` ブロックを追加する">
+
+```nginx
+# Re-resolve Fern's origin instead of caching its IP addresses at startup
+resolver 1.1.1.1 8.8.8.8 valid=60s;
+
+location /docs {
+    set $fern_origin app.buildwithfern.com;
+    proxy_pass https://$fern_origin;
+    proxy_set_header Host $fern_origin;
+    proxy_set_header x-fern-host mydomain.com;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Send SNI on the upstream TLS handshake (off by default in nginx)
+    proxy_ssl_server_name on;
+    proxy_ssl_name $fern_origin;
+
+    # Prevent encoding issues with Brotli responses
+    proxy_set_header Accept-Encoding "gzip, deflate";
+
+    # Do not cache HTML
+    proxy_no_cache 1;
+    proxy_cache_bypass 1;
+    add_header Cache-Control "public, max-age=0, must-revalidate" always;
+}
+```
+
+Nginx は `proxy_ssl_server_name` が `on` でない限りアップストリームに SNI を送信しません。SNI がない場合、すべてのリクエストが `502 Bad Gateway` を返し、エラーログに `SSL_do_handshake() failed` が記録されます。`proxy_pass` を変数から設定すると、nginx は `resolver` を通じてリクエスト時にオリジンを解決します。リテラルのホスト名を使用すると、nginx は起動時に一度だけ解決し、リロードするまでその IP アドレスを保持します。アウトバウンドの DNS が制限されている場合は、`1.1.1.1 8.8.8.8` をお使いの DNS リゾルバーに置き換えてください。
+</Step>
+</Steps>
+
+<Warning>
+Nginx は [Brotli](https://github.com/google/brotli) の展開をネイティブにサポートしていません。上記の `Accept-Encoding` の上書きにより、Fern のデフォルトである Brotli 圧縮レスポンスが原因で発生する HTTP/2 の転送エラーを防ぎます。
+</Warning>
+</Accordion>
+
+<Accordion title="Akamai">
+
+<Steps>
+<Step title="ルーティングルールを追加する">
+
+**Site Delivery** または **Ion** プロパティで、パス `/docs*` に一致するルールを追加します。
+
+- **Origin Server**: `app.buildwithfern.com`
+- **Forward Host Header**: Origin Hostname
+- **Use SNI TLS Extension**: On
+
+**Modify Outgoing Request Header** ビヘイビアを追加します。
+
+| アクション | ヘッダー名 | 値 |
+|---|---|---|
+| Add | `x-fern-host` | `mydomain.com` |
+</Step>
+<Step title="ルールでキャッシュを無効にする">
+
+同じルールに **Caching** ビヘイビアを追加します。
+
+| 設定 | 値 |
+|---|---|
+| Caching Option | No Store |
+
+または、**Honor Origin Cache-Control** を **Yes** に設定して、Akamai が Fern の `Cache-Control: public, max-age=0, must-revalidate` ヘッダーを尊重するようにします。
+</Step>
+</Steps>
+</Accordion>
+
+<Accordion title="Caddy">
+
+<Steps>
+<Step title="Caddyfile に追加する">
+
+```caddyfile
+mydomain.com {
+    handle /docs* {
+        reverse_proxy https://app.buildwithfern.com {
+            header_up Host app.buildwithfern.com
+            header_up x-fern-host mydomain.com
+        }
+    }
+}
+```
+</Step>
+</Steps>
+
+<Note>
+Caddy はデフォルトでレスポンスをキャッシュしないため、`cache` ディレクティブや外部モジュールで明示的にキャッシュを有効にしていない限り、キャッシュに関する追加設定は不要です。
+</Note>
+</Accordion>
+</AccordionGroup>
+
+## 設定を確認する
+
+本番のサブパスに対して、次のチェックを実行します。
+
+```bash
+# Confirm the page returns HTML (not an error or RSC payload)
+curl -sI https://mydomain.com/docs | grep -i content-type
+# Expected: content-type: text/html; charset=utf-8
+
+# Verify Cache-Control on the HTML response
+curl -sI https://mydomain.com/docs | grep -i cache-control
+# Expected: cache-control: public, max-age=0, must-revalidate
+
+# Verify the page is not cached by your proxy (age should be 0 or absent)
+curl -sI https://mydomain.com/docs | grep -i "^age:"
+```
+
+`content-type` が `text/html` ではなく `text/x-component` の場合、プロキシがビューアーの `Host` ヘッダーを Fern のオリジンに転送しています。オリジンに送信される `Host` ヘッダーが `app.buildwithfern.com` であることを確認してください。
+
+プロキシが `502 Bad Gateway` を返し、そのログにアップストリームとの TLS ハンドシェイクの失敗が記録されている場合、プロキシが SNI を送信していません。アップストリーム接続で SNI を有効にしてください(nginx では `proxy_ssl_server_name on`)。
+
+`age` ヘッダーが存在し、かつ 0 以外の場合、プロキシがキャッシュされたレスポンスを返しています。プロバイダーの設定を見直し、HTML のキャッシュが無効になっていることを確認してください。
+
+<llms-only>
+
+## Frequently Asked Questions
+
+### When do I need a reverse proxy for Fern Docs?
+You need a reverse proxy when you host Fern Docs on a subpath of your domain (e.g. `mydomain.com/docs`). Subdomain setups (e.g. `docs.mydomain.com`) use a CNAME record instead and do not require a reverse proxy.
+
+### Which reverse proxy providers does Fern support?
+Fern provides configuration guides for Cloudflare Workers, AWS CloudFront, Netlify, Vercel, Nginx, Akamai, and Caddy.
+
+### What headers does my reverse proxy need to send to Fern?
+Every proxied request must include two headers: `x-fern-host` set to your bare domain (e.g. `mydomain.com`) and `Host` set to `app.buildwithfern.com`. The `x-fern-host` header tells Fern which docs site to serve.
+
+### Why does my reverse proxy return 502 Bad Gateway?
+Fern's origin requires TLS SNI. A proxy that connects to `app.buildwithfern.com` without sending `app.buildwithfern.com` as the SNI server name fails the TLS handshake and returns `502`. In nginx, set `proxy_ssl_server_name on` and `proxy_ssl_name app.buildwithfern.com`. The origin's IP addresses also change, so the proxy must resolve `app.buildwithfern.com` through DNS (in nginx, use a `resolver` and a variable in `proxy_pass`) instead of pinning IPs.
+
+### Should I cache HTML responses from Fern in my reverse proxy?
+No. You must not cache HTML responses. Fern sets `Cache-Control: public, max-age=0, must-revalidate` on HTML pages. Caching HTML causes pages to reference JavaScript and CSS from older deployments that no longer exist, breaking the site.
+
+### How do I verify my reverse proxy is configured correctly?
+Run `curl -sI https://mydomain.com/docs | grep -i content-type` and confirm the response is `text/html`. If you see `text/x-component`, your proxy is forwarding the wrong `Host` header. Also check that the `age` header is absent or zero to confirm HTML is not being cached.
+
+### Why does my Fern docs subpath return raw component data instead of HTML?
+This happens when your reverse proxy forwards the viewer's `Host` header to Fern's origin instead of setting it to `app.buildwithfern.com`. Fern's origin uses the `Host` header for routing and returns raw React Server Component payloads when it receives an unrecognized host.
+
+</llms-only>

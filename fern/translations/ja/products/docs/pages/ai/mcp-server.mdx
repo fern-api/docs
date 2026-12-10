@@ -1,0 +1,157 @@
+---
+title: サイト向け MCP サーバー
+description: 読者の AI クライアントに、ドキュメントサイトの内容をもとに製品に関する質問へ回答する MCP サーバーを提供します。
+---
+
+Fern は、[Ask Fern](/learn/docs/ai-features/ask-fern/overview) が有効なすべてのドキュメントサイトに対して、本番環境で利用できる [Model Context Protocol (MCP)](https://modelcontextprotocol.io) サーバーを自動的に生成し、ホスティングします。このサーバーは、Claude Code、Cursor、Windsurf などの AI クライアントを外部データソースとしてドキュメントに接続します。これにより、読者は開発環境内で製品に関する回答をすぐに得られます。
+
+これは読者が接続するサーバーであり、あなたのコンテンツを提供します。サイトの構築中に、独自のエージェントから Fern の製品ドキュメントや組織の Fern データを参照したい場合は、[Fern の MCP サーバー](/learn/docs/ai-features/fern-mcp-servers)を使用してください。API を呼び出すツールをエージェントに提供したい場合は、[MCP Generator](/learn/mcp-generator/get-started/quickstart) で生成できます。
+
+MCP サーバーは `your-documentation-site.com/_mcp/server` で利用できます。たとえば、このサイトの MCP サーバーは [https://buildwithfern.com/learn/_mcp/server](https://buildwithfern.com/learn/_mcp/server) にあります。
+
+## 仕組み
+
+このサーバーは、[Ask Fern](/learn/docs/ai-features/ask-fern/overview) と同じ Retrieval Augmented Generation (RAG) パイプラインを使用して、ドキュメントサイトに関する質問に回答する単一のツールを公開します。クエリはキーワードベースではなくセマンティックに処理されます。このツールはインデックス化されたコンテンツを検索し、生の結果の一覧ではなく、統合された回答を返します。
+
+MCP サーバー経由で送信される各メッセージは、内部で Ask Fern を実行し、Ask Fern のクエリと同様に 2 [AI クレジット](/learn/docs/ai-features/overview#ai-credits)を消費します。
+
+## セルフホストコンテナ
+
+[セルフホスト](/learn/docs/self-hosted/overview)コンテナも `/_mcp/server` を提供しますが、Ask Fern や AI クレジットは使用しません。セルフホストサーバーは RAG パイプラインの代わりに、次の 2 つのツールを公開します。
+
+- **`searchDocs`** は、コンテナに組み込まれた検索インデックスに対してキーワード検索を実行し、統合された回答ではなく、一致するページを返します。
+- **`fetchPage`** は、ページの [Markdown](/learn/docs/ai-features/markdown) を返します。
+
+どちらのツールも、ブラウザからのリクエストと同じアクセス制御を適用します。結果は、呼び出し元のロールと認証情報（[`FERN_TOKEN` ヘッダー](#認証付きサイト)を含む）に基づいて、その呼び出し元が開けるページに対してのみ返されます。`mcp: false` を設定すると、セルフホストコンテナでも[サーバーが無効化](#mcp-サーバーを無効にする)されます。
+
+## MCP サーバーに接続する
+
+Claude Code と Cursor については、[ページアクション](/learn/docs/configuration/site-level-settings#page-actions-configuration)ボタンを使って、ワンクリックで接続できます。
+
+- **Connect Claude Code to these docs** は、ドキュメントサイトの MCP サーバーを登録するための `claude mcp add` コマンドをクリップボードにコピーします。
+- **Connect Cursor to these docs** は、ドキュメントサイトの MCP サーバー URL があらかじめ入力された状態で Cursor を開き、ワンクリックでインストールできるようにします。
+
+どちらのボタンも、Ask Fern が有効なサイトではデフォルトで有効になっています。
+
+<Frame>
+  <video
+      src="assets/cursor-mcp.mp4"
+      autoPlay
+      loop
+      playsInline
+      muted
+      alt="ページアクションから Cursor に MCP を追加する"
+  >
+  </video>
+</Frame>
+
+その他のクライアント（Claude Desktop、Windsurf、VS Code など）は、サーバー URL を直接指定して接続します。`your-documentation-site.com/_mcp/server` を MCP の設定に追加してください。CLI クライアントの場合は、次のようになります。
+
+```bash
+claude mcp add --transport http \
+  fern_mcp_docs.example.com https://docs.example.com/_mcp/server
+```
+
+## 認証付きサイト
+
+[認証](/learn/docs/authentication/overview)が有効なサイトでは、サインインしていないクライアントは、公開されているコンテンツ（ある場合）とサインイン方法の案内のみを取得できます。サインイン済みのクライアントは、ユーザーの[ロール](/learn/docs/authentication/features/rbac)に基づいて、そのユーザーがブラウザで開けるのと同じページを取得できます。
+
+### MCP クライアントからサインインする
+
+OAuth サインインに対応した MCP クライアントは、サイト独自のログインを通じてサインインできます。サインインは次のサイトで利用できます。
+
+- [SSO](/learn/docs/authentication/setup/sso) サイト：追加の設定は不要です。
+- [パスワード](/learn/docs/authentication/setup/password-protection)、[JWT](/learn/docs/authentication/setup/jwt)、[OAuth](/learn/docs/authentication/setup/oauth) サイト：`mcp-auth` を `true` に設定し、Fern CLI 5.221.0 以降で公開した後に利用できます。
+
+```yaml docs.yml
+page-actions:
+  options:
+    mcp-auth: true
+```
+
+サインインするには、ユーザーがクライアントでそのサーバーの **Sign in** または **Authenticate** オプションを選択するか、クライアントを `your-documentation-site.com/_mcp/server?sign_in=true` に接続します。クライアントがブラウザでサイトのログインページを開き、その後、アクセスを自動的に更新します。サインインは最大 30 日間有効ですが、サイト自体のログインセッションより長くなることはありません。ロールの変更は、ユーザーが次回サインインしたときに反映されます。
+
+OAuth サイトでは、プロバイダーのアクセストークンにクレームとしてロールが含まれている場合にのみ、ユーザーにロールが付与されます。[カスタムクレームを追加する](/learn/docs/authentication/setup/oauth#add-a-custom-claim)を参照してください。
+
+### トークンを手動で渡す
+
+OAuth サインインに対応していないクライアントやスクリプトでは、代わりに有効な JWT を含む `FERN_TOKEN` ヘッダーを指定できます。
+
+<Steps>
+<Step title="トークンを取得する">
+
+認証情報を JWT に交換します。使用するエンドポイントは、サイトがユーザーを認証する方法によって異なります。
+
+<Tabs>
+  <Tab title="API キー (JWT / OAuth)">
+    [get-jwt エンドポイント](/learn/docs/fern-api-reference/get-jwt)を使用して、[Fern API キー](/learn/cli-api-reference/cli-reference/general-commands#fern-token)を JWT に交換します。
+
+    ```bash
+    curl https://docs.example.com/api/fern-docs/get-jwt \
+      -H "FERN_API_KEY: $FERN_TOKEN"
+    # → { "fern_token": "eyJ...", "roles": [] }
+    ```
+  </Tab>
+  <Tab title="パスワード保護">
+    サイトのパスワードを JWT に交換します。
+
+    ```bash
+    curl -s -D - https://docs.example.com/api/fern-docs/auth/password \
+      -H "Content-Type: application/json" \
+      -d '{"password": "your-site-password"}'
+    ```
+
+    レスポンスの `Set-Cookie` ヘッダーから `fern_token` の値を取り出します。
+  </Tab>
+</Tabs>
+</Step>
+
+<Step title="MCP クライアントを設定する">
+
+[ページアクション](/learn/docs/configuration/site-level-settings#page-actions-configuration)ボタンでは認証情報を渡せないため、サーバーは手動で登録します。そのうえで、JWT を `FERN_TOKEN` ヘッダーとして追加します。Claude Code の場合は次のとおりです。
+
+```bash
+claude mcp add --transport http \
+  --header "FERN_TOKEN: <jwt>" \
+  fern_mcp_docs.example.com https://docs.example.com/_mcp/server
+```
+
+Cursor、VS Code、その他のクライアントでは、クライアントがカスタムヘッダーに対応している場合、MCP サーバー設定の `headers` フィールドに `FERN_TOKEN: <jwt>` を追加します。
+</Step>
+</Steps>
+
+<Note>
+  JWT には有効期限があります。トークンの期限が切れたら、トークンの交換を再実行してください。手動で渡したトークンは自動的に更新されません。
+</Note>
+
+## テストおよび評価のトラフィックを分析から除外する
+
+デフォルトでは、MCP サーバー経由のすべてのリクエストが、[Ask Fern の分析ダッシュボード](/learn/docs/ai-features/ask-fern/overview)に会話として記録されます。サーバーを呼び出す自動テストや評価（eval）も実際のユーザーのクエリと一緒に記録されるため、データに偏りが生じる可能性があります。
+
+リクエストを記録しないようにするには、MCP の HTTP リクエストにヘッダー `x-fern-skip-save-query: true`（または `x-fern-skip-save-query: 1`）を含めます。リクエストには通常どおり回答が返され、AI クレジットも消費されます。スキップされるのは分析への記録のみです。
+
+Claude Code では、`--header` でヘッダーを渡します。
+
+```bash
+claude mcp add --transport http \
+  --header "x-fern-skip-save-query: true" \
+  fern_mcp_docs.example.com https://docs.example.com/_mcp/server
+```
+
+## MCP サーバーを無効にする
+
+サーバーを完全にオフにするには、[`page-actions` の設定](/learn/docs/configuration/site-level-settings#page-actionsoptionsmcp)で `mcp` を `false` に設定します。
+
+```yaml docs.yml
+page-actions:
+  options:
+    mcp: false
+```
+
+これは、認証されていないエージェントが MCP エンドポイントを検出できても、そのコンテンツを読み取れない[認証付きサイト](/learn/docs/authentication/overview)で特に便利です。サーバーを無効にすると、エンドポイントは 404 を返し、接続ボタンは非表示になり、エージェントが `llms.txt` やエージェントプロンプトを通じてサーバーを検出することもなくなります。
+
+サーバーは Ask Fern を通じて回答するため、Ask Fern が無効なサイトでもオフになります。この場合、エンドポイントは 404 を返し、エージェントにはエンドポイントが案内されません。セルフホストコンテナは Ask Fern なしでサーバーを提供するため、影響を受けません。
+
+## エージェントがドキュメントにアクセスするその他の方法
+
+エージェントは、HTTP 経由でドキュメントを直接取得することもできます。Fern は、[ページごとの URL と `llms.txt`](/learn/docs/ai-features/markdown) を通じて、認証付きサイトを含め、クリーンな Markdown を提供します。

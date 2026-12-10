@@ -1,0 +1,81 @@
+---
+title: Publish with GitHub OIDC
+description: Publish Fern docs from GitHub Actions without a stored FERN_TOKEN secret using OpenID Connect (OIDC).
+---
+
+`fern generate --docs` can publish from GitHub Actions without a stored `FERN_TOKEN` secret. When neither `FERN_TOKEN` nor a saved login is present and the job grants `id-token: write`, the Fern CLI exchanges the run's GitHub OpenID Connect (OIDC) token for a 1-hour organization token scoped to docs publishing.
+
+## Prerequisites
+
+- Fern CLI `5.230.0` or later
+- A repository hosted on `github.com` (GitHub Enterprise Server isn't supported)
+- Organization [Admin](/learn/dashboard/configuration/permissions) access in the [Fern Dashboard](https://dashboard.buildwithfern.com) (API keys can't manage trusted repositories)
+
+## Set up GitHub OIDC
+
+<Steps>
+<Step title="Trust the repository in the Fern Dashboard">
+
+1. Open [Team Settings](https://dashboard.buildwithfern.com) in the Fern Dashboard.
+2. Turn on **Publish docs without a token (OIDC)**.
+3. Select **Pick repositories**, connect GitHub if prompted, choose the repositories allowed to publish docs, and save. Private repositories are supported.
+
+</Step>
+<Step title="Add the GitHub Actions workflow">
+
+Add `permissions` with `id-token: write` and `contents: read` to the publish job, and omit `FERN_TOKEN`:
+
+```yaml .github/workflows/publish-docs.yml
+name: Publish docs
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  publish-docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g fern-api
+      - run: fern generate --docs
+```
+
+The same OIDC authentication works with `--preview` and `--instance` flags on `fern generate --docs`.
+
+</Step>
+<Step title="Remove FERN_TOKEN when migrating">
+
+If your workflow already uses `FERN_TOKEN`, remove the `env: FERN_TOKEN` line from the job so the CLI uses OIDC instead. Once a publish succeeds, delete the `FERN_TOKEN` repository secret in GitHub (**Settings > Secrets and variables > Actions**) if no other workflows use it.
+
+</Step>
+</Steps>
+
+## Restrict which runs can publish
+
+By default, any GitHub Actions run in a trusted repository can publish docs. To limit which runs are accepted, select **Limit runs** next to a repository in **Team Settings > Publish docs without a token (OIDC)**:
+
+- **Branches and tags**: Enter one branch or tag per line (up to 50 entries). A bare name such as `main` matches the branch `refs/heads/main`; write tags in full, such as `refs/tags/v1`. Matching is exact, so wildcards (such as `refs/heads/release/*`) aren't supported. Leave the field empty to allow any branch or tag.
+- **Environments**: Enter one GitHub Actions environment name per line (up to 50 entries), matching the job's `environment:` setting (case-insensitive). Once set, runs without a matching `environment:` can't publish. Leave the field empty to allow any environment or none.
+
+## Security and scope
+
+- **Docs publishing only**: GitHub OIDC applies only to `fern generate --docs` (including `--preview`). Other CLI commands, such as SDK generation and `fern org token`, still require `FERN_TOKEN` or `fern login`.
+- **Credential precedence**: `FERN_TOKEN` and a saved `fern login` session take precedence over OIDC when present.
+- **Immutable repository identity**: Trust is matched on GitHub's numeric repository ID and owner ID rather than the repository name. Renaming a trusted repository preserves trust, and a new repository created with a deleted repository's name doesn't inherit trust.
+- **Revoking access**: Remove a repository or turn off **Publish docs without a token (OIDC)** in **Team Settings**. Removed repositories immediately require a `FERN_TOKEN` secret to publish.
+
+## Troubleshooting
+
+| Error | Cause and fix |
+| --- | --- |
+| `FERN_TOKEN is not set and this GitHub Actions job is not allowed to request an ID token.` | The job is missing `id-token: write`. Add `permissions: { contents: read, id-token: write }` to the job. |
+| `The GitHub repository <owner>/<repo> is not trusted to publish for the organization <org>.` | An organization Admin hasn't trusted the repository. Add it under **Team Settings > Publish docs without a token (OIDC)** in the Fern Dashboard. |
+| `...is trusted to publish for the organization <org>, but not from runs on the ref <ref> / no environment / the environment <env>.` | The run doesn't match the repository's **Limit runs** rules. Update the allowed branches, tags, or environments in **Team Settings**, or set the matching `environment:` on the job. |

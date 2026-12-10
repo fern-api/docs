@@ -1,0 +1,136 @@
+---
+title: サイト内のコンテンツを非表示にする
+description: ページ、セクション、タブ、タブバリアント、バージョン、API エンドポイントをサイドバーや検索結果から非表示にして、表示を制御します。
+---
+
+Fern では、コンテンツの表示を制御する主な方法が 2 つあります。`docs.yml` の `hidden: true` はコンテンツをサイトのサイドバーと検索結果から削除します。ページのフロントマターの `noindex: true` は、ナビゲーションに影響を与えずにページを検索から除外します。
+
+## ページを非表示にする
+
+### 直接 URL でのみアクセス可能にする
+
+`docs.yml` で `hidden: true` を設定すると、ページがサイドバー、検索結果、[llms.txt](/learn/docs/ai-features/llms-txt) から削除されますが、直接リンクではアクセスできます。レビュー担当者にドラフトのドキュメントを共有する場合や、サポートチケットなどの外部ツールからリンクする場合に便利です。`noindex` を併せて設定する必要はありません。`hidden: true` が両方を自動的に処理します。
+
+```yaml title="docs.yml" {4}
+navigation:
+  - section: Introduction
+    contents:
+      - page: My Page
+        path: ./pages/my-page.mdx
+      - page: Hide and Seek
+        hidden: true
+        path: ./pages/hide-and-seek.mdx
+  - api: API Reference
+```
+
+<Card title="実際の動作を確認する" icon="/assets/icons/eye.svg" href="/learn/docs/customization/hidden-page">
+このページはサイドバーと検索エンジンから非表示になっていますが、直接リンクでアクセスできます。
+</Card>
+
+### 検索からのみ除外する
+
+ページのフロントマターで `noindex: true` を設定すると、サイト上では見つけられる状態を保ちながら、検索エンジンと [llms.txt](/learn/docs/ai-features/llms-txt) から除外されます。早期アクセス向けのドキュメントや、ナビゲーションからは見つけてほしいが、検索や AI ツールからは見つけられたくないコンテンツに便利です。
+
+```mdx title="early-access-feature.mdx" {3}
+---
+title: Early access feature
+noindex: true
+---
+```
+
+SEO に関するその他のオプションについては、[SEO メタデータ](/learn/docs/seo/setting-seo-metadata)を参照してください。
+
+## API エンドポイントを非表示にする
+
+`docs.yml` 内のエンドポイントのレイアウト設定で `hidden: true` を設定すると、サイドバーから非表示になります。ページレベルの `hidden` と同様に、非表示のエンドポイントは検索エンジンのインデックスから自動的に除外されるため、`noindex: true` を設定する必要はありません。
+
+```yaml title="docs.yml" {6}
+navigation:
+  - api: API Reference
+    layout:
+      - plants:
+          - endpoint: POST /plants/{plantId}
+            hidden: true
+```
+
+OpenAPI や WebSocket エンドポイントの例を含む詳細な設定については、[エンドポイントの非表示](/learn/docs/api-references/customize-api-reference-layout#hiding-endpoints)を参照してください。
+
+## セクション、タブ、タブバリアント、バージョンを非表示にする
+
+[セクション](/learn/docs/configuration/navigation)、[タブ](/learn/docs/configuration/tabs)、[タブバリアント](/learn/docs/configuration/tabs#tab-variants)、[バージョン](/learn/docs/configuration/versions)全体をナビゲーションから非表示にできます。たとえば、レガシーな API バージョン、社内向けタブ、社内ツールのドキュメントのセクションなどです。
+
+ページやエンドポイントを非表示にする場合とは異なり、セクション、タブ、タブバリアント、バージョンを非表示にすると、そのグループがナビゲーションから削除されるだけです。`hidden` は各ページではなくグループに適用されるため、その中の個々のページは引き続き検索エンジンや AI によってインデックスされます。個々のページも検索結果から除外するには、各ページのフロントマターに `noindex: true` を追加してください。
+
+<Tabs>
+<Tab title="セクション">
+```yaml title="docs.yml" {8}
+navigation:
+  - section: Introduction
+    contents:
+      - page: My Page
+        path: ./pages/my-page.mdx
+  - api: API Reference
+  - section: Hidden Section
+    hidden: true
+    contents:
+      - page: Hide and Seek
+        path: ./pages/hide-and-seek.mdx
+```
+
+<Frame>
+<img src="assets/hidden-section.png" alt="非表示のセクションがあるサイト" />
+</Frame>
+</Tab>
+<Tab title="タブ">
+```yaml title="docs.yml" {3}
+navigation:
+  - tab: api
+    hidden: true
+    layout:
+      - section: API Reference
+        contents:
+          - page: Plant endpoints
+            path: ./pages/plant-endpoints.mdx
+  - tab: help
+    layout:
+      - section: Help center
+        contents:
+          - page: Contact us
+            path: ./pages/contact-us.mdx
+```
+</Tab>
+<Tab title="タブバリアント">
+```yaml title="docs.yml" {5}
+navigation:
+  - tab: help
+    variants:
+      - title: For developers
+        hidden: true
+        layout:
+          - section: Getting started
+            contents:
+              - page: Quick start
+                path: ./pages/dev-quickstart.mdx
+      - title: For product managers
+        layout:
+          - section: Getting started
+            contents:
+              - page: Overview
+                path: ./pages/pm-overview.mdx
+```
+</Tab>
+<Tab title="バージョン">
+```yaml title="docs.yml" {8}
+versions:
+  - display-name: v3
+    path: ./versions/v3.yml
+  - display-name: v2
+    path: ./versions/v2.yml
+  - display-name: v1 (Legacy)
+    path: ./versions/v1.yml
+    hidden: true
+```
+
+<Info>[デフォルトバージョン](/learn/docs/configuration/versions#set-the-default-version)(`default: true` が設定されたバージョン、または `versions` リストの最初のバージョン)は非表示にできません。</Info>
+</Tab>
+</Tabs>

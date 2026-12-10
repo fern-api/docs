@@ -1,0 +1,90 @@
+---
+title: ダッシュボード
+description: セルフホスト型のドキュメントコンテナ内で Fern ドキュメントエディタを実行します。ログインには ID プロバイダーを使用し、変更はプルリクエストとして保存されます。
+---
+
+<Markdown src="/snippets/enterprise-plan.mdx" />
+
+セルフホスト型イメージでは、ドキュメントのドメイン上の `/_dashboard` で [Fern Editor](/learn/docs/writing-content/fern-editor) を提供できます。ダッシュボードはドキュメントと同じコンテナ内で動作し、独自のデータは一切保存しません。
+
+- ログインにはドキュメントの `fern_token` Cookie を使用するため、ユーザーは [認証付きドキュメント](/learn/docs/self-hosted/authentication#basic-token-verification) と同じ ID プロバイダーを通じてサインインします。
+- 各編集セッションはドキュメントリポジトリ内のブランチとして扱われ、保存するとそのブランチに対するドラフトのプルリクエストが作成されます。
+- 未保存の編集内容は、コミットするまでユーザーのブラウザ内に保持されます。
+
+ダッシュボードはプレビュー版であり、有効にしない限りオフになっています。
+
+## 前提条件
+
+- `basic_token_verification` または `oauth2` 認証を使用しているセルフホスト型ドキュメント。パスワードログインと SSO ログインにはロールが含まれないため、ダッシュボードを開くことはできません。
+- GitHub.com のリポジトリにあるドキュメントソース。
+- 対象リポジトリの **Contents** と **Pull requests** に対する読み取りおよび書き込みアクセス権を持つ GitHub のパーソナルアクセストークン。
+
+## ダッシュボードを有効にする
+
+`RUN fern-generate` の前に `FERN_DASHBOARD_ENABLED=true` を設定します。
+
+```dockerfile
+FROM fernenterprise/fern-self-hosted:latest
+
+COPY fern/ /fern/
+
+ENV FERN_AUTH_TYPE="basic_token_verification"
+ENV FERN_AUTH_SECRET="<YOUR SECRET>"
+ENV FERN_AUTH_ISSUER="https://your-issuer.example.com"
+ENV FERN_AUTH_REDIRECT="https://your-login-page.example.com/login"
+
+ENV FERN_DASHBOARD_ENABLED=true
+
+RUN fern-generate
+```
+
+この変数を設定しない場合、`fern-generate` はダッシュボードとそれに必要なサービスをイメージから削除します。これにより、ドキュメントのみのイメージは小さく保たれます。この変数はビルド時に設定する必要があります。コンテナの起動時にのみ設定した場合、コンテナはエラーで終了します。
+
+コンテナの起動時にリポジトリとトークンを渡します。トークンは Dockerfile に記述せず、Kubernetes のシークレットなどのシークレットで管理してください。
+
+```bash
+docker run -p 8080:8080 \
+  -e FERN_DASHBOARD_GIT_URL="https://github.com/your-org/your-docs" \
+  -e FERN_DASHBOARD_GITHUB_TOKEN="<YOUR TOKEN>" \
+  your-docs-image
+```
+
+| 変数 | 設定タイミング | 説明 |
+|---|---|---|
+| `FERN_DASHBOARD_ENABLED` | ビルド時と実行時 | `true` に設定すると、ダッシュボードを保持して起動します。 |
+| `FERN_DASHBOARD_GIT_URL` | 実行時 | `fern/` フォルダを含む GitHub リポジトリです。 |
+| `FERN_DASHBOARD_GITHUB_TOKEN` | 実行時 | そのリポジトリ用のパーソナルアクセストークンです。ダッシュボードはこのリポジトリに対してのみ使用します。設定しない場合、エディタは読み取り専用のプレビューモードで開きます。 |
+
+## ユーザーにアクセス権を付与する
+
+ダッシュボードは、トークンの `fern.roles` クレームに `FERN_EDITOR` または `FERN_ADMIN` が含まれているユーザーを許可します。ログインサーバーで JWT に署名する際に、いずれかのロールを追加してください。
+
+```json
+{
+  "fern": { "roles": ["FERN_EDITOR"] },
+  "iss": "https://your-issuer.example.com",
+  "iat": 1735689600,
+  "exp": 1735776000
+}
+```
+
+どちらのロールも持たないユーザー、または有効なトークンを持たないユーザーは `FERN_AUTH_REDIRECT` にリダイレクトされ、コンテンツは表示されません。ダッシュボードは、ドキュメントと同じシークレットと発行者を使用してトークンを検証します。
+
+## ドキュメントを編集する
+
+`https://<your docs domain>/_dashboard/` を開きます。ダッシュボードにはサイトの Editor タブが表示され、進行中の変更リクエスト (エディタ用ブランチに対するリポジトリのオープンなプルリクエスト) が一覧表示されます。
+
+- **New change request** はブランチを作成し、そのブランチでエディタを開きます。
+- **Commit** は変更をブランチに保存し、「Docs update」というタイトルのドラフトのプルリクエストを作成します。
+- 変更リクエストの **Open** は、どのブラウザからでも、そのブランチから変更リクエストを再度開きます。
+
+プルリクエストは GitHub 上でレビューしてマージしてください。公開サイトは、マージ済みのソースからイメージを再ビルドしてデプロイした時点で更新されます。
+
+## 制限事項
+
+- サポートされているのは、パーソナルアクセストークンを使用した GitHub.com のみです。GitHub Apps、GitHub Enterprise Server、GitLab はサポートされていません。
+- まだプルリクエストがないブランチは、一覧に表示されません。
+- コンテナのレプリカは 1 つだけ実行してください。ダッシュボードはロックとキャッシュをメモリ内に保持します。
+- リポジトリのデフォルトブランチは `main` である必要があります。
+- サイトのロゴとフォントは、エディタ内では読み込まれません。
+- ダッシュボードにより、イメージのサイズが約 470 MB 増加します。

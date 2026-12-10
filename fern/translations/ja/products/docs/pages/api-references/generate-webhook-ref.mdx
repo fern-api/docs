@@ -1,0 +1,107 @@
+---
+title: Webhook リファレンスの生成
+description: Fern Docs を使用して、OpenAPI 仕様から Webhook リファレンスのドキュメントを生成します。
+---
+
+
+Fern は [OpenAPI 仕様](/learn/api-definitions/openapi/endpoints/webhooks)から Webhook リファレンスのドキュメントを生成します。
+
+Fern は次の方法で Webhook をサポートしています。
+- **OpenAPI 3.1 以降**: ネイティブの `webhooks` フィールドと `operationId` を使用します（推奨）
+- **OpenAPI 3.0**: `x-fern-webhook: true` 拡張を使用します
+
+## 設定
+
+<Steps>
+<Step title="プロジェクト構造を設定する">
+
+仕様ファイルを `/fern` ディレクトリに追加します。
+
+</Step>
+<Step title="Webhook リファレンスをナビゲーションに追加する">
+
+`docs.yml` のナビゲーションに `api` 項目を追加し、[`specs` の下に仕様を記載します](/learn/docs/api-references/generate-api-ref#reference-a-spec-directly-from-docsyml)。
+
+```yml docs.yml
+navigation:
+  - api: Webhook Reference
+    specs:
+      - type: openapi
+        path: ./openapi/openapi.yml
+```
+
+または、Webhook 定義を含むフォルダ内の `generators.yml` で仕様を参照します。
+
+```yaml generators.yml
+api:
+  path: openapi/openapi.yml
+```
+
+その後、`specs` を指定せずに `api` 項目を追加し、`api-name` プロパティでそのフォルダを参照します。
+
+```yml docs.yml
+navigation:
+  - api: Webhook Reference
+    api-name: webhooks-v1
+```
+
+サイドバーの Webhook 項目には、デフォルトで HTTP メソッドのバッジ（例: `POST`）が表示されます。エンドポイントでは表示したまま Webhook でのみ非表示にするには、[`layout.hide-webhook-method-badges`](/learn/docs/configuration/site-level-settings#layouthide-webhook-method-badges) を `true` に設定します。
+
+</Step>
+<Step title="レイアウトをカスタマイズする">
+
+設定オプションとレイアウトカスタマイズの一覧については、[API リファレンスのレイアウトをカスタマイズする](/learn/docs/api-references/customize-api-reference-layout)を参照してください。
+
+</Step>
+</Steps>
+
+API 定義から生成された Webhook ドキュメントの実例については、[Webflow の Webhook](https://developers.webflow.com/data/reference/webhooks/events/form-submission)をご覧ください。
+
+### 複数の Webhook リファレンスを含める
+
+ドキュメントに複数の Webhook 定義を含めるには、`api-name` プロパティを使用します。`api-name` は、Webhook 定義を含むフォルダ名に対応します。
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="fern.config.json" />
+    <File name="docs.yml" />
+    <Folder name="payment-webhooks" defaultOpen>
+      <Folder name="openapi" defaultOpen>
+        <File name="openapi.yml" comment="Payment webhook OpenAPI spec" />
+      </Folder>
+      <File name="generators.yml" />
+    </Folder>
+    <Folder name="order-webhooks" defaultOpen>
+      <Folder name="openapi" defaultOpen>
+        <File name="openapi.yml" comment="Order webhook OpenAPI spec" />
+      </Folder>
+      <File name="generators.yml" />
+    </Folder>
+  </Folder>
+</Files>
+
+```yaml title="docs.yml"
+navigation:
+  - api: Payment Webhooks
+    api-name: payment-webhooks
+  - api: Order Webhooks
+    api-name: order-webhooks
+```
+
+### 個々の Webhook イベントを参照する
+
+各 Webhook イベントを個別のページとして表示するには、`layout` で `subpackage_{tag}.{webhook-event-name}` 形式を使用して参照します。
+
+```yaml title="docs.yml"
+navigation:
+  - api: Webhook Reference
+    api-name: webhooks-v1
+    layout:
+      - subpackage_plants.newPlantWebhook
+```
+
+ここで、`{tag}` は最初のタグ（小文字）、`{webhook-event-name}` は Webhook 定義の `operationId` です。
+
+<Note>
+  [Webhook の仕様](/learn/api-definitions/openapi/endpoints/webhooks)に `tags` と `example` プロパティが定義されている必要があります。
+</Note>

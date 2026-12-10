@@ -1,0 +1,172 @@
+---
+title: 概要
+description: Ask Fern は、ドキュメントをインデックス化し、ユーザーがすばやく答えを見つけられるようにする AI 検索機能です。サポートの負担を軽減し、オンボーディングを加速します。
+---
+
+
+Ask Fern は Fern の AI 検索機能で、[Claude 4.6 Sonnet](https://www.anthropic.com/news/claude-sonnet-4-6) と [Claude 4.5 Haiku](https://www.anthropic.com/news/claude-haiku-4-5) を、検索拡張生成（RAG）とともに利用しています。Ask Fern はドキュメントをインデックス化し、エンドユーザーが質問して回答を得られるインターフェースを提供します。回答には、元のページに直接リンクする引用が含まれます。
+
+<Frame caption="Ask Fern はサイドパネルとして表示され、すべての Fern Docs レイアウトで動作し、ユーザーがページ間を移動しても開いたままになります。回答はバージョン、プロダクト、ロールによってフィルタリングされます。">
+  <video
+    style={{ aspectRatio: '16 / 9', width: '100%' }}
+    autoPlay
+    muted
+    loop
+  >
+    <source src="assets/ask-fern-sidebar.mp4" type="video/mp4" />
+  </video>
+</Frame>
+
+## はじめに
+
+<Steps>
+  <Step title="ダッシュボードで有効化する">
+    [Fern Dashboard](https://dashboard.buildwithfern.com/) を開きます。**Settings** タブに移動し、Ask AI カードの **Enable** をクリックします。後で [Ask Fern を無効化](#ask-fern-を無効化する)する場合も、このカードに戻ります。
+
+    <Info>
+      Ask Fern を有効にすると、コンテンツの再インデックスが自動的に実行されます。通常は数分程度ですが、カスタムコンポーネントが多いサイトではさらに時間がかかる場合があります。この処理が完了すると、Ask Fern のサイドパネルがサイトに表示されます。 
+    </Info>
+
+    <Note>
+      [マルチソースサイト](/learn/docs/preview-publish/multi-source-docs)の場合、Ask Fern が単一のサブパスのコンテンツから回答する（階層型）か、ドメイン上のすべてのサブパスから回答する（統合型）かも、ダッシュボードで制御します。
+    </Note>
+  </Step>
+  <Step title="Slack を接続する">
+  Ask Fern を [Slack](/learn/docs/ai-features/ask-fern/slack-app) に接続すると、ユーザーがチャットから直接質問できるようになります。
+  </Step>
+  <Step title="設定をカスタマイズする（任意）">
+  Ask Fern の動作を細かく調整したり、ブランドに合わせて [**Ask AI** ボタンの名前を変更](/learn/docs/configuration/site-level-settings#ai-searchbutton-text)したりできます。
+
+  <CardGroup cols={3}>
+  <Card
+    title="コンテンツソース"
+    icon="/assets/icons/file.svg"
+    href="/learn/docs/ai-features/ask-fern/content-sources"
+  >
+    ドキュメントやウェブサイトを追加します。
+  </Card>
+  <Card
+    title="ガイダンス"
+    icon="/assets/icons/mouse-pointer-click.svg"
+    href="/learn/docs/ai-features/ask-fern/guidance"
+  >
+    センシティブな質問への回答を上書きします。
+  </Card>
+  <Card
+    title="スタンドアロンウィジェット"
+    icon="/assets/icons/search.svg"
+    href="/learn/docs/ai-features/search-widget/overview"
+  >
+    任意の React アプリケーションに Ask Fern を埋め込みます。
+  </Card>
+</CardGroup>
+  </Step>
+</Steps>
+
+## 機能
+
+Ask Fern には、ユーザーがドキュメントをどのように利用しているかを把握し、回答の正確性と信頼性を確保するための組み込みツールが用意されています。
+
+<AccordionGroup>
+<Accordion title="アナリティクス">
+[Fern Dashboard](http://dashboard.buildwithfern.com) で 1 日あたりの会話数を確認したり、個々の会話を詳しく調べたり、CSV にエクスポートしたりできます。各会話には、それぞれの解決判定（**Resolved**、**Unresolved**、またはスコアリング前の **Pending**）と、質問が行われたページ（例：`/plants/watering`）が表示されます。**All**、**Resolved**、**Unresolved** で絞り込むことで、ドキュメントの不足箇所を見つけられます。CSV エクスポートにもこのフィルターが反映されます。
+
+また、ダッシュボードには、過去 1 週間、1 か月、または 1 年間の**解決率**（Ask Fern が引用付きの回答を返した会話の割合）も表示されます。
+
+解決の判定は LLM によって行われます。会話にアシスタントの返信が 1 件以上あり、10 分間アイドル状態になると、バックグラウンドジョブが会話のトランスクリプトをモデルに送信します。ユーザーが質問に対して引用付きの回答を受け取った場合は **Resolved**、アシスタントが会話内のすべてのリクエストに対して引用付きの回答を提供できなかった場合は **Unresolved** と判定されます。まだスコアリングされていない会話は **Pending** と表示され、解決率には含まれません。
+</Accordion>
+<Accordion title="クエリログの保持期間">
+Ask Fern のアナリティクスに使用されるエンドユーザーのクエリは、デフォルトでは無期限に保持されます。スケジュールに従って削除するには、[Fern Dashboard](https://dashboard.buildwithfern.com/) の **Settings** タブに移動し、**Query log retention** カードまでスクロールします。保持期間を 1 日から 3650 日の間で設定してください。その期間より古いクエリは削除され、アナリティクスには表示されなくなります。
+</Accordion>
+<Accordion title="ディープリンク">
+クエリパラメータを使用して、URL から直接 Ask Fern（[例](https://buildwithfern.com/learn/home?searchType=ai&query=custom+header)）や検索ダイアログ（[例](https://buildwithfern.com/learn/home?query=custom+header)）を開くことができます。ヘルプチャットウィジェット、サポートポータル、オンボーディングフローからのリンクに便利です。
+
+<Template
+	data={{
+		PAGE_URL: "buildwithfern.com/learn/home",
+		SEARCH_TYPE: "ai",
+		QUERY1: "custom+header",
+		QUERY2: "custom+header"
+	}}
+	tooltips={{
+		PAGE_URL: (<p>ドキュメントサイト上の任意のページ。</p>),
+		SEARCH_TYPE: (<p><code>ai</code> に設定すると Ask AI パネルが開きます。</p>),
+		QUERY1: (<p>Ask AI に送信するプロンプト（URL エンコード済み）。</p>),
+		QUERY2: (<p>検索語（URL エンコード済み）。</p>)
+	}}
+>
+
+```bash showLineNumbers={false}
+# Open Ask Fern side panel with a prompt
+https://{{PAGE_URL}}?searchType={{SEARCH_TYPE}}&query={{QUERY1}}
+
+# Open search with a query
+https://{{PAGE_URL}}?query={{QUERY2}}
+```
+
+</Template>
+
+| パラメータ | 説明 |
+| --- | --- |
+| `query` | 検索クエリまたはプロンプト（URL エンコード済み）。 |
+| `searchType` | 任意。`ai` に設定すると Ask AI パネルが開きます。省略すると通常の検索が開きます。 |
+</Accordion>
+<Accordion title="ロールベースのアクセス制御">
+Ask Fern は、[ドキュメントに設定されたロールベースのアクセス制御（RBAC）](/learn/docs/authentication/features/rbac)の設定を自動的に尊重します。ユーザーが Ask Fern に質問すると、割り当てられたロールに基づいてアクセス権限のあるドキュメントからのみ回答が返されます。
+
+これは、セクション全体から個々のページ、ページ内の条件付きコンテンツまで、あらゆるレベルで機能します。
+</Accordion>
+<Accordion title="PII のマスキング">
+Ask Fern は、ユーザーの質問に含まれる[構造化された個人を特定できる情報](/learn/docs/configuration/site-level-settings#ask-fern-configuration)（メールアドレス、電話番号、SSN、クレジットカード番号）をマスキングできます。この情報はブラウザ上で秘匿化されるため、Fern に送信されることはありません。
+</Accordion>
+</AccordionGroup>
+
+## プライバシーとデータの取り扱い
+
+各リクエストでは、会話、質問に対して取得されたドキュメントの該当箇所、サイトのドメイン、および設定したシステムプロンプトがモデルに送信されます。検索は閲覧者の[ロール](/learn/docs/authentication/features/rbac)を尊重するため、回答はその閲覧者が読めるコンテンツのみから生成されます。Fern は、アナリティクスのために、Slack で行われた質問を含むエンドユーザーのクエリと回答を保存し、[クエリログの保持期間](#機能)を設定しない限り無期限に保持します。Fern は、お客様のドキュメントコンテンツやエンドユーザーのクエリを AI モデルのトレーニングに使用しません。すべての回答には AI に関する免責事項が付与されており、`ai-search.disclaimer` で[デフォルトの文言を置き換える](/learn/docs/configuration/site-level-settings#ask-fern-configuration)ことができます。
+
+## Ask Fern を無効化する
+
+Ask Fern をオフにするには、[Fern Dashboard](https://dashboard.buildwithfern.com/) を開き、**Settings** タブに移動して、Ask AI カードの **Disable** をクリックします。これにより、AI 検索とサイドパネルがサイトから削除されます。 
+
+<Info>
+  [`ai-search` キー](/learn/docs/configuration/site-level-settings#ask-fern-configuration)は、Ask Fern が有効になった後の設定を行うものです。サイトで Ask Fern をオンにするかどうかを制御するものではありません。
+</Info>
+
+Ask Fern を有効にしたまま、ページアクションボタンだけを非表示にするには、[`ask-ai`](/learn/docs/configuration/site-level-settings#page-actionsoptionsask-ai) を `false` に設定します。
+
+```yaml docs.yml
+page-actions:
+  options:
+    ask-ai: false
+```
+
+<llms-only>
+## Under the hood
+
+Ask Fern uses Retrieval Augmented Generation (RAG) to answer user questions:
+
+1. **Content and code indexing** — Fern processes your documentation pages and Fern-generated SDK code, breaking them into semantic chunks and converting each into a vector embedding stored in a search index.
+2. **Query processing** — When users ask questions, Ask Fern vectorizes the query and retrieves the most relevant chunks. If RBAC is configured, results are filtered by user permissions.
+3. **Response generation** — Ask Fern sends the retrieved chunks as context to Claude 4.6 Sonnet to generate answers with citations. If the initial context isn't sufficient, it performs an additional keyword search.
+
+```mermaid
+sequenceDiagram
+  autonumber
+    participant U as User
+    participant C as /chat Endpoint
+    participant V as Documentation Database
+    participant A as Ask Fern
+
+    U->>C: Submit question via Ask Fern searchbox
+    C->>C: Convert query to vector
+    C->>C: Check user roles (if RBAC enabled)
+    C->>V: Search for relevant chunks
+    V->>C: Return matching documents user can access
+    C->>A: Send query + context
+    A->>V: Perform additional keyword search if needed
+    V->>A: Return additional chunks user can access
+    A->>A: Generate response
+    A->>U: Return answer with citations
+```
+</llms-only>

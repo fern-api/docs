@@ -1,0 +1,229 @@
+---
+title: マルチソースドキュメント
+subtitle: 複数のチームが、それぞれのリポジトリから同じドキュメントサイトに公開できるようにします。
+description: Fern を使用して、独立したチームが一貫したブランディングで共有ドメインに公開できるよう、マルチソースドキュメントを設定する方法を説明します。
+---
+
+<Markdown src="/snippets/enterprise-plan.mdx" />
+
+マルチソースドキュメントでは、1 つのドキュメントサイトをカスタムドメインに公開し、複数のサブパスに分割します。各サブパスはそれぞれ独自のリポジトリをソースとするため、チームは独立して更新を公開でき、共有の[グローバルテーマ](/learn/docs/customization/global-themes)によってサイト全体のブランディングの一貫性が保たれます。
+
+## 仕組み
+
+各リポジトリは、`docs.yml` で共有ドメイン配下の一意のベースパスを宣言します。そのリポジトリから `fern generate --docs` を実行すると、そのサブパスのみが更新され、他のサブパスには影響しません。
+
+この仕組みは、次の 3 つの設定で成り立っています。
+
+1. **`multi-source: true`** を各リポジトリの `docs.yml` のインスタンスに設定し、`url` と `custom-domain` を同じベースパスで終わらせます。
+2. **[グローバルテーマ](/learn/docs/customization/global-themes)** は専用のコントロールリポジトリで管理し、各ソースリポジトリの `docs.yml` から名前で参照します。
+3. **マルチリポジトリ設定**（[Fern Dashboard](https://dashboard.buildwithfern.com) 内）で、ドメインのデフォルトパスと、検索 / Ask AI のスコープを制御します。
+
+たとえば、NVIDIA のドキュメントは複数の独立したリポジトリに分割されており、それぞれが `docs.nvidia.com` 上の独自のサブパスに公開されています。
+
+- [docs.nvidia.com/nvcf](https://docs.nvidia.com/nvcf)
+- [docs.nvidia.com/brev](https://docs.nvidia.com/brev)
+- [docs.nvidia.com/aiperf](https://docs.nvidia.com/aiperf)
+- [docs.nvidia.com/nemo/curator](https://docs.nvidia.com/nemo/curator)
+
+各サブパスは独立して公開されますが、エンドユーザーには 1 つの統一されたサイトとして表示されます。
+
+<Tip>
+  ルートの `docs.nvidia.com` 自体は Fern の設定の外にある別のサイトです。マルチソースが対象とするのはサブパスのみです。Fern で公開するランディングページは任意です（[例](#例-公開中のマルチソースサイト)）。また、2 つだけの場合を含め、サブパスの組み合わせは自由です。
+</Tip>
+
+## マルチソースドキュメントの設定
+
+<Steps>
+
+<Step title="グローバルテーマ用のコントロールリポジトリを作成する">
+
+コントロールリポジトリは、グローバルテーマを保持する専用の Fern プロジェクトです。グローバルテーマには、すべてのソースリポジトリが継承する共通のロゴ、カラー、フォント、レイアウト、サイトレベルの設定が含まれます。これらの設定を `docs.yml` に定義し、テーマをエクスポートしてアップロードします。
+
+```bash
+fern docs theme export
+fern docs theme upload --name my-org-theme
+```
+
+セットアップの詳細な手順とテーマで制御できるフィールドの一覧については、[グローバルテーマ](/learn/docs/customization/global-themes)を参照してください。
+
+</Step>
+
+<Step title="各リポジトリを設定する">
+
+各サブパスには専用のリポジトリがあり（通常は異なるチームが所有します）、ステップ 1 のコントロールリポジトリとは別になります。各リポジトリの `docs.yml` で、次の設定を行います。
+
+- グローバルテーマを名前で参照します: `global-theme: my-org-theme`。
+- `multi-source: true` と、共有ドメイン上の一意のベースパスを指定したインスタンスを宣言します。このベースパスは、`url` と `custom-domain` の両方の末尾に含める必要があります。
+
+たとえば、同じ共有ドメイン上の 2 つのリポジトリ（1 つは `/product-a`、もう 1 つは `/product-b`）は次のようになります。
+
+<Tabs>
+<Tab title="Product A リポジトリ">
+```yaml docs.yml
+global-theme: my-org-theme
+
+instances:
+  - url: example.docs.buildwithfern.com/product-a
+    custom-domain: docs.example.com/product-a
+    multi-source: true
+```
+</Tab>
+<Tab title="Product B リポジトリ">
+```yaml docs.yml
+global-theme: my-org-theme
+
+instances:
+  - url: example.docs.buildwithfern.com/product-b
+    custom-domain: docs.example.com/product-b
+    multi-source: true
+```
+</Tab>
+</Tabs>
+
+</Step>
+
+<Step title="各リポジトリから公開する">
+
+各リポジトリは独立して公開します。
+
+```bash
+fern generate --docs
+```
+
+そのリポジトリが所有するサブパスのみが更新されます。他のサブパスには影響しません。
+
+</Step>
+
+<Step title="Dashboard でドメイン設定を行う">
+
+[Fern Dashboard](https://dashboard.buildwithfern.com) を開き、最上位のドメイン（例: `docs.example.com`）を選択します。これらの設定はサブパスごとではなく、ドメイン全体に適用されます。**Settings** タブで、**Multi-repo settings** カードに移動します。
+
+次の項目を設定します。
+
+- **Default path** *(任意)* — ユーザーがドメインのルートにアクセスしたときの移動先を設定します。Fern が管理するページをルートとして提供する場合に設定してください。たとえば、ホームページが `/home` サブパスにある場合は、デフォルトパスを `/home` に設定すると、`docs.example.com` が `docs.example.com/home` にリダイレクトされます。NVIDIA の `docs.nvidia.com`（Fern の設定の外にある別のマーケティングサイト）のように、ルートが Fern で管理されていない場合は、設定する必要はありません。
+- **Search / Ask AI behavior** — [Ask Fern](/learn/docs/ai-features/ask-fern/overview) と検索がサブパス間でどのように動作するかを制御します。次の 2 つのモードがあります。
+  - **Hierarchical** — `/subpath` 配下での検索は、`/subpath` 以下の結果のみを返します。各サブパスが個別の製品を扱っており、ユーザーが範囲を絞った結果を期待する場合に使用します。
+  - **Unified** — いずれかのサブパス配下での検索は、すべてのサブパスの結果を返します。サブパスが単一の製品の一部であり、ユーザーが横断的な結果の恩恵を受ける場合に使用します。
+
+<Frame>
+![Fern Dashboard のマルチソース設定](./images/multi-repo.png)
+</Frame>
+
+</Step>
+
+</Steps>
+
+## 例: 公開中のマルチソースサイト
+
+<Tip>
+公開中のサイトは [multi-source.docs.buildwithfern.com](https://multi-source.docs.buildwithfern.com)、ソースは [fern-api/docs-examples/multi-source](https://github.com/fern-api/docs-examples/tree/main/multi-source) でご覧いただけます。
+</Tip>
+
+これは NVIDIA の構成とは別の形で、ルートに Fern が管理するホームページを置き、その下にチームごとのサブパスを配置する構成です。この例では、1 つの共有ドメイン上に 6 つの独立した `fern/` プロジェクトがあります。`/` のホームページ、2 つのネストされたサブ子を持つ `/seeds` のチームハブ、そして単独の `/greenhouses` と `/nursery` のチームです。
+
+<Files>
+  <Folder name="multi-source.docs.buildwithfern.com" defaultOpen>
+    <File name="/" comment="ホームページ" />
+    <Folder name="/seeds" defaultOpen comment="Seeds チームのハブ">
+      <File name="/seeds/sunflower" comment="Sunflower サブチーム" />
+      <File name="/seeds/tomato" comment="Tomato サブチーム" />
+    </Folder>
+    <File name="/greenhouses" comment="Greenhouses チーム" />
+    <File name="/nursery" comment="Nursery チーム" />
+  </Folder>
+</Files>
+
+<Note>
+単位はサブパスごとに 1 つの `fern/` フォルダであり、サブパスごとに 1 つのリポジトリではありません。サブパスごとにリポジトリを分ける構成（多くの場合チームごとに 1 つ）が最も一般的ですが、1 つのリポジトリ内に複数の `fern/` フォルダを置く構成も可能です。
+</Note>
+
+6 つのプロジェクトはすべて `global-theme: plantstore-theme` を共有し、`multi-source: true` を設定しています。違いはベースパスのみです。サブパスは、それ自体がネストされたサブパスを持つこともできます。`/seeds/sunflower` と `/seeds/tomato` は、`/seeds` 配下にある独立して公開されるプロジェクトです。
+
+この例では Fern のプレビュードメイン（`*.docs.buildwithfern.com`）を使用しているため、`custom-domain` は設定されていません。本番環境へのデプロイでは、通常、各インスタンスに `custom-domain: docs.example.com/...` を追加します。
+
+<Tabs>
+<Tab title="ホームページ">
+```yaml homepage/fern/docs.yml
+global-theme: plantstore-theme
+
+instances:
+  - url: multi-source.docs.buildwithfern.com
+    multi-source: true
+
+navigation:
+  - page: Home
+    path: ./pages/home.mdx
+```
+
+ホームページの `home.mdx` では、カードを使用して各チームのドキュメントへユーザーを誘導できます。
+
+```jsx home.mdx
+<CardGroup>
+  <Card title="Seeds" icon="fa-regular fa-seedling" href="/seeds">
+    A hub with nested sub-children at `/seeds/sunflower` and `/seeds/tomato`.
+  </Card>
+  <Card title="Greenhouses" icon="fa-regular fa-warehouse" href="/greenhouses">
+    Climate control and monitoring.
+  </Card>
+  <Card title="Nursery" icon="fa-regular fa-leaf" href="/nursery">
+    Plant care and propagation.
+  </Card>
+</CardGroup>
+```
+</Tab>
+<Tab title="Seeds（ハブ）">
+```yaml seeds/fern/docs.yml
+global-theme: plantstore-theme
+
+instances:
+  - url: multi-source.docs.buildwithfern.com/seeds
+    multi-source: true
+
+navigation:
+  - section: Getting started
+    contents:
+      - page: Overview
+        path: ./pages/overview.mdx
+```
+</Tab>
+<Tab title="Sunflower（ネスト）">
+```yaml seeds-sunflower/fern/docs.yml
+global-theme: plantstore-theme
+
+instances:
+  - url: multi-source.docs.buildwithfern.com/seeds/sunflower
+    multi-source: true
+
+navigation:
+  - section: Getting started
+    contents:
+      - page: Overview
+        path: ./pages/overview.mdx
+```
+</Tab>
+<Tab title="Greenhouses">
+```yaml greenhouses/fern/docs.yml
+global-theme: plantstore-theme
+
+instances:
+  - url: multi-source.docs.buildwithfern.com/greenhouses
+    multi-source: true
+
+navigation:
+  - section: Getting started
+    contents:
+      - page: Overview
+        path: ./pages/overview.mdx
+```
+</Tab>
+</Tabs>
+
+## プロパティ
+
+<ParamField path="instances.multi-source" type="boolean" required={false} default={false}>
+  `true` の場合、CLI はベースパスを考慮した公開を行い、複数のリポジトリが 1 つのカスタムドメイン配下で共存できるようになります。これを有効にする場合、`url` と `custom-domain` は同じベースパスを共有する必要があります。
+</ParamField>
+
+<ParamField path="global-theme" type="string" required={false}>
+  適用する[グローバルテーマ](/learn/docs/customization/global-themes)の名前です。CLI は公開時に Fern のレジストリから指定された名前のテーマを取得し、そのブランディングフィールドをローカルの `docs.yml` にマージします。フィールドの全一覧については、[テーマで制御される項目](/learn/docs/customization/global-themes#what-the-theme-controls)を参照してください。
+</ParamField>

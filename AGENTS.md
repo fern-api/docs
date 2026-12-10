@@ -228,6 +228,10 @@ Automation owns some paths in this repo. Never write to them by hand, and never 
 
 Documenting a fern CLI release therefore takes no CLI changelog entry. Edit the English page and let the translation follow. If a task appears to require an edit inside one of these paths, say so and leave the path alone.
 
+## Third-party hosts
+
+The site loads Postman's Transcend consent manager from `fern/transcend-loader.js`. Its bundle holds every browser request to a host it hasn't classified, so a script, `fetch`, iframe or image from a new third-party host doesn't load, in `fern docs dev` and in production alike. MDX images are easy to miss: an `<img src="https://images.unsplash.com/...">` renders on a full page load but not after client-side navigation, until `images.unsplash.com` has a purpose in Transcend. Images committed to the repo (relative paths, served from `buildwithfern.com`) and images on `files.buildwithfern.com` are already classified. For any other host, name it in the PR so it gets classified before merge.
+
 ## Changelog entries
 
 Changelog entries live in `fern/products/docs/pages/changelog/` and `fern/products/dashboard/pages/changelog/`. Filename format: `YYYY-MM-DD.mdx`. These two directories are the only changelogs a human or an agent writes — see *Generated files* for the CLI changelog.
