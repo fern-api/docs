@@ -221,6 +221,199 @@ function LanguageSwitcher() {
   );
 }
 
+/* ─── Consent controls (Transcend) ───
+   Ported from marketing-site's use-consent-controls.ts, which detects US regimes by
+   purpose. Don't copy orbit-docs' or passport-docs' footer: they look for a "US"
+   regime that airgap never returns, so their Do Not Sell button never shows. The
+   labels are Postman's legal wording across its sites, so keep them verbatim. */
+
+type ConsentViewState =
+  | 'AcceptOrRejectAllOrMoreChoices'
+  | 'CompleteOptionsToggles'
+  | 'DoNotSellExplainer';
+
+type SignalCollection = {
+  has?: (value: string) => boolean;
+  includes?: (value: string) => boolean;
+};
+
+// Transcend's canonical Sale / Share purposes. Every US-state "Do Not Sell or Share"
+// regime maps its opt-out to one of these, so detecting by purpose keeps working when
+// Transcend adds a state regime.
+const DNSS_PURPOSES = new Set(['SaleOfInfo', 'Sale', 'SharingOfInfo']);
+
+// Fallback for regimes whose Sale/Share purpose has a non-canonical name.
+// getRegimes() returns legal identifiers like "CPRA", never country codes.
+const US_DNSS_REGIMES = new Set([
+  'CPRA', 'CCPA', 'CPA', 'CTDPA', 'VCDPA', 'TDPSA', 'UCPA',
+  'OCPA', 'MCDPA', 'NHPA', 'NJDPA', 'TIPA', 'IADCPA',
+]);
+
+function isDnssRegime(airgap: any): boolean {
+  for (const purpose of airgap.getRegimePurposes?.() ?? []) {
+    if (DNSS_PURPOSES.has(String(purpose))) return true;
+  }
+  const regimes = Array.from(airgap.getRegimes?.() ?? []);
+  return regimes.some((regime) => US_DNSS_REGIMES.has(String(regime).toUpperCase()));
+}
+
+function hasSignal(signals: SignalCollection | undefined, value: string) {
+  if (!signals) return false;
+  if (typeof signals.has === 'function') return signals.has(value);
+  if (typeof signals.includes === 'function') return signals.includes(value);
+  return false;
+}
+
+function openConsentManager(viewState: ConsentViewState) {
+  const w = window as any;
+  const invoke = () => {
+    const show = w.transcend?.showConsentManager;
+    if (typeof show === 'function') show({ viewState });
+    else console.warn('[FernFooter] Transcend consent manager is not available.');
+  };
+  // Both expose ready() for callers that arrive before the bundle finishes.
+  if (typeof w.transcend?.ready === 'function') return w.transcend.ready(invoke);
+  if (typeof w.airgap?.ready === 'function') return w.airgap.ready(invoke);
+  invoke();
+}
+
+function useConsentControls() {
+  const [enabled, setEnabled] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [showDnss, setShowDnss] = useState(false);
+  const [viewState, setViewState] = useState<ConsentViewState>('AcceptOrRejectAllOrMoreChoices');
+  const [gpcDetected, setGpcDetected] = useState(false);
+
+  // transcend-loader.js sets __fernTranscendLoader. Without it (its js: entry removed)
+  // there's no consent manager to open, so the controls stay hidden. Fern may run the
+  // loader after this mounts, so look for 10 s. Once it's there, readiness has no
+  // deadline: every 250 ms while airgap is likely in flight, then every 2 s, so a
+  // blocked bundle (ad blockers) costs one check every 2 s.
+  useEffect(() => {
+    let attempts = 0;
+    let timer = 0;
+    const check = () => {
+      const w = window as any;
+      const loaded = w.__fernTranscendLoader === true;
+      if (loaded) setEnabled(true);
+      if (typeof w.transcend?.showConsentManager === 'function') {
+        setReady(true);
+        return;
+      }
+      attempts += 1;
+      if (!loaded && attempts >= 40) return;
+      timer = window.setTimeout(check, attempts < 40 ? 250 : 2000);
+    };
+    timer = window.setTimeout(check, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Regime and GPC lookups get 10 s (40 × 250 ms), then the defaults stand:
+  // no Do Not Sell button, "Tracking Cookies Used."
+  useEffect(() => {
+    let cancelled = false;
+    let attempts = 0;
+    let regimeResolved = false;
+    let gpcResolved = false;
+
+    const poll = window.setInterval(() => {
+      attempts += 1;
+      const airgap = (window as any).airgap;
+
+      if (!regimeResolved) {
+        try {
+          const regimes = airgap?.getRegimes?.();
+          if (airgap && regimes !== undefined) {
+            const dnss = isDnssRegime(airgap);
+            if (!cancelled) {
+              setShowDnss(dnss);
+              setViewState(dnss ? 'AcceptOrRejectAllOrMoreChoices' : 'CompleteOptionsToggles');
+            }
+            regimeResolved = true;
+          }
+        } catch {
+          // airgap can exist before its regime APIs are ready; keep polling.
+        }
+      }
+
+      if (!gpcResolved && typeof airgap?.getPrivacySignals === 'function') {
+        try {
+          let gpcAffected = false;
+          if (hasSignal(airgap.getPrivacySignals(), 'GPC')) {
+            const purposes = Array.from(airgap.getRegimePurposes?.() ?? []) as string[];
+            const purposeTypes = airgap.getPurposeTypes?.() ?? {};
+            gpcAffected = purposes.some((purpose) =>
+              hasSignal(purposeTypes[purpose]?.optOutSignals, 'GPC'),
+            );
+          }
+          if (!cancelled) setGpcDetected(gpcAffected);
+        } catch {
+          // Leave the default notice.
+        }
+        gpcResolved = true;
+      }
+
+      if ((regimeResolved && gpcResolved) || attempts >= 40) {
+        window.clearInterval(poll);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
+  }, []);
+
+  return { enabled, ready, showDnss, viewState, gpcDetected };
+}
+
+/* "Your Privacy Choices" opt-out mark: the California Attorney General's official icon
+   (oag.ca.gov privacyoptions.svg), inlined verbatim. Its #0066FF and white are part of a
+   legally recognizable mark, so keep the raw hex values and don't mute them. */
+function PrivacyChoicesIcon() {
+  return (
+    <svg className="fern-cf-privacy-icon" viewBox="0 0 30 14" aria-hidden="true" focusable="false">
+      <path fillRule="evenodd" clipRule="evenodd" fill="#fff" d="M7.4,12.8h6.8l3.1-11.6H7.4C4.2,1.2,1.6,3.8,1.6,7S4.2,12.8,7.4,12.8z" />
+      <path fillRule="evenodd" clipRule="evenodd" fill="#0066FF" d="M22.6,0H7.4c-3.9,0-7,3.1-7,7s3.1,7,7,7h15.2c3.9,0,7-3.1,7-7S26.4,0,22.6,0z M1.6,7c0-3.2,2.6-5.8,5.8-5.8h9.9l-3.1,11.6H7.4C4.2,12.8,1.6,10.2,1.6,7z" />
+      <path fill="#fff" d="M24.6,4c0.2,0.2,0.2,0.6,0,0.8l0,0L22.5,7l2.2,2.2c0.2,0.2,0.2,0.6,0,0.8c-0.2,0.2-0.6,0.2-0.8,0l0,0l-2.2-2.2L19.5,10c-0.2,0.2-0.6,0.2-0.8,0c-0.2-0.2-0.2-0.6,0-0.8l0,0L20.8,7l-2.2-2.2c-0.2-0.2-0.2-0.6,0-0.8c0.2-0.2,0.6-0.2,0.8,0l0,0l2.2,2.2L23.8,4C24,3.8,24.4,3.8,24.6,4z" />
+      <path fill="#0066FF" d="M12.7,4.1c0.2,0.2,0.3,0.6,0.1,0.8l0,0L8.6,9.8C8.5,9.9,8.4,10,8.3,10c-0.2,0.1-0.5,0.1-0.7-0.1l0,0L5.4,7.7c-0.2-0.2-0.2-0.6,0-0.8c0.2-0.2,0.6-0.2,0.8,0l0,0L8,8.6l3.8-4.5C12,3.9,12.4,3.9,12.7,4.1z" />
+    </svg>
+  );
+}
+
+function ConsentControls() {
+  const { enabled, ready, showDnss, viewState, gpcDetected } = useConsentControls();
+  if (!enabled) return null;
+
+  return (
+    <>
+      <span role="group" aria-label="Privacy notice" className="fern-cf-consent">
+        <button
+          type="button"
+          className="fern-cf-consent-button"
+          onClick={() => openConsentManager(viewState)}
+          disabled={!ready}
+        >
+          Cookie Preferences
+        </button>
+        <span aria-hidden="true" className="fern-cf-consent-sep">|</span>
+        <span>{gpcDetected ? 'Global Privacy Control Signal Honored' : 'Tracking Cookies Used.'}</span>
+      </span>
+      {showDnss ? (
+        <button
+          type="button"
+          className="fern-cf-consent-button fern-cf-dnss"
+          onClick={() => openConsentManager('DoNotSellExplainer')}
+          disabled={!ready}
+        >
+          <PrivacyChoicesIcon />
+          Do Not Sell or Share My Personal Information
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 /* ─── Footer Component ─── */
 
 export default function FernFooter() {
@@ -385,6 +578,52 @@ export default function FernFooter() {
           text-decoration: none;
           transition: color 0.15s ease-in-out;
           width: fit-content;
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 0.5rem;
+        }
+
+        .fern-cf-consent {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 0.375rem 0.5rem;
+        }
+
+        .fern-cf-consent-button {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.375rem;
+          padding: 0;
+          border: 0;
+          background: none;
+          font: inherit;
+          color: inherit;
+          text-align: left;
+          cursor: pointer;
+          transition: color 0.15s ease-in-out;
+        }
+
+        .fern-cf-consent-button:hover:not(:disabled) {
+          color: var(--grayscale-12);
+        }
+
+        .fern-cf-consent-button:focus-visible {
+          outline: 2px solid var(--accent, currentColor);
+          outline-offset: 2px;
+          border-radius: 2px;
+        }
+
+        .fern-cf-consent-button:disabled {
+          cursor: default;
+          opacity: 0.6;
+        }
+
+        .fern-cf-privacy-icon {
+          height: 0.75rem;
+          width: auto;
+          flex-shrink: 0;
         }
 
         .fern-cf-brand {
@@ -478,6 +717,16 @@ export default function FernFooter() {
             order: 2;
           }
 
+          /* Stack the consent line on phones, where a wrapped "|" would dangle. */
+          .fern-cf-consent {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+
+          .fern-cf-consent-sep {
+            display: none;
+          }
+
           .fern-cf-socials {
             flex-direction: row;
             flex-wrap: wrap;
@@ -531,7 +780,8 @@ export default function FernFooter() {
 
         <div className="fern-cf-links">
           <div className="fern-cf-bottom-text">
-            &copy; 2026 Fern &bull; Birch Solutions, Inc., a Postman company
+            <span>&copy; 2026 Fern &bull; Birch Solutions, Inc., a Postman company</span>
+            <ConsentControls />
           </div>
 
           <div className="fern-cf-columns">
