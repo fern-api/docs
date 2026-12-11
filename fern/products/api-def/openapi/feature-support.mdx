@@ -1,0 +1,86 @@
+---
+title: OpenAPI feature support
+description: Supported OpenAPI 2.0, 3.0, 3.1, and 3.2 features across Fern's current (sdk-config.yml) and legacy (generators.yml) SDK generators.
+---
+
+Fern generates SDKs from OpenAPI specifications using two generator pipelines:
+
+- **Current SDK generators** configured in [`sdk-config.yml`](/learn/sdks/reference/sdk-config)
+- **Legacy SDK generators** configured in [`generators.yml`](/learn/sdks/legacy/reference/generators-yml)
+
+Both pipelines support Swagger 2.0, OpenAPI 3.0, OpenAPI 3.1, and a limited subset of OpenAPI 3.2 features. They differ in how they handle `openapi: 3.2.x` version declarations, HTTP methods, cookies, XML, and query or cookie API keys.
+
+## Specification versions
+
+| Specification | Current SDK generators (`sdk-config.yml`) | Legacy SDK generators (`generators.yml`) |
+| --- | --- | --- |
+| Swagger 2.0 | Supported (auto-converted to OpenAPI 3.0) | Supported (auto-converted to OpenAPI 3.0) |
+| OpenAPI 3.0.x | Supported | Supported |
+| OpenAPI 3.1.x | Supported | Supported |
+| OpenAPI 3.2.x | Not accepted (`openapi: 3.2.x` fails version validation); select 3.2 fields work in 3.0/3.1 specs | Partial (`openapi: 3.2.x` is accepted; select 3.2 fields are supported) |
+| [OpenAPI Overlays](/learn/api-definitions/openapi/overlays) 1.0.0 | Supported | Supported |
+
+## OpenAPI 3.2 features
+
+Fern supports a subset of OpenAPI 3.2 features. Keep the document version at `3.1.x` or `3.0.x` if you target the current SDK generators.
+
+| OpenAPI 3.2 feature | Current SDK generators (`sdk-config.yml`) | Legacy SDK generators (`generators.yml`) |
+| --- | --- | --- |
+| `openapi: 3.2.x` version declaration | Not supported | Accepted |
+| `itemSchema` on `text/event-stream` (SSE) responses | Supported (in 3.0/3.1 specs) | Supported |
+| `deprecated` on Security Scheme objects | Supported (in 3.0/3.1 specs) | Not supported |
+| `QUERY` HTTP method | Not supported | Not supported |
+| `additionalOperations` (custom HTTP methods) | Not supported | Not supported |
+| `in: querystring` parameters | Not supported | Not supported |
+| `components.mediaTypes` | Not supported | Not supported |
+| `itemEncoding` (sequential media types) | Not supported | Not supported |
+| `discriminator.defaultMapping` | Not supported | Not supported |
+| OAuth 2.0 `deviceAuthorization` flow and `oauth2MetadataUrl` | Not supported | Not supported |
+| `servers[].name` | Not supported (use [`x-fern-server-name`](/learn/api-definitions/openapi/extensions/server-names-and-url-templating) or `description`) | Not supported (use [`x-fern-server-name`](/learn/api-definitions/openapi/extensions/server-names-and-url-templating) or `description`) |
+| Hierarchical tags (`parent`, `kind`, `summary`) | Not supported | Not supported |
+| `xml.nodeType` | Not supported | Not supported |
+| `$self` document base URI | Not supported | Not supported |
+| Example `dataValue` and `serializedValue` | Not supported | Not supported |
+
+## OpenAPI 3.1 features
+
+Both generator pipelines support core OpenAPI 3.1 features, including type arrays, `const`, `$ref` siblings, binary `contentMediaType`, and top-level webhooks.
+
+| OpenAPI 3.1 feature | Current SDK generators (`sdk-config.yml`) | Legacy SDK generators (`generators.yml`) |
+| --- | --- | --- |
+| Type arrays (`type: ["string", "null"]` and multi-type unions) | Supported | Supported |
+| `anyOf` and `oneOf` with `type: "null"` | Supported | Supported |
+| `const` literal values | Supported | Supported |
+| `$ref` sibling keywords (`description`, `example`, `readOnly`, and similar) | Supported | Supported |
+| `contentMediaType: application/octet-stream` for binary strings | Supported | Supported |
+| Top-level `webhooks` | Supported (payload types and signature verification) | Supported |
+| Schema-level `examples` array | Supported | Supported |
+| `mutualTLS` security scheme | Not supported | Not supported |
+| Numeric `exclusiveMinimum` and `exclusiveMaximum` | Not supported (boolean 3.0 syntax only) | Not supported (boolean 3.0 syntax only) |
+| JSON Schema 2020-12 keywords (`prefixItems`, `patternProperties`, `dependentRequired`, `if`/`then`/`else`, `not`, `$defs`, `contentEncoding`, `contentSchema`) | Not supported | Not supported |
+
+## OpenAPI 3.0 core features
+
+The table below covers core OpenAPI 3.0 features and where the current and legacy SDK generators differ.
+
+| OpenAPI 3.0 feature | Current SDK generators (`sdk-config.yml`) | Legacy SDK generators (`generators.yml`) |
+| --- | --- | --- |
+| HTTP methods | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE`, `CONNECT` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` |
+| Parameters: `path`, `query`, `header` | Supported | Supported |
+| Parameters: `cookie` | Supported | Not supported (ignored) |
+| Parameter serialization (`style`, `explode`, `allowReserved`) | Supported (`form`, `simple`, `label`, `matrix`, `spaceDelimited`, `pipeDelimited`, `deepObject`) | Partial (`explode` on query and path parameters; object query serialization via settings) |
+| Request and response bodies: JSON, `multipart/form-data`, `application/x-www-form-urlencoded`, binary (`application/octet-stream`), plain text, SSE (`text/event-stream`) | Supported | Supported |
+| XML (`application/xml` and `xml` schema metadata) | Raw text body and response (`xml` schema metadata isn't used for serialization) | Supported (structured `xml` object: `name`, `namespace`, `prefix`, `attribute`, `wrapped`) |
+| Wildcard error status codes (`4XX`, `5XX`) and `default` responses | Supported | Supported |
+| `2XX` wildcard success status code | Not supported | Not supported |
+| Schema composition (`allOf`, `oneOf`, `anyOf`, `discriminator`) | Supported | Supported |
+| `additionalProperties` (maps and dictionaries) | Supported | Supported |
+| `nullable`, `readOnly`, `writeOnly`, `deprecated`, `default` | Supported | Supported |
+| Validation constraints (`minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `minItems`, `maxItems`, `uniqueItems`, `multipleOf`) | Supported | Supported |
+| Security: `http` (`bearer`, `basic`), `oauth2` (`clientCredentials`, `authorizationCode`, `implicit`, `password`), `openIdConnect` | Supported | Supported (`openIdConnect` maps to bearer; OAuth client credentials configured in `generators.yml`) |
+| Security: `apiKey` (`in: header`) | Supported | Supported |
+| Security: `apiKey` (`in: query`, `in: cookie`) | Partial (TypeScript, PHP, Swift, Rust; header-only in Python, Go, Java, C#, Ruby) | Not supported (ignored) |
+| Multiple `servers`, server `variables`, and operation-level `servers` | Supported | Supported |
+| `callbacks` | Not supported | Not supported |
+
+For capabilities that OpenAPI doesn't model directly, use [Fern OpenAPI extensions](/learn/api-definitions/openapi/extensions/overview). To move a project from `generators.yml` to `sdk-config.yml`, see [Migrating to SDK Config](/learn/sdks/legacy/generators/migration-guides/sdk-config).
