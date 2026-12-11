@@ -1,0 +1,18 @@
+## 4.12.0
+**`(chore):`** Paginated endpoints now support all schema types (including `unknown`, primitives, records, and nested arrays), not just models
+
+**`(chore):`** Under fernMode, a method snippet for an operation that declares no security now passes the API key the client constructor requires, instead of `new Client({})`, which did not compile (FSDK-2438)
+
+**`(chore):`** Under fernMode, resource clients no longer expose a `protected toBase64` helper inherited from `BaseService`. Since Fern's clients extend nothing and nothing in a client called this helper, removing it only reduces inherited surface area. Outside fernMode the helper is unchanged
+
+**`(chore):`** Under fernMode, a streaming method's return type now reads `HttpResponsePromise<Stream<T>>`, as Fern's does, instead of `HttpResponsePromise<SseStream<T>>`. The client imports the runtime class as `Stream`; the class and its behaviour are unchanged. When the API has a schema named `Stream`, the streaming type remains `SseStream` to avoid name collision (SDK-2624)
+
+**`(fix):`** A TypeScript SDK no longer gets a snippet for an AsyncAPI channel it does not generate (an MQTT channel outside fernMode, or any protocol without a client); the snippet called a channel accessor that did not exist (FSDK-2453)
+
+**`(fix):`** Under fernMode, an MQTT channel's method snippet now waits for the socket to open (`await socket.waitForOpen()`) before it publishes and awaits the publish; before, the publish threw `Socket is not open`. The `message` listener in it takes `(message, topic)`, as the MQTT socket calls it (FSDK-2454)
+
+**`(fix):`** An AsyncAPI channel that names no servers, in a document with both a ws/wss and an mqtt server, is now an MQTT channel when it or one of its operations carries an `mqtt` binding; it was always taken for a WebSocket channel, so fernMode generated a `ReconnectingWebSocket` socket for it (and outside fernMode a WebSocket channel). A channel without an `mqtt` binding, or one that lists its servers, resolves as before (FSDK-2455)
+
+**`(fix):`** An AsyncAPI channel that names no servers, in a document with both a ws/wss and an mqtt server, is no longer always taken for a WebSocket channel: when the channel or one of its operations carries an `mqtt` binding it resolves to the MQTT servers, so languages without an MQTT client skip it instead of generating a WebSocket client for it (FSDK-2455)
+
+**`(fix):`** An AsyncAPI message property whose example (the message's own `examples`, or a Fern `x-fern-examples` entry naming it by `messageId`) shows `null` while its schema is not nullable is now treated as nullable, in every language. ElevenLabs' realtime `session_started` documents `config.language_code: null` for a required `string`, which made the first server message fail to decode. A property no example nulls, and one already nullable, are unchanged (SDK-2811)
