@@ -1,0 +1,156 @@
+---
+title: Developer portal
+subtitle: Let signed-in readers create and manage their own API credentials from your docs site.
+description: Add a self-serve developer portal to your Fern docs where readers register apps, create, rotate, and revoke API keys and OAuth clients, and track usage, all issued by your API gateway.
+availability: beta
+---
+
+The developer portal adds a page to your docs site where each signed-in reader manages their own credentials for your API. Readers register apps, create, rotate, and revoke API keys, register OAuth clients, and view usage, without leaving your docs. Fern issues every credential through the API gateway you connect (Apigee, Azure API Management, or AWS API Gateway), so a new key works against your API right away, and a revoked key is rejected by the gateway.
+
+The portal complements [API key injection](/learn/docs/authentication/features/api-key-injection): key injection pre-fills keys your own login system already issued into the [API Explorer](/learn/docs/api-references/api-explorer), while the developer portal lets readers issue keys themselves.
+
+<Info>
+The developer portal is in beta. To turn it on for your organization, contact [support@buildwithfern.com](mailto:support@buildwithfern.com).
+</Info>
+
+## What readers can do
+
+The portal is served at `/developer-portal` on your docs site, and a **Developer portal** link appears in the site header. Readers who aren't signed in are sent to your login page and brought back to the portal afterward. The portal has five sections:
+
+| Section | What readers do there |
+|---|---|
+| **Overview** | See their active keys, OAuth clients, and usage at a glance, with shortcuts to common actions. |
+| **Apps** | Register the applications that call your API. Every key and OAuth client belongs to an app, and deleting an app revokes its credentials. |
+| **API keys** | Create keys for an app, optionally limited to scopes; search and filter them; rotate a key, which stops the old one at once; and revoke it. |
+| **OAuth clients** | Register clients with a grant type and redirect URIs, rotate client secrets, and revoke clients. |
+| **Usage** | View daily calls, error rate, and quota use by app and key over the last 7, 30, or 90 days. |
+
+Sections that the connected gateway doesn't support are hidden. The [gateway comparison](#supported-gateways) lists what each gateway offers.
+
+## How credentials stay private
+
+The portal shows each new key or client secret once, in the response to the create or rotate action. After that, readers see only metadata such as the name, app, scopes, status, and the last four characters.
+
+- **Fern doesn't store issued secrets.** For each credential, Fern keeps only the gateway's identifier for it (for Apigee keys, a SHA-256 hash), so the portal can list, rotate, and revoke it.
+- **Each reader sees only their own records.** Apps, keys, and clients are scoped to the signed-in reader.
+- **Gateway credentials are write-only.** The service account key, client secret, or access key you save in the Dashboard is never shown again, and it's removed from any error message the gateway returns.
+- **Changes come from your site only.** The portal rejects requests that change data when they come from another origin.
+
+## Prerequisites
+
+- **Per-reader login.** Readers sign in with [SSO](/learn/docs/authentication/setup/sso), [JWT](/learn/docs/authentication/setup/jwt), or [OAuth](/learn/docs/authentication/setup/oauth). The portal identifies each reader by the token's `sub` claim, or by their email when there is no `sub`. [Password protection](/learn/docs/authentication/setup/password-protection) has no per-reader identity, so password-only sites can't use the portal.
+- **An API gateway** that issues the credentials for your API, plus a gateway account with permission to manage them. Use the **Mock** gateway to try the portal before connecting one.
+
+## Set up the developer portal
+
+<Steps>
+<Step title="Turn on the portal">
+
+In the [Fern Dashboard](https://dashboard.buildwithfern.com/), select your docs site and open its **Settings** page. Turn on the switch in the **Developer portal** card.
+
+Fern republishes your site to add the portal link. Turning the portal off republishes the site without it.
+</Step>
+
+<Step title="Connect your API gateway">
+
+In the same card, select your gateway under **API gateway**, fill in its fields, and select **Save gateway**. Each gateway's fields are listed in [Supported gateways](#supported-gateways). After you save, secret fields show only that a value is saved. Leave a secret field blank to keep the saved value.
+
+Until you connect a gateway, the portal uses **Mock**.
+</Step>
+
+<Step title="Place the portal link (optional)">
+
+The link appears in the header by default. To move it, hide it, or serve the portal at another path, set `dev-portal-placement` and `dev-portal-path` under `layout` in `docs.yml`:
+
+```yaml docs.yml
+layout:
+  dev-portal-placement: sidebar # header (default), sidebar, tabs, or hidden
+  dev-portal-path: /console # defaults to /developer-portal
+```
+
+| `dev-portal-placement` | Where the link appears |
+|---|---|
+| `header` | In the header next to the login button, and in the mobile menu. Falls back to `sidebar` when [`disable-header`](/learn/docs/configuration/site-level-settings#layoutdisable-header) is `true`. |
+| `sidebar` | At the top of the sidebar. |
+| `tabs` | As the last tab in the tab bar. Falls back to `header` on a site with no tabs. |
+| `hidden` | Nowhere. The portal is still served at its path. |
+
+`dev-portal-path` is relative to your site's base path. A docs page at the same path takes priority over the portal.
+</Step>
+</Steps>
+
+## Supported gateways
+
+| | Mock | Apigee | Azure API Management | AWS API Gateway |
+|---|---|---|---|---|
+| **API keys** | Test keys | Developer app credentials | Product subscriptions | API keys in a usage plan |
+| **Scopes** | Sample scopes | The API product's scopes | None | None |
+| **OAuth clients** | Yes | Client credentials grant only | No | No |
+| **Usage** | Sample data | No | Yes | Calls and quota (no error counts) |
+
+<Tabs>
+<Tab title="Mock">
+
+Mock issues test keys that don't authenticate requests against your API, and fills each reader's portal with sample apps, keys, and usage. Use it to see the portal on your site before connecting a gateway. It has no fields to fill in.
+
+The portal shows a notice that it's using a test gateway, and readers can select **Reset sample data** on the **Overview** to start over.
+</Tab>
+
+<Tab title="Apigee">
+
+Each reader becomes an Apigee developer, identified by their email, and each app they register becomes a developer app. Every key is a developer app credential approved for one API product, and readers pick scopes from that product's scopes.
+
+| Field | Value |
+|---|---|
+| **Organization** | Your Apigee organization, usually your Google Cloud project ID. |
+| **Environment** | The Apigee environment your API runs in. |
+| **API product** | The product every key is approved for. |
+| **Service account key** | The JSON key of a Google Cloud service account with the **Apigee Developer Admin** role. |
+
+- Readers need an email address on their login token to register an app.
+- OAuth clients use the client credentials grant. Clients for the authorization code grant aren't supported.
+- Usage isn't available, so the **Usage** section is hidden.
+- Use a product that approves keys automatically. A key for a product that requires manual approval is shown as active but doesn't work until you approve it in Apigee.
+</Tab>
+
+<Tab title="Azure API Management">
+
+Each reader becomes an API Management user, identified by their email, and each key is a subscription to one product. The key readers see is the subscription's primary key; rotating it regenerates that key. Apps are kept by Fern, and each subscription is named after the key's ID.
+
+| Field | Value |
+|---|---|
+| **Tenant ID** | Your Microsoft Entra tenant. |
+| **Subscription ID** | The Azure subscription that holds your API Management instance. |
+| **Resource group** | The resource group of the instance. |
+| **API Management instance** | The name of the instance. |
+| **Product ID** | The product every key subscribes to. |
+| **Client ID** | A Microsoft Entra app with the **API Management Service Contributor** role on the instance. |
+| **Client secret** | A client secret for that app. |
+
+OAuth clients and scopes aren't available, so the **OAuth clients** section and the scope picker are hidden. Usage comes from API Management reports.
+</Tab>
+
+<Tab title="AWS API Gateway">
+
+Each key is an API Gateway API key added to one usage plan, which sets the stages it reaches, its throttling, and its quota. Apps are kept by Fern, and each key's description names its app.
+
+| Field | Value |
+|---|---|
+| **Region** | The AWS region of your API, such as `us-east-1`. |
+| **Usage plan ID** | The usage plan every key is added to. |
+| **Access key ID** | An AWS Identity and Access Management (IAM) user allowed to create, update, and delete API keys and usage plan keys, and to read usage plan usage. |
+| **Secret access key** | The secret for that access key. |
+
+OAuth clients and scopes aren't available, so the **OAuth clients** section and the scope picker are hidden. Usage shows the calls each key made against the usage plan; API Gateway doesn't report errors per key, so the error rate shows as zero.
+</Tab>
+</Tabs>
+
+## Limitations
+
+The developer portal is in beta, with these limitations:
+
+- It isn't available for [self-hosted](/learn/docs/self-hosted/overview) docs.
+- A key that's deleted directly in the gateway's console still appears in the portal until a reader revokes it there.
+- Pointing the site at another gateway, such as a different Apigee organization, API Management instance, or AWS region, starts the portal empty. Credentials issued earlier stay active in the previous gateway until you revoke them there.
+- Usage covers current keys only. A rotated or revoked key's history isn't shown.
+- A newly created key can take up to a minute to appear in the list after the page reloads.
