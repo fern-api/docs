@@ -181,11 +181,15 @@ function FernStatusWidget() {
 const LANGUAGES = [
   { code: 'en', label: 'English' },
   { code: 'zh', label: '中文' },
+  { code: 'ja', label: '日本語' },
 ];
 
-/* Pages live at /learn/<path> in English and /learn/zh/<path> in Chinese. */
+const NON_DEFAULT_LOCALE_CODES = LANGUAGES.filter((l) => l.code !== 'en').map((l) => l.code);
+const LOCALE_PREFIX_RE = new RegExp(`^/learn/(${NON_DEFAULT_LOCALE_CODES.join('|')})(?=/|$)`);
+
+/* Pages live at /learn/<path> in English and /learn/<locale>/<path> in other locales. */
 function pathFor(code: string, pathname: string) {
-  const base = pathname.replace(/^\/learn\/zh(?=\/|$)/, '/learn');
+  const base = pathname.replace(LOCALE_PREFIX_RE, '/learn');
   if (code === 'en') return base;
   return base.replace(/^\/learn(?=\/|$)/, `/learn/${code}`);
 }
@@ -194,7 +198,8 @@ function LanguageSwitcher() {
   const [current, setCurrent] = useState('en');
 
   useEffect(() => {
-    setCurrent(/^\/learn\/zh(\/|$)/.test(window.location.pathname) ? 'zh' : 'en');
+    const match = window.location.pathname.match(LOCALE_PREFIX_RE);
+    setCurrent(match ? match[1] : 'en');
   }, []);
 
   const onChange = (e: any) => {
