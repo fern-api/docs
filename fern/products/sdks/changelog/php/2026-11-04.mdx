@@ -1,0 +1,26 @@
+## 3.15.0
+**`(break):`** Every binary download now returns a `\Psr\Http\Message\StreamInterface` read as it arrives instead of a `string`, whether or not it declares `x-fern-streaming`, so `text_to_speech->convert()` streams like `text_to_speech->stream()`. This deliberately differs from Fern, whose PHP method returns the string: a call site that wants the whole body now uses `$stream->getContents()` or `(string) $stream`, and calls `$stream->close()` if it stops reading early
+
+**`(break):`** A download is recognised by its content type or a binary-format schema: audio, video, images including SVG, PDF, `application/octet-stream`, `multipart/mixed`, and any response declaring `format: binary`, such as zip, CSV, plain text or a wildcard
+
+**`(break):`** A chunked download cut off mid-transfer is no longer reported as an error and returns a truncated body, where the previous buffered download raised an error
+
+**`(chore):`** Fern-style call sites against the returned stream: `file_put_contents($path, $stream)`, `echo $stream`, `(string) $stream` and `$stream->getContents()` write or print the whole body, and `strlen`, `fwrite` and `base64_encode` do too unless `strict_types=1` is on, where they throw `TypeError`. `is_string($stream)` is false, `json_encode($stream)` is `{}` and `print_r($stream)` dumps the object, all without an error
+
+**`(chore):`** The stream is single-use: `getContents()` or `(string) $stream` a second time returns an empty string
+
+**`(chore):`** A streamed download that ends short of its declared `Content-Length`, or whose read stalls past the timeout, now throws instead of returning a truncated body
+
+**`(chore):`** A binary download is still returned fully buffered with a client other than Guzzle or Symfony HttpClient, with a Guzzle client you pass in when the SDK keeps its own Guzzle stack, and when PHP has `allow_url_fopen` turned off
+
+**`(chore):`** A hook that reads the body of a streamed download consumes it for the caller
+
+**`(chore):`** With `responseHeaders`, reading `data` and reading `raw->getBody()` advance the same stream
+
+**`(chore):`** The generated client interface, `reference.md`, README and snippets show how to read the stream and how to get the whole body
+
+**`(fix):`** Nullable array members in `oneOf`/`anyOf` schemas now inherit the parent's `items` definition, allowing proper nullable-array generation instead of raising a missing-items error
+
+**`(fix):`** Multi-spec fernMode builds no longer fail with security scheme validation errors when OAuth overrides replace spec schemes
+
+**`(fix):`** A spec whose `servers` is a map instead of an array (an AsyncAPI root composed with an OpenAPI one, as in elevenlabs) no longer crashes generation with `specServers.forEach is not a function`; it is treated as declaring no servers

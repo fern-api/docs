@@ -1,0 +1,12 @@
+## 6.11.0
+**`(feat):`** fernMode streaming endpoints now support the `stream_abstraction` option, returning closeable `Stream` and `AsyncStream` objects that yield `StreamEvent` with data, id, event, and retry metadata
+
+**`(feat):`** Stream reconnection settings (`stream_reconnection_enabled` and `max_stream_reconnection_attempts`) can now be configured per request and per client in fernMode
+
+**`(fix):`** SSE retry handling in fernMode now honors `retry:` values in frames with no data and uses 1s as a fallback delay (capped at 30s)
+
+**`(fix):`** Stream abstractions now correctly handle endpoints that declare only error responses with no success payload
+
+**`(fix):`** In fernMode, a WebSocket receive union whose members are told apart only by a literal property (for example `type: "close"`) is now dispatched on that literal. Previously the whole union was handed to one `TypeAdapter`, which returns the first member that validates -- and because a single-value literal is emitted as `Union[Literal[...], Any]`, the `Any` arm let the first-declared member accept every frame. A member that pins no literal is unchanged and still resolves through the adapter
+
+**`(fix):`** A WebSocket channel's receive union is now discriminated on the property its members pin, when every member pins the same property to a single value. Previously `inferUndeclaredDiscriminators` ran only for OpenAPI specs, so a channel union never had a discriminator and each generator fell back to trying members in declaration order -- a frame such as `{"type":"close"}` decoded as whichever member was declared first. A union whose members do not all pin the property is unchanged

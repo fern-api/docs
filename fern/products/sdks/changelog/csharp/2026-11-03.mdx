@@ -1,0 +1,12 @@
+## 3.7.0
+**`(feat):`** Generated C# SDKs now support .NET SDK 8
+
+**`(chore):`** Generated C# projects now conditionally target `net9.0` only when .NET SDK 9 or newer is detected, allowing .NET 8 consumers to use plain `ProjectReference` without restore errors; .NET 8 consumers now get `net462`, `net8.0`, and `netstandard2.0` targets by default
+
+**`(chore):`** fernMode binary downloads (audio, video, images, `application/octet-stream`) now stream: the returned `Stream` is the live response body instead of a fully buffered copy, so the first bytes arrive before the server finishes. The per-call `Timeout` and `HttpClient.Timeout` now bound only the wait for the response headers, reads are bound by the token passed to them, and the stream disposes the response when it reaches the end of the body or on `Dispose`, so callers that stop early must dispose it. A hook sees a download's success response with its body unread; every other call, and a download's error response, is read before the hooks see it
+
+**`(chore):`** fernMode binary downloads: the returned `Stream` is no longer seekable and has no `Length` or `Position` (2.8.0 returned a seekable `MemoryStream`), so callers that rewind it or pass it to an API that needs seeking must copy it to a `MemoryStream` first
+
+**`(chore):`** fernMode binary downloads: a hook that replaces the request in `BeforeRequestAsync` with a new `HttpRequestMessage` turns that call back into a buffered download, because the request tag that selects the headers-only send is not carried over. The result is still a `Stream`, but the whole body is read before it returns and `HttpClient.Timeout` bounds it
+
+**`(fix):`** fernMode undiscriminated unions whose members pin a literal (e.g. `message_type`) now deserialize a payload as the member whose literal it carries, instead of the first declared candidate that deserializes, so an ElevenLabs `committed_transcript` frame no longer reports `IsPartialTranscript()`. A payload with a known literal that its member cannot deserialize now throws `JsonException` rather than falling through to another member; a payload with no literal or an unknown one keeps probing in declaration order. Non-finite numeric literals in union member tags are now handled safely instead of generating non-compiling code
