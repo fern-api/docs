@@ -1,0 +1,39 @@
+## 0.62.2
+**`(fix):`** Commands from different specs no longer share a request or response schema just because the schemas have the
+same name. Two specs that both use `operationId: CreatePhoneNumber`, or both define a `Service` component with
+different fields, previously merged into one schema, so the later spec's command validated its body and listed
+body fields from the earlier spec (for example, `phone-numbers create` asked for messaging's `PhoneNumberSid`).
+A schema whose name is already taken is now renamed to `<namespace>/<name>` and every reference to it inside
+its own spec is updated. Command names, flags and the generated SDK are unchanged.
+
+
+## 0.62.1
+**`(fix):`** `profiles create` no longer asks "Create an API key for this profile?" when the credential typed at the
+interactive prompts belongs to an OAuth client-credentials scheme (`--scheme OAuth`). The client is stored as-is.
+
+
+## 0.62.0
+**`(feat):`** Missing-parameter prompts now ask in words: the parameter's spec description, then the flag and how to type
+the value (`The SID of the Message resource (--message-id):`), with the accepted values for small enums.
+Prompting also honors request-body `anyOf`/`oneOf` groups whose branches only list `required` fields: the CLI
+asks for the first alternative and, if that answer is left empty, for the next one
+(`... (--from) [leave empty to use --messaging-service-sid instead]:`).
+
+
+**`(fix):`** `profiles create` with a provisioning operation validates the typed credential against the spec `pattern` of
+the `profileParameters` entry it fills (e.g. `AccountSid`, `^AC...`) and of the key the operation mints (read
+off the revoke operation's parameter, e.g. `^SK...`), and re-prompts on a mismatch. Validation applies only when
+both patterns are known. When the typed credential is
+already such a key, it is stored as-is instead of asking "Create an API key for this profile?", and the account
+parameter is prompted for separately, labelled with the parameter's own name (`Account Sid:`) rather than the
+credential field's. Mismatch errors describe simple patterns in words
+and name each accepted kind (`it should be an Account Sid (AC followed by 32 hexadecimal characters) or a Key Sid (SK followed by 32 hexadecimal characters)`) and show the raw pattern otherwise.
+
+
+**`(feat):`** Missing-parameter prompts also show what a value looks like when the spec says: the `pattern` in words
+(`--sid, SM or MM followed by 32 hexadecimal characters`), the first `example` (from the parameter, its
+schema, or for body fields the request body's first named example, `e.g. +14155552345`), and the standard
+`default:` (`default: 50`). Pattern descriptions now read literal groups such as `^(SM|MM)...$`, and describe
+opaque ID formats by their prefix (`a value starting with comms_message_`).
+
+
