@@ -1,0 +1,56 @@
+## 0.65.0
+**`(feat):`** `<cli> completion` with no shell now detects the shell it runs in (falling back to `$SHELL`) and turns on TAB completion for bash,
+zsh, or fish in one step: it adds a few lines to `~/.zshrc` or `~/.bashrc` (`~/.bash_profile`
+on macOS), or writes the fish completion file, and does nothing if completion is already set up.
+It works in new terminals; `eval "$(<cli> completion)"` (or `<cli> completion | source` in fish)
+also turns it on in the current terminal. `completion <shell>` still prints the script and `completion --help`
+still lists the setup for every shell.
+
+
+**`(feat):`** The setup saved by `<cli> completion` also defines a `<cli>` shell function (a fish function file in fish),
+so in terminals opened after setup, plain `<cli> completion` turns completion on right away.
+
+
+**`(feat):`** Run in an interactive terminal, plain `<cli> completion` then starts a fresh shell in that terminal, so completion works
+right away there too (`exit` returns to the previous shell). It doesn't do this in scripts, pipes, under `eval`, when `CI` is set,
+or when `<cli>` isn't on `PATH` (the saved setup needs it there).
+
+
+**`(feat):`** TAB now completes flag values: `--format` lists the output formats, `-p`/`--profile` lists saved profile names,
+server variables with an `enum` (e.g. `--region`) list their values, and `--properties`/`--columns` complete the response's
+field names (the last name in a comma-separated list), alongside the enum parameters that already completed.
+
+
+**`(feat):`** `completion --help` now opens with the one setup line for each shell (bash, zsh, fish, PowerShell). `completion <shell>` adds
+that line as a hint on stderr when it prints to a terminal rather than into the shell.
+
+
+**`(feat):`** `<cli> autocomplete` (including `--refresh-cache`) is accepted as a hidden, deprecated alias that points at `<cli> completion`,
+and `<cli> autocomplete script <shell>` still prints the script, so existing shell profiles keep working.
+
+
+**`(feat):`** New `fern_cli_sdk::completions::offer_setup(bin_name)` for custom commands such as `login`: in a terminal where completion
+isn't set up, it asks `Enable tab completion for zsh? [Y/n]`, edits the shell profile only on yes (never twice),
+and records the answer so it asks only once.
+
+
+**`(feat):`** Homebrew formulas published by the release workflow register shell completion (`generate_completions_from_executable`),
+so brew installs get completion for bash, zsh and fish with no setup.
+
+
+**`(feat):`** `<cli> completion` and `offer_setup` also check whether a new interactive shell already completes `<cli>` (for example
+through Homebrew, a plugin manager, or a line in another startup file), and then add nothing and don't ask. The check
+starts the shell once with a 2-second limit and falls back to reading the startup file.
+
+
+## 0.64.0
+**`(feat):`** Add `CliApp::server_var` and `CliApp::server_url_resolver` for hand-written code such as `custom.rs`. A root-level
+server variable gets a `--<name>` flag, an env var and a profile entry without a `{name}` placeholder in the spec,
+and the resolver checks or rewrites every server URL before a request is built. A CLI can then validate rules an
+`enum` can't express, such as a region that implies an edge, and reject bad values before credentials are sent.
+
+
+**`(fix):`** A server variable in the host part of a URL accepts a `:port` suffix again (for example `--host 127.0.0.1:8080`
+for `http://{host}`). Values that could end the host part, such as `@`, `/`, `?` or `#`, are still rejected.
+
+
