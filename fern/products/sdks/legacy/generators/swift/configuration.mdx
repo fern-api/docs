@@ -8,7 +8,7 @@ description: Configure Swift SDK generator settings including clientClassName, m
 
 You can customize the behavior of the Swift SDK generator in `generators.yml`:
 
-```yaml {6-11} title="generators.yml"
+```yaml {6-12} title="generators.yml"
 groups:
   swift-sdk:
     generators:
@@ -20,6 +20,7 @@ groups:
           moduleName: MyCustomModule
           enableWireTests: false
           nullableAsOptional: true
+          enableForwardCompatibleEnums: true
 ```
 
 <ParamField path="clientClassName" type="string" required={false} toc={true}>
@@ -44,4 +45,8 @@ Generates [mock server (wire) tests](/learn/sdks/legacy/deep-dives/testing#mock-
 
 <ParamField path="nullableAsOptional" type="boolean" default="false" required={false} toc={true}>
 When enabled, nullable fields are decoded as Swift optionals (`T?`) instead of the `Nullable<T>` wrapper type. This simplifies type handling but loses the ability to distinguish between explicit `null` values and absent fields. When disabled (default), nullable fields use the `Nullable<T>` wrapper type which preserves the distinction between fields explicitly set to `null` and fields that are missing from the response.
+</ParamField>
+
+<ParamField path="enableForwardCompatibleEnums" type="boolean" default="false" required={false} toc={true}>
+When enabled, generated Swift string enums decode unlisted wire values into `case __unknown(String)` instead of throwing a decoding error, and re-encode them unchanged. `rawValue`, `init(rawValue:)`, and `allCases` (which still contains only listed cases) continue to work, while literal enums remain closed. In undiscriminated unions, listed cases across all enum members are matched before the first forward-compatible enum captures an unlisted string. Exhaustive `switch` statements over generated string enums must handle `case .__unknown(let value)` or include a `default` branch.
 </ParamField>
