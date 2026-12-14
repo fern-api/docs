@@ -1,0 +1,96 @@
+## 3.5.0
+**`(feat):`** Client methods now carry a full PHPDoc: `@param` for the `$options` array shape (`baseUrl`, `maxRetries`, `timeout`, `headers`, `queryParameters`, `bodyProperties`), an element-typed `@return` (e.g. `?array<Pet>`, `array<string, Pet>`), and `@throws` for the SDK's base and API exceptions. Methods without a spec summary now get a docblock too.
+
+**`(feat):`** Operations covered by an `x-fern-pagination` of `type: custom` now return a `Pager<T>` from a custom pager (named by `customPagerName`, default `CustomPager`) instead of the raw paginated-list model.
+
+**`(feat):`** An anonymous `oneOf`/`anyOf` request body beside a path, query or header parameter is now wrapped in a `<Op>Request { ...params; <Op>RequestBody $body }`, the same way an object body is, instead of leaving the parameter positional.
+
+**`(feat):`** A nullable `$ref` request body beside an inlined path, query or header parameter now keeps its type in `Types\` behind a `?T $body` request wrapper instead of being folded into the request, and a wrapper whose body is named `<Operation>RequestBody` is named `<Operation>Body`.
+
+**`(feat):`** A nullable `$ref` request body beside only a positional path parameter is now taken as a single `?T $request = null` argument and stays in `Types\`.
+
+**`(feat):`** With `title-as-schema-name: false`, an inline `oneOf`/`anyOf` member is named by its unique property (else a cardinal word) instead of its `title`, and a member with an authored `x-fern-type-name` keeps that name.
+
+**`(feat):`** A method whose response is an anonymous `oneOf`/`anyOf` of models now returns the union of its branches (decoded through `Union`) instead of a generated wrapper class.
+
+**`(feat):`** Per-call `['maxRetries' => N]` and `['queryParameters' => [...]]` options are now honored instead of being silently dropped. `retryConfig.maxRetries` still works and takes precedence, and an `apiKey` sent on the query string takes precedence over a same-named per-call query parameter.
+
+**`(feat):`** A union request body beside a parameter now keeps the authored `x-fern-request-name` on the wrapper, a union that pins no tag is carried as the native union of its branches (with nested undiscriminated unions flattened in), and member names no longer double the `Body` segment (`UpdateDataAttributeRequestBodyOptions`, not `...BodyBodyOptions`).
+
+**`(feat):`** A request body that is `any` because its `$ref` component is undefined now gets a `mixed $body` wrapper beside a path parameter.
+
+**`(feat):`** With `title-as-schema-name: false`, an inline property object whose title matches its own derived name is now named from its parent (e.g. `TicketTypeTicketStates`).
+
+**`(fix):`** An unset `namespace` now defaults to the organization name (e.g. `Acme\`) instead of a generic name; the root client defaults to `<Organization>Client` unless `clientName` is set, and `X-Fern-SDK-Name` carries the namespace.
+
+**`(fix):`** An unset composer `packageName` now defaults to `<organization>/<organization>` instead of `sdk/api`, so the README's `composer require` names your package.
+
+**`(fix):`** The README no longer claims a default request timeout; it documents that the HTTP client's own default applies and notes the prerequisite to install an HTTP client package.
+
+**`(fix):`** Request timeouts now work with `php-http/guzzle7-adapter`, and explicit timeouts the client can't honor are warned about on every call instead of only the first.
+
+**`(fix):`** With `inline-path-parameters`, a path parameter whose name collides with a required body property is now declared on the request class under a name qualified by its path segment (e.g. `$contactId` for `/contacts/{id}/companies`), while the body property keeps its wire name.
+
+**`(fix):`** `composer.json` now takes its `license` from the spec's `info.license` when none is configured (and ships the matching LICENSE text) and omits the hard-coded `version`, so `composer validate --strict` passes. `.env.example` now lists the auth and global-header environment variables the root client reads, and is not shipped when there are none.
+
+**`(fix):`** A spec-declared `Accept` header parameter is now a request property sent with the spec's value, instead of being replaced by the transport's default `Accept: */*`.
+
+**`(fix):`** SSE and streaming requests now ask the transport for an unbuffered response body (Guzzle and Symfony clients), so the first frame is readable as soon as the server sends it and a mid-stream drop triggers the reconnect logic. Other PSR-18 clients keep the buffered behavior.
+
+**`(fix):`** A map property (`additionalProperties`) now emits `ArrayType(['string' => <value>])` and an `array<string, V>` docblock, so an empty map serializes as `{}` instead of `[]` and its values keep their type when deserialized.
+
+**`(fix):`** `Core\Pagination\CursorPager` now stops when the API returns the same cursor it was given, instead of looping forever against APIs that signal the end with a separate flag.
+
+**`(fix):`** The README now has an Environments section for SDKs with a single environment too, listing its `Environments::` case and showing how to set `baseUrl`.
+
+**`(fix):`** `PaginationHelper` and the `oneOf` variant scorer no longer call `ReflectionProperty::setAccessible()`, which raises `E_DEPRECATED` on PHP 8.5.
+
+**`(fix):`** A path parameter whose value is exactly `.` or `..` is now rejected with an `InvalidArgumentException` instead of re-targeting the request to a parent endpoint.
+
+**`(fix):`** A `Retry-After` header that is not a positive integer of seconds or an HTTP date now falls back to exponential backoff instead of sleeping the maximum delay on every retry.
+
+**`(fix):`** `Utils\Validator` no longer requires `ext-mbstring`; string length checks fall back to PCRE when `mb_strlen()` is unavailable.
+
+**`(fix):`** A `date-time` value now keeps its fractional seconds when serialized (`2024-01-02T03:04:05.123Z` round-trips).
+
+**`(fix):`** `ApiException::getBody()` now returns the raw response body string instead of the decoded array, so the README's `'Response Body: ' . $e->getBody()` snippet prints the body. An empty body is `''`, and `getDecodedBody()` still returns the decoded form.
+
+**`(fix):`** 3xx responses are now handled consistently: redirects are never followed, and a 3xx raises the SDK's `ApiException` with the `Location` header in `responseHeaders` instead of returning `null`.
+
+**`(fix):`** A `*/` in a schema or enum `description` (e.g. a cron expression) no longer closes the docblock early; it is escaped as `* /`. Multi-line class descriptions also keep their `*` prefix.
+
+**`(fix):`** A schema whose name matches a helper its own file imports (`JsonProperty`, `JsonSerializableType`, `ReflectiveSerialization`, `ArrayType`, `Date`, `Validator`, `DateTime`) no longer fails to load with `Cannot redeclare class`; the helper is referenced by its fully qualified name instead.
+
+**`(fix):`** A tag starting with a digit (e.g. `2FA`, `1099-forms`) no longer produces invalid namespaces and class names; the leading number is spelled out (`TwoFa`, `OneThousandNinetyNineForms`).
+
+**`(fix):`** A configured `packageName` is now normalized to a valid Composer name (e.g. `Acme/My SDK` becomes `acme/my-sdk`) in `composer.json`, the README and the User-Agent, and a value that cannot form `vendor/package` fails generation with a clear message.
+
+**`(fix):`** A configured `namespace` is now normalized (e.g. `Acme\Widgets\` works), and a `namespace` or `clientName` that cannot be a PHP identifier, or a `clientName` equal to `Environments`, now fails generation with a message naming the option.
+
+**`(fix):`** A scalar type is no longer emitted as `<scalar>::class`: a list of a scalar union is described as `ArrayType([new Union('string', 'integer')])`, scalar list responses decode correctly, and an SSE operation whose frame schema is `type: string` yields each frame's raw text.
+
+**`(fix):`** `oneOf`/`anyOf` unions with enum or scalar variants now work: enum variants resolve with `tryFrom()`, scalar branches (`string`, `int`, `float`, `bool`) are kept as variants and accepted in `fromArray()`, nested unions of scalars contribute their scalars, and lists or maps of such unions are described by their branches.
+
+**`(fix):`** A non-empty JSON list is no longer deserialized into a model, so a `oneOf: [<object>, array<string>]` response returns the array for `["a","b"]` instead of an empty object. An empty `[]`/`{}` still decodes as the object.
+
+**`(fix):`** An OpenAPI 3.1 type array (`type: [string, integer]`) is now typed as the PHP union it declares (`string|int|null`), and a JSON number read into a `string` property is kept as text instead of throwing a `TypeError`.
+
+**`(fix):`** A discriminated `oneOf` whose payload has an unknown discriminator value no longer throws `InvalidArgumentException`; it becomes an unknown variant (discriminant `_unknown`, with `isUnknown()` and `asUnknown()` for the raw payload) and re-serializes the payload unchanged.
+
+**`(fix):`** Root clients with OAuth can be constructed again: `TokenManager` imports `OAuthToken` from the namespace it is emitted in, resource clients type-hint the fully qualified `TokenManager`, and extra nullable OAuth constructor parameters are explicitly nullable, avoiding a PHP 8.4 deprecation.
+
+**`(fix):`** A literal-typed global header (e.g. `Api-Version: literal<"2026-07-15">`) no longer reads its default from the environment variable the spec names; open-typed headers keep their environment fallback.
+
+**`(fix):`** An optional field passed explicitly as `null` to a model's constructor is now sent as `"field": null` instead of being dropped, so it can clear a field in a PATCH. An omitted key is still omitted.
+
+**`(fix):`** A `multipart/form-data` array of scalars is now sent as one part per element instead of a single JSON-encoded part. Arrays of objects stay one JSON part.
+
+**`(fix):`** Properties reached through a `oneOf` nested in an `allOf` are now marked optional.
+
+**`(fix):`** An untitled inline object in an AsyncAPI payload is now named from its ancestors (e.g. `SessionStartedPayloadConfig`) instead of its property key alone.
+
+**`(fix):`** SDKs can now be generated from specs containing recursive schemas, which previously caused a stack overflow.
+
+**`(fix):`** Multi-source SDKs now detect OAuth security requirements declared at the method level, so token managers and authentication code are generated.
+
+**`(fix):`** Default retry methods now include only idempotent operations (`GET`, `PUT`, `DELETE`, `HEAD`, `OPTIONS`); `POST` and `PATCH` are no longer retried by default.

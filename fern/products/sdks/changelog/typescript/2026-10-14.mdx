@@ -1,0 +1,80 @@
+## 4.7.0
+**`(feat):`** `extraDependencies`, `extraDevDependencies` and `extraPeerDependencies` from the SDK config are now written into the generated `package.json` (a configured version replaces a generated one for the same package); previously all three were ignored.
+
+**`(feat):`** `extraPeerDependenciesMeta` is now written to `package.json` as `peerDependenciesMeta`.
+
+**`(feat):`** The `packageJson` configuration keys `bugs`, `files` (listed before generated entries), `engines` (merged by name), `browser`, `lint-staged`, `scripts` and `exports` are now applied to the generated `package.json`; generated `exports` subpaths are never replaced, and configured subpaths are added.
+
+**`(feat):`** API key header schemes now honor `x-fern-header`: `name` (or `x-fern-header-variable-name`) names the client option and auth override key (optional when an environment variable is configured), `env` sets the environment-variable fallback, and `prefix` (forced to `Bearer` by `x-bearer-format`) is sent before the key, for example `Authorization: Token <key>`.
+
+**`(feat):`** With multiple specs, the API key `auth` override is typed as required when any spec declares global security and no operation opts out with `security: []`.
+
+**`(feat):`** The generated `package.json` now declares `webpack` and `ts-loader` as devDependencies.
+
+**`(feat):`** A pinned TypeScript version is now used when none is configured.
+
+**`(feat):`** `tsconfig.json` now declares the test framework's types and keeps your own tests out of the root type-check.
+
+**`(feat):`** Types are now generated in the standard `src/api` directory layout, including component schemas, nested type declarations, channel unions and multi-spec shared models.
+
+**`(feat):`** Core modules (auth, fetcher, url, logging, websocket, runtime, pagination and utilities) are now generated under `core/`, so code can import them directly, for example `../core/fetcher` or `../core/url`.
+
+**`(feat):`** Root-level files (`BaseClient`, `exports`, per-class error files and `auth/HeaderAuthProvider`) are now generated, so code can import them directly.
+
+**`(feat):`** The root index now re-exports the `exports` file, making `Uploadable`, the `logging` namespace and `ReconnectingWebSocket` importable from the package root.
+
+**`(feat):`** The core barrel now exports the form-data, pagination and utilities modules, along with `ServerSentEvent` and `getUserAgent`.
+
+**`(feat):`** `getUserAgent()` and `makePassthroughRequest()` are now available in the core modules.
+
+**`(feat):`** `ReconnectingWebSocket` now has `hasEventListener()` to check for registered event listeners.
+
+**`(feat):`** Request-only body models are now re-exported at their resource paths.
+
+**`(feat):`** Per-status error body types (`BadRequestErrorBody`, `UnauthorizedErrorBody` and the range forms) are now generated for error responses whose body is declared inline; a body that is a `$ref`, has a type-name override, or is named by its title keeps that name and gets no extra type.
+
+**`(feat):`** A component schema whose key matches an error class name is now named `<Key>Body`, so it no longer shares a name with the error class.
+
+**`(feat):`** With `useLegacyExports` set, the `exports` map now includes legacy deep-import entries (`./api`, `./api/types` with type-specific paths, `./errors`, `./environments`, `./Client`, `./serialization`, `./core/schemas`, `./core/file`) plus `.js` aliases, and `typesVersions` entries for node10 resolution.
+
+**`(feat):`** Named type aliases (arrays, maps and primitives) and schemas used only as error response bodies now get serializers in the serialization directory.
+
+**`(feat):`** With `allowCustomFetcher` enabled, clients now accept a `fetcher` option for a custom HTTP client.
+
+**`(fix):`** A streaming response whose item schema is an untyped `type: string` now yields each `data:` payload as raw text instead of JSON-decoding it, so JSON-object and plain-text payloads are delivered instead of failing.
+
+**`(fix):`** Unreferenced component schemas are now placed in `api/types/`.
+
+**`(fix):`** Types declared in groups now reference the correct namespace path in examples and serializers.
+
+**`(fix):`** An object request body used by exactly one operation with no path, query or header parameters now takes the operation's `x-fern-request-name` instead of its schema name; shared, union, nullable and `allOf`-base bodies keep their names.
+
+**`(fix):`** A `4XX` or `5XX` response is now treated as an error rather than a success type: `ClientRequestError` (status 400) and `ServerError` (status 500) are generated for it, and the error body is removed from the operation's return type. An exact status on the same code keeps that status.
+
+**`(fix):`** With `title-as-schema-name: false`, an inline schema's `title` no longer leads its type name; the structural name (for example `DocumentsGetResponse`) comes first. Inline union members keep their title.
+
+**`(fix):`** The item type of an array member of an undiscriminated union is now named by the member's position and `Item` (e.g., `AssistantMessageContentOneItem`) instead of a number (`AssistantMessageContent2`).
+
+**`(fix):`** Serializer barrels now list each serializer once, and serializers for types declared in groups are exported from the serialization barrel.
+
+**`(fix):`** Error response body schemas that share a name with a status error class no longer cause serializer naming conflicts.
+
+**`(fix):`** CommonJS builds now bundle a single shared copy of code across all entry points, fixing `instanceof` checks between objects imported from different entries.
+
+**`(fix):`** An `authProvider` passed in the client options now authenticates resource methods and the root client's `fetch()`; previously it was ignored. The default credential is only read when nothing overrides it, and the `auth` option now also applies to `fetch()`.
+
+**`(fix):`** A bearer token now defaults from the environment variable declared in `x-fern-bearer.env` (for example `MY_API_KEY`) when the config names none.
+
+**`(fix):`** API key headers now use the declared header name consistently across service methods, the root client's `fetch()` and the auth provider.
+
+**`(fix):`** `README.md` now includes the Environments section for single-server specs that export an environment enum.
+
+**`(fix):`** Streamed axios response lines are now yielded as `ArrayBuffer` instead of `Uint8Array`, so the SDK compiles with TypeScript 5.7 and later.
+
+**`(fix):`** Snippets now pass the request body the way the method signature expects it.
+
+**`(fix):`** Credential options are now optional when an environment variable supplies the credential.
+
+**`(fix):`** Required credentials (API key or bearer token) are now checked before a request is sent; if missing, the method throws an error naming the missing option instead of sending the request unauthenticated.
+
+**`(fix):`** WebSocket usage examples now use the standard `environment` option instead of an API-specific environment name.

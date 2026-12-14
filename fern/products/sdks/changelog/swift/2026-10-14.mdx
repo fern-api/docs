@@ -1,0 +1,40 @@
+## 1.5.0
+**`(break):`** A client secured by basic auth takes its two credentials under the names the SDK config or the spec's `x-fern-basic` extension gives them (e.g. `init(clientId:clientSecret:)`) instead of always `username` and `password`. For each credential the SDK config's name wins over the spec's, and one that neither names stays `username` or `password`. Code that passes these credentials must use the new argument labels
+
+**`(feat):`** WebSocket handshake now sends client credentials: bearer tokens, header and query API keys, and basic authentication
+
+**`(feat):`** Per-connect `RequestOptions.token` and `apiKey` override client defaults; declared headers always take precedence
+
+**`(feat):`** `connect` method accepts `WebSocketOptions` to configure reconnection behavior, connect timeout, and keepalive pings
+
+**`(feat):`** Automatic reconnection with exponential backoff when connections drop, with configurable retry limit and `.reconnecting(attempt:)` status events
+
+**`(feat):`** Sends are queued during reconnection and fail with `.notConnected` if reconnection is abandoned or the caller closes
+
+**`(feat):`** Connect timeout fails handshakes exceeding `connectTimeout` duration with `WebSocketError.timedOut`
+
+**`(feat):`** Keepalive pings (`pingInterval`) are sent automatically while connected to prevent idle timeouts
+
+**`(feat):`** Each WebSocket channel defaults to its own server or environment slot URL; when the host matches the client's, the client's `baseURL` is used to avoid doubling base paths
+
+**`(feat):`** Query-located API keys are sent as query parameters on WebSocket handshake URLs
+
+**`(feat):`** Server-sent event (SSE) endpoints now return `async throws -> SSEStream<Event>` for streaming iteration with `for try await`
+
+**`(feat):`** SSE frame parsing handles CR, LF, and CRLF line endings, joins multi-line data, strips leading spaces, and skips empty frames and comments
+
+**`(feat):`** For protocol-discriminated unions in SSE, the frame's `event:` value selects the variant
+
+**`(feat):`** SSE connections retry with backoff and `Retry-After` handling until the response arrives
+
+**`(feat):`** Generated SDKs now support apiKey header scheme metadata from OpenAPI specs: custom option names (`x-fern-header.name`), environment variable fallbacks (`x-fern-header.env`), and bearer-token configuration (`x-bearer-format`)
+
+**`(feat):`** WebSocket handshake `Authorization` now resolves in strict precedence order: a per-connect header wins, and token minting is skipped when one is given
+
+**`(fix):`** OAuth token refresh buffer now preserves sub-second precision instead of flooring to zero
+
+**`(fix):`** Empty static bearer tokens are now treated as missing on WebSocket handshake, falling through to basic credentials or minting
+
+**`(fix):`** Malformed SSE frames throw a decoding error; dropped SSE connections throw a network error and discard partial frames
+
+**`(fix):`** WebSocket connections that time out or are cancelled now close with a valid close code instead of an invalid one that could crash receiving servers
