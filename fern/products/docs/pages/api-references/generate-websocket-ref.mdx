@@ -1,10 +1,10 @@
 ---
-title: Generate WebSocket Reference
-description: Use Fern Docs to generate WebSocket Reference documentation from an AsyncAPI spec.
+title: Generate WebSocket and Kafka Reference
+description: Use Fern Docs to generate WebSocket and Kafka API Reference documentation from an AsyncAPI spec.
 ---
 
 
-Fern generates WebSocket Reference documentation from an [AsyncAPI specification](/learn/api-definitions/asyncapi/overview).
+Fern generates WebSocket and Kafka API Reference documentation from an [AsyncAPI 2.x or 3.0 specification](/learn/api-definitions/asyncapi/overview).
 
 <Frame caption={<a href="https://developers.deepgram.com/reference/text-to-speech/speak-streaming">Example of how a WebSocket API Reference renders in Fern</a>}>
   <img src="assets/websocket-deepgram.png" alt="WebSocket API Reference Example" />
@@ -76,3 +76,68 @@ navigation:
   - api: Realtime API
     api-name: realtime-api
 ```
+
+## Kafka AsyncAPI support
+
+Fern Docs supports Kafka event-driven APIs defined in AsyncAPI 2.x and 3.0 specifications, using the same `docs.yml` and `generators.yml` setup as WebSocket specs.
+
+### How Kafka channels are detected
+
+Fern treats an AsyncAPI channel as a Kafka topic when any of the following apply:
+
+- The channel defines `bindings.kafka` (if `bindings.kafka.topic` is set, that name takes precedence over the channel address).
+- The channel references a server with `protocol: kafka` or `protocol: kafka-secure`.
+- The channel omits `servers` and every server defined in the specification uses `protocol: kafka` or `protocol: kafka-secure`.
+
+Existing WebSocket channels are unaffected and continue to render as WebSocket references.
+
+### Topic names, broker URLs, and namespaces
+
+- **Raw topic names:** Kafka topic names (such as `orders.created.v1`) are preserved as written without prepending a leading `/`.
+- **Broker URLs:** Server URLs keep their `kafka://` or `kafka-secure://` schemes instead of being rewritten to `wss://`.
+- **Namespaced specs:** When an AsyncAPI spec uses a `namespace` alongside an OpenAPI spec in `docs.yml` (for example, `namespace: events`), message payload type references resolve within that namespace.
+
+### How Kafka topics render
+
+Kafka channels render with Kafka-specific chrome instead of WebSocket handshake details:
+
+- A purple `KAFKA` badge in the sidebar navigation and page header.
+- A **Broker & Topic** card displaying the broker URL, topic name, and protocol, plus **Publish** and **Subscribe** message sections.
+- Kafka metadata and topic summaries in keyword search and Ask Fern.
+
+```yaml title="asyncapi.yml"
+asyncapi: 3.0.0
+info:
+  title: Orders Events API
+  version: 1.0.0
+servers:
+  production:
+    host: kafka.example.com:9093
+    protocol: kafka-secure
+channels:
+  ordersCreated:
+    address: orders.created.v1
+    messages:
+      OrderCreated:
+        payload:
+          type: object
+          properties:
+            orderId:
+              type: string
+            totalCents:
+              type: integer
+          required:
+            - orderId
+            - totalCents
+operations:
+  publishOrderCreated:
+    action: send
+    channel:
+      $ref: '#/channels/ordersCreated'
+```
+
+### Kafka Playground
+
+The [API Explorer](/learn/docs/api-references/api-explorer#kafka-playground) is enabled by default for Kafka channels and runs entirely in the browser without connecting to your broker or collecting credentials. Readers can build and validate publish or subscribe payloads in a form or JSON editor, inspect the record envelope preview, and copy generated snippets for `kcat`, Kafka CLI, Node (`kafkajs`), and Python (`confluent-kafka`).
+
+To disable the Playground globally or for specific channels, set [`x-fern-explorer: false`](/learn/api-definitions/asyncapi/extensions/api-explorer-control) in your AsyncAPI specification.
