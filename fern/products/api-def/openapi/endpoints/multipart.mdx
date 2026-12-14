@@ -74,3 +74,54 @@ paths:
                     format: binary
                   description: An array of files to upload
 ```
+
+## Exploded multipart arrays with brackets
+
+Some APIs expect exploded `multipart/form-data` array fields to use bracketed keys on the wire (for example, `-F "timestamp_granularities[]"="word"`). To serialize `<property>[]` on the wire while keeping the unbracketed `<property>` name in generated SDKs, Docs, and the API Explorer, declare `encoding.<property>.explode: true` in your OpenAPI spec and enable [`explode-multipart-arrays-with-brackets`](/learn/api-definitions/openapi/generators-yml-reference#settingsexplode-multipart-arrays-with-brackets).
+
+```yml title="openapi.yml" {19-21}
+paths:
+  /audio/transcriptions:
+    post:
+      operationId: createTranscription
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                timestamp_granularities:
+                  type: array
+                  items:
+                    type: string
+            encoding:
+              timestamp_granularities:
+                explode: true
+```
+
+Enable `explode-multipart-arrays-with-brackets` in `generators.yml` (under `api.settings` or `api.specs[].settings`) or in `docs.yml` (under `specs[].settings` when [referencing a spec directly from `docs.yml`](/learn/docs/api-references/generate-api-ref#reference-a-spec-directly-from-docsyml)):
+
+<CodeBlocks>
+```yaml title="generators.yml"
+api:
+  specs:
+    - openapi: ./openapi.yml
+      settings:
+        explode-multipart-arrays-with-brackets: true
+```
+```yaml title="docs.yml"
+navigation:
+  - api: API Reference
+    specs:
+      - type: openapi
+        path: ./openapi.yml
+        settings:
+          explode-multipart-arrays-with-brackets: true
+```
+</CodeBlocks>
+
+Properties that aren't arrays, don't explicitly set `explode: true`, or already end in `[]` are left unchanged.
