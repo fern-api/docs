@@ -1,0 +1,84 @@
+## 6.1.0
+**`(break):`** String enum aliases no longer have member constants; use string values directly (e.g., `"SOME_VALUE"` instead of `MyEnum.SOME_VALUE`)
+
+**`(feat):`** Multi-URL environments: when the SDK config declares multiple named URLs per environment, the Environment class provides an attribute for each URL, so operations can be routed to specific hosts
+
+**`(feat):`** Added support for injecting a custom `requests.Session` via the SDK constructor and the `set_http_client()` method
+
+**`(feat):`** Required properties with single-member enums now default to that member, so SDKs can parse payloads that omit discriminator fields and serialize those fields correctly in outbound requests
+
+**`(feat):`** String enums are now open literal aliases, so SDKs accept new enum values returned by updated servers
+
+**`(feat):`** The `generation.webSockets` flag now gates WebSocket client generation and defaults to off (opt-in)
+
+**`(feat):`** Streaming is activated when the success response declares a JSON-like or wildcard media type and a non-binary schema, triggered by `x-fern-streaming: true` or a declared `format` field, defaulting to JSON framing when no format is specified
+
+**`(feat):`** Paired examples (`x-fern-examples`) are now matched to response statuses by schema shape and used as examples in generated SDKs (previously unused)
+
+**`(feat):`** Per-source `ignoreTags` settings are now preserved when merging multiple specs, so each source independently controls whether its operations are grouped by tags or placed on the root client
+
+**`(feat):`** Generation now warns when an AsyncAPI channel references a server that is not emitted in the SDK
+
+**`(feat):`** Empty objects (`{ type: object }` with no properties) now generate a real named model instead of `any`
+
+**`(feat):`** API key schemes now respect the `x-fern-header` prefix a spec declares, so SDKs can send headers like `Authorization: Token <key>` instead of the bare key
+
+**`(fix):`** Multi-URL environment attributes now handle naming collisions when different URL IDs snake-case or keyword-escape to the same identifier
+
+**`(fix):`** Multi-URL environments now keep each URL in its own environment instead of leaking it into others
+
+**`(fix):`** API key authentication headers are now omitted when no key is configured, preventing `None` values from being passed to WebSocket connections
+
+**`(fix):`** Removed unnecessary trailing newlines between enum declarations in generated code
+
+**`(fix):`** Services with only WebSocket channels are no longer emitted as empty client shells when WebSocket clients are disabled; their models are still exported
+
+**`(fix):`** A service's channels are now pruned alongside its REST methods when WebSocket clients are disabled
+
+**`(fix):`** 204 and 304 responses are now treated as having no body, so generated SDKs no longer try to parse content from them
+
+**`(fix):`** The `coerce-optional-schemas-to-nullable` import setting is now honoured for query and cookie parameters (not headers): a non-required parameter is nullable rather than optional. Multi-spec sources now apply each spec's setting independently
+
+**`(fix):`** An operation injected by an overrides file with only `x-fern-sdk-group-name`/`x-fern-sdk-method-name` and no `responses` is now generated instead of silently dropped, nested under its declared SDK group; undeclared `{...}` path-template parameters on such an operation are required strings
+
+**`(fix):`** Array values under HTTP method keys are now rejected as malformed instead of creating phantom operations
+
+**`(fix):`** A lone server with a name in `x-fern-server-name` now generates an environment enum with that constant name instead of `Default_`
+
+**`(fix):`** Schema components are now named from their schema id when their title contains whitespace or otherwise cannot be used as an identifier
+
+**`(fix):`** Services from multiple specs that use different names for the same logical service are now merged, eliminating duplicate service definitions
+
+**`(fix):`** Inline models with the same title but different schemas are now kept distinct across specs instead of being collapsed into one definition
+
+**`(fix):`** Service names that tie across multiple specs now resolve to the earliest source spec, making merged output deterministic
+
+**`(fix):`** The `x-fern-streaming` split now respects the declared `format` field (defaulting to JSON) instead of always using SSE, so JSON stream endpoints are framed correctly
+
+**`(fix):`** Paired example resolution now handles schema composition keywords (`oneOf`, `anyOf`, `allOf`, `enum`) instead of silently skipping them
+
+**`(fix):`** Duplicate `x-fern-examples` pairs resolving to the same response status now log a warning and keep the first occurrence instead of silently overwriting
+
+**`(fix):`** Custom README section anchors now handle Unicode characters (e.g., "Café Setup" becomes `#café-setup`), trim whitespace, and disambiguate duplicate section titles with `-1`, `-2` suffixes, fixing dead table-of-contents links
+
+**`(fix):`** SSE event discrimination now resolves `$ref`'d discriminators (e.g., a union defined in `components.schemas`) and uses the union's declared `discriminator.propertyName` instead of always `event`
+
+**`(fix):`** `x-fern-streaming` paired examples now carry to both split methods and match the response shape correctly (previously they could be lost or mismatched)
+
+**`(fix):`** AsyncAPI channels now bind to the servers they declare (AsyncAPI 3.x) instead of always using the document default
+
+**`(fix):`** Generated wire tests for union variants now resolve discriminators correctly regardless of variant structure
+
+**`(fix):`** AsyncAPI WebSocket handshake query parameters defined with `allOf`, `anyOf` or `oneOf` now keep their schema type instead of defaulting to string
+
+**`(fix):`** Schema properties with a `const` value and no explicit `type` are now generated as named enum types instead of `any`; numeric const values are typed as integer or number based on the value
+
+**`(fix):`** OpenAPI 3.1 schemas using `contentMediaType: "application/octet-stream"` are now recognized as binary, fixing file-part field typing
+
+**`(fix):`** In a multi-spec source, a server that shares an earlier spec's server name but not its URL (e.g., a REST spec and a WebSocket spec each declaring a same-named server at different hosts) is now kept and renamed instead of being silently dropped
+
+**`(fix):`** A multi-spec source whose namespace matches one of several root-level services now reuses that service as the namespace root instead of nesting it under a second, identically-named wrapper, fixing a generation crash
+
+**`(fix):`** Sub-services with duplicate names are now merged when sibling services are nested under a namespace root, preventing duplicate service definitions in multi-spec SDKs
+
+**`(fix):`** AsyncAPI array schemas without an `items` property no longer abort generation; their elements default to an unconstrained object, as in OpenAPI specs

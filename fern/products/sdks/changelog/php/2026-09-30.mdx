@@ -1,0 +1,94 @@
+## 3.2.0
+**`(break):`** SDKs whose specs set `group-multi-api-environments` and declare the same environment names on different hosts now emit `Environments` as a class with one URL per spec group (with `Production()`, `Staging()`, `Development()` and `custom()` factories), and route each client to its own URL. Previously every request went to the first host. The root client takes `?Environments $environment = null` ahead of `$options`; an explicit `options['baseUrl']` still overrides every client. Code using `Environments::Production->value`, or passing `$options` as the fourth positional constructor argument, must be updated. SDKs without the setting or without differing hosts are unchanged.
+
+**`(feat):`** Specs declaring OAuth2 scopes now generate an `OauthScope` backed enum with one case per scope, valued by the raw scope string (e.g. `Types\OauthScope::CreateActions` is `'create:actions'`). Scopes come from the first declared flow; a spec that already declares an `OauthScope` schema keeps it. This does not change how requests are authorized.
+
+**`(feat):`** SDKs now include `reference.md`, with a `<details>` block per endpoint showing its call signature, description, usage and parameters, and a `CONTRIBUTING.md` that references the tooling defined in the SDK's `composer.json`.
+
+**`(feat):`** SDKs now include `phpstan.neon` (level 5), and `composer.json` defines `build`, `test` and `analyze` scripts (plus `pint`). `build` lints every file, and `tests` is only referenced when the SDK has a `tests/` directory.
+
+**`(feat):`** An operation whose request body declares `x-fern-sdk-method-name` on multiple media types now splits into one method per content type, each taking its own content variant.
+
+**`(feat):`** A model property referencing an undiscriminated `oneOf`/`anyOf` with a model branch is now typed as the union of its branches with a `#[Union(...)]` attribute (e.g. `string|LinkFormat|CustomTimeFormat|null`) instead of as a wrapper class. Unions with a declared or inferable discriminator, or with a branch that cannot be expressed natively, keep their class.
+
+**`(fix):`** An endpoint whose `x-fern-pagination` cursor is a request-body property (e.g. `cursor: $request.cursor` on a POST) now returns a `Pager` that writes the cursor to the request body; previously it was not paginated.
+
+**`(fix):`** A cursor-paginated endpoint now returns a `Pager` instead of a `\Generator` of raw decoded pages. Iterating it yields typed items (e.g. `foreach ($client->bankAccounts->list() as $account)`) and `getPages()` yields `Page`s. `Core\Pagination\{Pager,Page,CursorPager}` are emitted when any endpoint paginates by cursor. Offset-paginated endpoints and cursor endpoints whose parameters are not all on a request object keep the Generator.
+
+**`(fix):`** Several model and request shapes are corrected. With `propertyAccess: private`, `mixed` properties are private with accessors, and a discriminated union's tag and value are private with `getType()`/`getValue()`. A parameter named after a reserved word keeps its name on the request class (`$include`, not `$include_`). Setters whose type admits `null` default to it. A property redeclared beside an `allOf` base overrides the base's requiredness. A required single-use body whose model requires no field is default-constructed when the endpoint has no other parameter.
+
+**`(fix):`** The `x-fern-version` header is now sent as a client default header instead of being a parameter on every method and request class; it can still be overridden through `options['headers']`.
+
+**`(fix):`** A body marked `nullable` on an endpoint with no other parameters now stays a shared type in `Types\` and is taken as `?T $request = null`. For multi-content bodies, all content types must be nullable.
+
+**`(fix):`** A schema composed with `allOf` now keeps its `x-tags`, so it is placed in its tag's namespace like any other tagged schema.
+
+**`(fix):`** An object declared with an empty `properties: {}` is now emitted as its own class that preserves every key through `getAdditionalProperties()` and `toJson()`, while a bare `type: object` stays an `array`.
+
+**`(fix):`** The element type of an array response is now named with an `Item` suffix per array level (e.g. `GetCompaniesResponseItem`), and nested types follow that name. Object responses keep `<Operation>Response`.
+
+**`(fix):`** Enum case names are now cased and escaped consistently. Only PHP reserved words are escaped (`List_`, `Default_`, `Static_`), so `case String`, `case Array` and `case Self` are no longer suffixed. An empty value becomes `Empty` instead of `_`, and digit runs are separate words (`Alaska Passenger 7/70` becomes `AlaskaPassenger770`; `every2weeks` becomes `Every2Weeks`).
+
+**`(fix):`** A component used as an `allOf` base of another schema is now treated as shared: it stays in `Types\` and the endpoint that posts it is wrapped in its `<Operation>Request`. A body marked `required: false` is also wrapped when the endpoint has a query or header parameter.
+
+**`(fix):`** A map's inline value type is now named with a `Value` suffix (e.g. `TraitGroupCoreTraitsValue`), and types nested in it follow that name.
+
+**`(fix):`** A parameter declared once in `components/parameters` and referenced by several operations now gets its own inline enum per operation (e.g. `ListStoresRequestOrderBy`, `ListProfilesRequestOrderBy`) instead of one shared enum named after the first operation.
+
+**`(fix):`** Property and parameter optionality is corrected: a `required` list beside an `allOf` only applies to properties the wrapper itself declares; `readOnly` properties are always optional; list-valued query parameters are optional on the request class. A `oneOf`/`anyOf` wrapper's `jsonSerialize()` now returns `array` instead of `mixed` when no variant is an enum.
+
+**`(fix):`** A component schema whose `anyOf`/`oneOf` branches only state which sibling properties are required now generates one variant class per branch (e.g. `CreateContactRequestWithEmail`, `CreateContactRequestWithExternalId`), and the consuming parameter is typed as their union instead of `mixed`.
+
+**`(fix):`** Per-status error body types are now generated for inline 4xx/5xx response bodies (e.g. `Types\BadRequestErrorBody`, `NotFoundErrorBody`, `ClientRequestErrorBody`), plus `<Status>ErrorBodyCode` for an inline `code` enum. A typeless non-string `const` is now typed as a plain `string`.
+
+**`(fix):`** Per-endpoint request types are now named and shaped more consistently. An authored request name (`x-fern-request-name` or a Fern Definition `request.name`) now also names single-use body models that are named components. A list or free-form body is wrapped in its `<Operation>Request` as `$body` when the endpoint has query or header parameters, and an inline free-form body is wrapped when the endpoint has only path parameters.
+
+**`(fix):`** A digit run now ends a word in model property names, so `x5c` becomes `$x5C` and `a0purpose` becomes `$a0Purpose`, with setters to match. Names starting with a digit are unchanged.
+
+**`(fix):`** A path, query or header parameter beside the request body no longer forces the request argument to be required; an all-optional body now defaults to `new T()` unless the body is shared by several operations.
+
+**`(fix):`** Positional path parameters are now ordered by their position in the URI rather than the order the spec declares them, fixing calls that sent each value to the other's placeholder (e.g. `/bill/{idBill}/attachment/{filename}` now takes `(string $idBill, string $filename)`).
+
+**`(fix):`** A limit-offset endpoint now returns a `Core\Pagination\Pager` (via `OffsetPager`) instead of a `\Generator`, so `foreach` and `->getPages()` work the same as for cursor pagination. Paging stops on a short page, so no extra request is sent. Positional path parameters are forwarded. Endpoints whose offset or limit is not on the request class, or whose offset is not numeric, keep the Generator.
+
+**`(fix):`** A free-form request body (`type: object` with no properties, or an untyped object) is now required unless the spec explicitly marks it `required: false`.
+
+**`(fix):`** A string with `format: date-time-rfc-2822` is now typed `?DateTime` instead of `?string`.
+
+**`(fix):`** An inline `oneOf`/`anyOf` member with a variant name is now named `<Parent><Variant>` before falling back to its own `title`.
+
+**`(fix):`** A reference to an alias component (a schema that is only a `$ref`, e.g. `allOf: [$ref StoreBase]`) now names the model after its target, so `StoreBase` is generated instead of the alias.
+
+**`(fix):`** SDKs no longer ship the `documentation/` directory (service, model and snippet pages, including `documentation/snippets/snippets.json`) or the `.github/workflows/release.yml` and test workflows.
+
+**`(fix):`** `README.md` has a new layout: title and shields, introduction, Requirements, Installation (`composer require <package>`), any `readme.customSections` right after Installation, Usage, Environments, Exception Handling, Advanced (Custom Client, Retries, Timeouts) and Contributing. Usage shows the snippet for `readme.defaultEndpoint` when configured, and examples use real calls from the client tree. The README no longer links into `documentation/`.
+
+**`(fix):`** The README's Environments section now shows the SDK's own shape: multi-URL SDKs pass an `Environments` object (e.g. `environment: Environments::Staging()`) and list every factory, while single-URL SDKs use `options['baseUrl']`. Examples pass the client's required credentials so the snippet runs when pasted.
+
+**`(fix):`** An `anyOf` of inline object members named with `x-fern-type-name` now stays a union instead of being merged into one object with only optional properties. Unnamed members are still merged.
+
+**`(fix):`** Server URLs declared with `x-fern-default-url` are now emitted correctly instead of keeping template braces.
+
+**`(fix):`** AsyncAPI `channel.parameters` are now the primary source of WebSocket handshake query parameters, required by default unless marked `x-fern-optional`. Previously required parameters could arrive optional on `connect`, and channels without `ws` bindings omitted their parameters entirely.
+
+**`(fix):`** Numeric const values now map to their numeric type instead of being coerced to strings.
+
+**`(fix):`** `allOf` schemas now keep required constraints that come from `$ref` members.
+
+**`(fix):`** Unnamed servers in multi-spec configurations are now named correctly.
+
+**`(fix):`** Discriminator inference from const values now respects required fields, so optional properties are no longer inferred as discriminators.
+
+**`(fix):`** Unions with an inferred discriminator are now rendered as discriminated unions.
+
+**`(fix):`** Schemas marked `x-fern-ignore` are now excluded from the generated SDK.
+
+**`(fix):`** `readOnly` properties that use a `$ref` to a component are now optional, as other `readOnly` properties already were.
+
+**`(fix):`** An `allOf` with a primitive member is now only collapsed when the sibling has no additional keywords, so `description`, `format`, `default` and `pattern` are no longer dropped.
+
+**`(fix):`** Streaming methods that share a request model now send the correct stream flag; previously the streaming method could send `stream: false`.
+
+**`(fix):`** AsyncAPI WebSocket channels that share message definitions now each get distinct send methods and receive handlers.
+
+**`(fix):`** An inline request body is now named after its operation (`<OperationId>Request`) instead of its `title`. Component schemas keep title-first naming.

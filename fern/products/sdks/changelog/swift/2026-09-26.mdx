@@ -1,0 +1,78 @@
+## 1.1.0
+**`(feat):`** Swift SDKs now include a test target with HTTPStub fixtures when test generation is enabled
+
+**`(feat):`** Generated tests now cover error handling (4xx/5xx responses, plain-text and empty bodies) and retry behavior (backoff, `Retry-After` and rate-limit headers, per-call `maxRetries` overrides)
+
+**`(feat):`** Per-model round-trip tests validate JSON serialization symmetry
+
+**`(feat):`** The `generation.webSockets` flag now gates WebSocket client generation; it defaults to off, so WebSocket clients are opt-in
+
+**`(feat):`** Streaming is activated when the success response declares a JSON-like or wildcard media type and a non-binary schema, triggered by `x-fern-streaming: true` or a declared `format` field, defaulting to JSON framing when no format is specified
+
+**`(feat):`** Paired examples (`x-fern-examples`) are now matched to their response status by schema shape and used as recorded examples in generated SDKs (previously unused)
+
+**`(feat):`** Per-source `ignoreTags` settings are now preserved when multiple specs are merged, so each source independently controls whether its operations group by tags or become root methods
+
+**`(feat):`** The generator now warns when an AsyncAPI channel references a server that is not emitted in the SDK
+
+**`(feat):`** API key schemes now respect the `x-fern-header` prefix a spec declares, so SDKs can send headers like `Authorization: Token <key>` instead of the bare key
+
+**`(fix):`** Bearer auth client initializers now consistently use `token:` as the parameter name instead of the security scheme's variable name
+
+**`(fix):`** Models inheriting from `allOf` bases are now correctly identified when mapping request types, instead of being misclassified as endpoint-only types
+
+**`(fix):`** Component naming now prefers a component's own `$ref` key over its `title`, fixing collisions when multiple schemas share the same title
+
+**`(fix):`** Alias components now correctly name their target models, fixing collisions when a `$ref`-only alias declaration would duplicate its target's name
+
+**`(fix):`** Services with only WebSocket channels are no longer emitted as empty client shells when WebSocket clients are disabled; their models are still exported
+
+**`(fix):`** A service's channels are now pruned alongside REST methods when WebSocket clients are disabled
+
+**`(fix):`** 204 and 304 responses now forbid a response body per RFC 9110 §15.3.5/§15.3.6, so generated SDKs no longer try to parse content from these status codes
+
+**`(fix):`** The `coerce-optional-schemas-to-nullable` import setting is now honoured for query and cookie parameters: a non-required parameter is carried as nullable rather than optional. Header parameters are excluded, because an HTTP header has no null at the wire level. Multi-spec sources apply each spec's setting independently instead of using the first spec's value. Specs that do not declare the setting are unaffected
+
+**`(fix):`** An operation that an override file injects with only `x-fern-sdk-group-name`/`x-fern-sdk-method-name` and no `responses` is now generated instead of silently dropped, and is nested under its declared SDK group; undeclared `{...}` path-template parameters on such an operation are supplied as required strings
+
+**`(fix):`** Array values under HTTP method keys are now rejected as malformed instead of silently creating phantom operations
+
+**`(fix):`** A lone server with a name in `x-fern-server-name` now generates an environment enum with the correct case name instead of `Default_`
+
+**`(fix):`** Schema components are now named from their schema id when their title contains whitespace or otherwise cannot be used as an identifier
+
+**`(fix):`** Services from multiple specs that use different names for the same logical service are now merged, eliminating duplicate service definitions in composed SDKs
+
+**`(fix):`** Inline models with the same title but different schemas are now kept distinct across specs instead of being collapsed into one definition
+
+**`(fix):`** Service name resolution now breaks ties across multiple specs by selecting the earliest source spec, preventing nondeterministic ordering
+
+**`(fix):`** The `x-fern-streaming` split now respects the declared `format` field (defaulting to JSON) instead of always using SSE, so JSON stream endpoints are framed correctly
+
+**`(fix):`** Paired example resolution now handles schema composition keywords (`oneOf`, `anyOf`, `allOf`, `enum`) instead of silently skipping them
+
+**`(fix):`** Duplicate paired examples resolving to the same response status now log a warning and keep the first occurrence instead of silently overwriting
+
+**`(fix):`** Custom README section anchors now handle Unicode characters (e.g. "Café Setup" generates `#café-setup`, not `#caf-setup`), trim whitespace to avoid leading/trailing hyphens, and disambiguate duplicate section titles with suffix counters (e.g. `-1`, `-2`), fixing dead table-of-contents links
+
+**`(fix):`** SSE event discrimination now resolves `$ref`'d discriminators (e.g. protocol-discriminated unions defined in `components.schemas`), using the union's declared `discriminator.propertyName` instead of always `event`
+
+**`(fix):`** `x-fern-streaming` paired examples now carry to both split methods, and the response wrapper is unwrapped for shape matching, so paired examples are no longer lost or mismatched for streaming endpoints
+
+**`(fix):`** AsyncAPI channels now bind to the servers they declare (AsyncAPI 3.x) instead of always using the document default
+
+**`(fix):`** Wire test sample generation for union variants now resolves discriminators correctly regardless of variant structure, fixing failing generated tests
+
+**`(fix):`** AsyncAPI WebSocket handshake query parameters defined with `allOf`, `anyOf` or `oneOf` now keep their schema type instead of defaulting to string
+
+**`(fix):`** Schema properties with a `const` value and no explicit `type` are now generated as named enum types instead of falling through to `JSONValue`; numeric const values are typed as integer or number based on the actual value
+
+**`(fix):`** OpenAPI 3.1 schemas using `contentMediaType: "application/octet-stream"` are now recognized as binary, fixing file-part field typing
+
+**`(fix):`** In a multi-spec source, a server that shares an earlier spec's server name but not its URL (e.g. a REST spec and a WebSocket spec each declaring a same-named server at different hosts) is now kept and renamed instead of being silently dropped
+
+**`(fix):`** A multi-spec source whose namespace matches one of several root-level services now reuses that service as the namespace root instead of nesting it under a second, identically-named wrapper, fixing a generation crash
+
+**`(fix):`** Sub-services with duplicate names are now merged when sibling services are nested under a namespace root, preventing duplicate service definitions in multi-spec SDKs
+
+**`(fix):`** AsyncAPI array schemas without an `items` property no longer abort generation; their elements default to an unconstrained object, as in OpenAPI
