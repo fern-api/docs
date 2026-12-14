@@ -1,0 +1,14 @@
+## 2.13.0
+**`(chore):`** Under fernMode, every binary download (an `audio/*`, `video/*`, `image/*`, `application/pdf` or `application/octet-stream` response, or any response whose schema is a binary file) now returns a lazy, single-use `Enumerator` of binary chunks, whether or not the operation declares `x-fern-streaming`. This replaces the Enumerator that only declared streams returned in 3.5.0, so `text_to_speech.convert` streams like `text_to_speech.stream`. The request is sent on the first iteration, and a non-2xx raises its typed error from the first iteration or `read` rather than from the call. Fern's Ruby SDK returns the whole body as a String: call `read` on the returned Enumerator for the same String, e.g. `File.binwrite(path, client.text_to_speech.convert(...).read)`. `File.binwrite(path, enumerator)` without `read` writes the Enumerator's `to_s` instead of the audio.
+
+**`(fix):`** Under fernMode, a response body that ends before its declared `Content-Length` now raises `Errors::ConnectionError` instead of ending cleanly with the partial bytes, for both streamed and buffered downloads. The bytes that did arrive are still delivered first on a stream. Fern's Ruby SDK returns the partial body silently.
+
+**`(fix):`** Under fernMode, a gzip or zlib-wrapped deflate response body read as a stream now delivers each decoded chunk as it arrives instead of holding a small body until the stream ends. A raw (headerless) deflate body still raises `Zlib::DataError`, as it does under Net::HTTP.
+
+**`(fix):`** A `text/*` request body declared with an object schema (for example `text/plain` with a model) is now typed `string` and sent as the document you pass, under its declared `Content-Type`, instead of being JSON-encoded. This matches how `application/xml` bodies already work
+
+**`(fix):`** Nullable array members in `oneOf`/`anyOf` schemas now inherit the parent's `items` definition, allowing proper nullable-array generation instead of raising a missing-items error
+
+**`(fix):`** Multi-spec fernMode builds no longer fail with security scheme validation errors when OAuth overrides replace spec schemes
+
+**`(fix):`** A spec whose `servers` is a map instead of an array (an AsyncAPI root composed with an OpenAPI one, as in elevenlabs) no longer crashes generation with `specServers.forEach is not a function`; it is treated as declaring no servers

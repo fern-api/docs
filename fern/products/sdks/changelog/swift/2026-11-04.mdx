@@ -1,0 +1,20 @@
+## 1.9.0
+**`(feat):`** Forward-compatible enums for string enums, enabled by `enumRepresentation: forward-compatible-enum` (the same setting TypeScript and Java read; off by default, so existing output is unchanged). A value an enum does not list decodes into a new `__unknown(String)` case and encodes back unchanged, instead of failing the whole response. `rawValue`, `init(rawValue:)`, `Hashable` and `allCases` (listed values only) keep working. Exhaustive `switch` statements over these enums must handle `__unknown`. Number enums and literal constants stay closed. In an undiscriminated union, each member enum first claims only its listed values, and the first such enum keeps an unlisted value last, so member order does not change which variant a known value decodes to
+
+**`(feat):`** Added `BinaryStream`, a single-pass `AsyncSequence` that delivers a binary download chunk by chunk as the server sends it, with no backpressure, and `data()` to collect the whole body
+
+**`(chore):`** Every binary download now returns a `BinaryStream` from the plain method, whether or not the operation declares `x-fern-streaming`: the call returns as soon as the response headers arrive and the body is yielded while the server is still sending, and `try await stream.data()` collects the whole body. This differs from Fern, which returns the buffered `Data`, so a Fern-written call site adds `.data()`; nothing shipped changes because no one uses this SDK yet
+
+**`(chore):`** A response is a binary download when its schema has the binary format or its content type is a file type (octet-stream, PDF, images including SVG, audio, video, `multipart/mixed`), the same test the other fernMode languages apply, so an `application/zip` or `application/x-zip` response declared with the binary format returns a `BinaryStream` too
+
+**`(chore):`** A `BinaryStream` now runs on the `URLSession` you pass to the client on Apple platforms, so its delegate and certificate pinning apply, but on Linux it runs on a new session built from that session's configuration, so its delegate does not apply except for HTTP authentication challenges, which reach its `urlSession(_:task:didReceive:completionHandler:)` as they do for any request there (swift-corelibs-foundation raises no server-trust challenges, so pinning through a session delegate is not available on Linux)
+
+**`(chore):`** A connection that drops after the response headers now throws from the read instead of retrying the whole request
+
+**`(chore):`** Reading a `BinaryStream` a second time now throws `BinaryStream.ReadError.alreadyRead`
+
+**`(fix):`** Nullable array members in `oneOf`/`anyOf` schemas now inherit the parent's `items` definition, allowing proper nullable-array generation instead of raising a missing-items error
+
+**`(fix):`** Multi-spec fernMode builds no longer fail with security scheme validation errors when OAuth overrides replace spec schemes
+
+**`(fix):`** A spec whose `servers` is a map instead of an array (an AsyncAPI root composed with an OpenAPI one, as in elevenlabs) no longer crashes generation with `specServers.forEach is not a function`; it is treated as declaring no servers

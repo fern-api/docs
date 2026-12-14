@@ -1,0 +1,26 @@
+## 5.9.0
+**`(feat):`** Sync SSE methods now return `SseStream<T>` (still implements `Iterable<T>`), adding `withMetadata()` to access per-event metadata (`event`, `id`, `retry`) and `close()` to terminate streams early
+
+**`(feat):`** SSE streams now automatically reconnect when dropped, resending the last delivered event ID as `Last-Event-ID` and waiting per the server's configured `retry` value (up to 30 seconds, with 5 reconnection attempts by default)
+
+**`(feat):`** Added `streamReconnectionEnabled` and `maxStreamReconnectionAttempts` configuration options to the client builder and `RequestOptions` to control SSE reconnection behavior
+
+**`(fix):`** An undiscriminated union member whose properties are all optional now has to carry one of its own keys to be tried, so it no longer deserializes every other member's payload; as in Fern, the ungated retry pass still runs, so a payload matching no guard falls back to the first member that accepts it
+
+**`(fix):`** SSE stream parsing now drops partial frames and frames received after the stream terminator
+
+**`(fix):`** SSE streams now close the underlying HTTP response when closed by the caller
+
+**`(fix):`** SSE stream `withMetadata()` now handles extremely large `retry` values from the server that exceed Java's `Long.MAX_VALUE`
+
+**`(fix):`** SSE stream reconnection now correctly handles non-ASCII characters in event IDs
+
+**`(fix):`** Nullable request bodies in fernMode now generate no-body method overloads, fixing compatibility with code written against Fern SDKs
+
+**`(fix):`** In fernMode with `collapse-optional-nullable`, required+nullable properties now correctly return `OptionalNullable<T>` with Fern's builder setters instead of bare `T`
+
+**`(fix):`** In fernMode with `collapse-optional-nullable`, properties referencing `oneOf: [X, null]` now correctly return `OptionalNullable<X>` based on reference site nullability instead of `Optional<X>`
+
+**`(fix):`** In fernMode with `collapse-optional-nullable`, optional array query parameters on request wrappers now correctly return `Optional<List<T>>` with single-element overloads instead of `OptionalNullable<List<T>>`
+
+**`(fix):`** A WebSocket channel's receive union is now discriminated on the property its members pin, when every member pins the same property to a single value. Previously `inferUndeclaredDiscriminators` ran only for OpenAPI specs, so a channel union never had a discriminator and each generator fell back to trying members in declaration order -- a frame such as `{"type":"close"}` decoded as whichever member was declared first. A union whose members do not all pin the property is unchanged

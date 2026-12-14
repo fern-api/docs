@@ -1,0 +1,14 @@
+## 1.8.0
+**`(break):`** SSE methods now return `SseStream<T>` instead of an anonymous stream type; update code that calls SSE methods to handle the new named return type
+
+**`(feat):`** SSE method streams now support `with_metadata()` to access per-event metadata (`event`, `id`, and `retry` fields)
+
+**`(feat):`** Resumable SSE streams now reconnect on dropped connections using `Last-Event-ID` and respect server `retry` timing, configurable via `stream_reconnection_enabled` and `max_stream_reconnection_attempts` (default: enabled, 5 attempts)
+
+**`(fix):`** An untagged union with a member whose fields are all optional now writes its own `Deserialize` that requires the payload to carry one of the member's own keys, so it no longer deserializes every other member's payload; a payload matching no member errors, which a WebSocket channel reports as `Unknown`
+
+**`(fix):`** Partial SSE frames are now discarded when the connection drops
+
+**`(fix):`** SSE stream reconnection now treats `retry: 0` as unset and waits the default 1s
+
+**`(fix):`** A WebSocket channel's receive union is now discriminated on the property its members pin, when every member pins the same property to a single value. Previously `inferUndeclaredDiscriminators` ran only for OpenAPI specs, so a channel union never had a discriminator and each generator fell back to trying members in declaration order -- a frame such as `{"type":"close"}` decoded as whichever member was declared first. A union whose members do not all pin the property is unchanged
