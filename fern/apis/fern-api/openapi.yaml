@@ -4,7 +4,7 @@ info:
   version: 1.0.0-draft
   description: |
     Public API for SDK generation, docs generation and analytics. Live on beta
-    at `https://endpoints-beta.buildwithfern.com`; production is proposed and
+    at `https://api-dev2.buildwithfern.com`; production is proposed and
     not live. The contract is a draft (`1.0.0-draft`) and may still change.
 
     **Auth.** Every operation takes a bearer token except `createDeviceAuthorization`,
@@ -14,7 +14,7 @@ info:
     operation lists the token kinds it accepts in `x-fern-accepted-tokens`. The
     device login operations, `createGuestLogin` and the generator reads need no
     token. `getGuestLogin` takes a guest token, a user token or the claim
-    secret. A guest token works on thirteen operations: `getMe`, `getGuestLogin`,
+    secret. A guest token works on fourteen operations: `getMe`, `getLimits`, `getGuestLogin`,
     the SDK build operations `createApiSdkBuild`, `listApis`, `getApi`,
     `listApiSdks`, `listLatestApiSdks` and `listApiLogs`, `initApiProject`, and
     the docs operations `createApiDocsBuild`, `commitApiDocsBuild`,
@@ -34,7 +34,7 @@ info:
     until they approve, then save the user token to `~/.fern/token`.
 
     **Quickstart.** Build a first SDK, then publish docs. `$API` is
-    `https://endpoints-beta.buildwithfern.com` and `$TOKEN` is your token.
+    `https://api-dev2.buildwithfern.com` and `$TOKEN` is your token.
     1. **Token.** Use an organization key, log in with
        `createDeviceAuthorization` then `createDeviceToken`, or call
        `createGuestLogin` for a guest token.
@@ -58,12 +58,24 @@ info:
     5. **Download.** Each succeeded item has `artifact.url`, a signed link to
        the zip. It expires at `artifact.expiresAt`; list again for a new link.
     6. **Publish docs.** `listApiDocs` lists the docs of the API and finds
-       your site ID. `createApiDocsBuild` declares the files of your `fern/`
+       your site ID. To check the files first, send `createApiDocsBuild` with
+       `dryRun: true`: it compiles and checks them, publishes nothing, and the
+       item ends `checked` (a dry run does not count against the guest
+       docs-publish quota). Fix what it reports, then send the same call
+       without `dryRun`: a real publish needs its own build, uploads and
+       commit. `createApiDocsBuild` declares the files of your `fern/`
        folder for one target (a site, a new site, a preview of a site or an org
-       preview) and returns `uploads`. `PUT` each file to its upload URL, then
+       preview) and returns `uploads`. To learn before any upload that
+       `fern/fern.config.json` names the wrong organization, put its text in
+       that entry as `content` (at most 4096 bytes):
+       `{"path":"fern/fern.config.json","sha256":"...","sizeBytes":41,"content":"{\"organization\":\"acme\"}"}`.
+       `PUT` each file to its upload URL, then
        call `commitApiDocsBuild` with the build's `buildId`. Follow the build
        with `listApiDocs` and that `buildId` (the `Location` header is that
-       call); once it has published, the item has its deployment `id`.
+       call); once it has published, the item has its deployment `id` and is
+       `live`. The URL can still answer `503 This site is building` for a short
+       time (about 2 minutes in the runs we measured): request it again every
+       10 seconds, and treat a 503 as a failure only after 5 minutes.
 
     **Conventions.**
     - Errors are RFC 9457 problem bodies with `code`, `retryable` and `requestId`.
@@ -98,11 +110,11 @@ info:
 
     **Terms.** `specs` are your API description files (OpenAPI, Swagger 2.0,
     AsyncAPI, GraphQL or Postman collection). `sdkConfig` is your SDK configuration (`sdk-config.yml`, SDK Config
-    v1, sent as JSON; schema at https://endpoints-beta.buildwithfern.com/v1/schemas/sdk-config-v1.json). `targets` are the languages it builds.
+    v1, sent as JSON; schema at https://api-dev2.buildwithfern.com/v1/schemas/sdk-config-v1.json). `targets` are the languages it builds.
 servers:
   # Beta first: Swagger UI and generated clients default to the first server,
   # and production is not live.
-  - url: https://endpoints-beta.buildwithfern.com
+  - url: https://api-dev2.buildwithfern.com
     description: Beta
     x-fern-server-name: Beta
 security:
@@ -164,10 +176,17 @@ paths:
         address can start 10 device logins per 60 seconds) and
         `deviceTokenPolls` (a client address can call `createDeviceToken` 60
         times per 60 seconds). The entries have no `remaining` or `resetAt`.
+
+        A guest token also gets `guestSession`: the session's `sdkBuilds` and
+        `docsPublishes` with `limit`, `used` and `remaining`, and the
+        `expiresAt` of the session. A unit of `sdkBuilds` is one target build,
+        so a request for 3 targets uses 3. A guest session has no reset: its
+        limits end with the session, at `expiresAt`. Read it before a build to
+        plan how many targets to send.
       tags: [Identity]
       x-fern-sdk-group-name: limits
       x-fern-sdk-method-name: get
-      x-fern-accepted-tokens: [user, apiKey]
+      x-fern-accepted-tokens: [user, apiKey, guest]
       responses:
         "200":
           description: Limits for this caller.
@@ -195,7 +214,8 @@ paths:
                   maxSdkBuildUploadBytes: 26214400
                   operationRetentionDays: 7
                   artifactRetentionDays: 30
-        "401": { $ref: "#/components/responses/Unauthorized" }
+        "401": { $ref: "#/components/responses/GuestUnauthorized" }
+        "409": { $ref: "#/components/responses/GuestConflict" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
   /v1/auth/device-authorizations:
@@ -450,11 +470,23 @@ paths:
         `organizationId` in the answer to see where the work went. Both
         together are `400 validationFailed`.
 
+        The session's SDK builds move into that organization with the claim;
+        `sdkBuilds` says whether they did. A name the organization already
+        uses for an SDK keeps them where they were (`sdkNameTaken`).
+        `resources` lists each kind of work (`sdkBuilds`, `docsPreviews`) with
+        `moved`, where it is now, and, for work that did not move, the
+        `reason`, the names in use and a `remediation` such as rebuilding with
+        another `sdkName`. For `docsPreviews`, Venus moves them with the claim
+        and gives no separate result, so `moved: true` means the claim into
+        `organizationId` succeeded.
+
         No org header: the claim names its target in the body.
 
         This operation is exempt from `Idempotency-Key`: the header is
-        ignored. It is safe to retry: a repeat by the same person gets the
-        same `200`. Retry a `409 conflict` only when `retryable` is `true`.
+        ignored. It is safe to retry: a repeat by the same person gets a `200`
+        with the same `sessionId`, `organizationId`, `status` and `claimedAt`;
+        `sdkBuilds` reports what that call moved. Retry a `409 conflict` only
+        when `retryable` is `true`.
       tags: [Identity]
       x-fern-sdk-group-name: identity
       x-fern-sdk-method-name: claimGuestLogin
@@ -482,6 +514,19 @@ paths:
                 organizationId: acme
                 status: claimed
                 claimedAt: "2026-11-14T14:30:00.5Z"
+                sdkBuilds:
+                  status: moved
+                  buildIds: [bld_7c1e5b90-2d4a-4f6e-8b13-a9d0c2e47f51]
+                resources:
+                  - kind: sdkBuilds
+                    moved: true
+                    organizationId: acme
+                    buildIds: [bld_7c1e5b90-2d4a-4f6e-8b13-a9d0c2e47f51]
+                    listedBy: listApiSdks
+                  - kind: docsPreviews
+                    moved: true
+                    organizationId: acme
+                    listedBy: listApiDocs
         "400": { $ref: "#/components/responses/GuestClaimBadRequest" }
         "401": { $ref: "#/components/responses/GuestClaimUnauthorized" }
         "403": { $ref: "#/components/responses/GuestClaimForbidden" }
@@ -739,17 +784,35 @@ paths:
         refused: `400 sdkConfigInvalid` with item `unsupportedOption` at
         `/publicApiName`. Remove the key.
 
+        ### Guest quota
+
+        A guest session's `sdkBuilds` limit counts **target builds**: a request
+        for 3 targets uses 3. A request for more targets than the session has
+        left is refused whole with `429 guestQuotaExceeded`, which carries
+        `requested` and `remaining`. While `remaining` is above 0, send fewer
+        targets. `getLimits` and `getGuestLogin` show what is left.
+
         ### Inputs
 
         | Field | What to send |
         |---|---|
         | `specs` | One or more parts. Each part is **a single spec file** (OpenAPI, Swagger 2.0, AsyncAPI, GraphQL or Postman collection, in YAML or JSON) or **one `.tar.gz`** of such files. Each spec must be self-contained: bundle a spec that uses `$ref` to other files into one file first |
-        | `sdkConfig` | One file: SDK Config v1 as UTF-8 JSON. Its JSON Schema is at https://endpoints-beta.buildwithfern.com/v1/schemas/sdk-config-v1.json |
+        | `sdkConfig` | One file: SDK Config v1 as UTF-8 JSON. Its JSON Schema is at https://api-dev2.buildwithfern.com/v1/schemas/sdk-config-v1.json |
         | `targets` | Optional. Names of targets declared in `sdkConfig`; default is all of them |
         | `credentials` | Not accepted. A request that has it gets `400 validationFailed`. Your organization API key is the registry credential |
 
         Other parts are ignored. A `credentials` part is refused with `400 validationFailed`. You never
         send registry credentials.
+
+        ### Python names
+
+        A Python target that sets no `package.moduleName` gets one from its
+        `package.packageName` (`plant-store` imports as `plant_store`), or from
+        `sdkName` when there is no package name. One that sets no
+        `generation.naming.clientName` or `exportedClientName` gets a client
+        class named from `sdkName` (`PlantStore`). Neither name comes from the
+        organization. Set either field to choose your own. Builds made before
+        this keep their names.
 
         ### Publishing
 
@@ -974,7 +1037,7 @@ paths:
                     logsUrl: null
         "400": { $ref: "#/components/responses/ApiSdkCreateBadRequest" }
         "401": { $ref: "#/components/responses/GuestUnauthorized" }
-        "403": { $ref: "#/components/responses/GuestForbidden" }
+        "403": { $ref: "#/components/responses/SdkBuildForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/IdempotencyKeyReused" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
@@ -1044,7 +1107,7 @@ paths:
                       sizeBytes: 48213
                       sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
                     logId: log_3c5e8a21-7d4b-4f09-9a16-b2e0d7c41f88
-                    logsUrl: https://endpoints.buildwithfern.com/v1/logs/log_3c5e8a21-7d4b-4f09-9a16-b2e0d7c41f88
+                    logsUrl: https://api.buildwithfern.com/v1/logs/log_3c5e8a21-7d4b-4f09-9a16-b2e0d7c41f88
                     publication: null
                     error: null
                     createdAt: "2026-10-06T10:00:00.000Z"
@@ -1068,7 +1131,7 @@ paths:
                       sizeBytes: 211968
                       sha256: 60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752
                     logId: log_8d1f6b34-2a7c-4e95-b3d0-6c9a1e5f7b20
-                    logsUrl: https://endpoints.buildwithfern.com/v1/logs/log_8d1f6b34-2a7c-4e95-b3d0-6c9a1e5f7b20
+                    logsUrl: https://api.buildwithfern.com/v1/logs/log_8d1f6b34-2a7c-4e95-b3d0-6c9a1e5f7b20
                     publication: { status: published, registry: npm, packageName: "@acme/plant-store", version: 1.4.0 }
                     error: null
                     createdAt: "2026-10-06T10:00:00.000Z"
@@ -1141,7 +1204,7 @@ paths:
                       expiresAt: "2026-10-06T10:16:12.000Z"
                       retentionExpiresAt: "2026-11-05T10:00:00.000Z"
                     logId: log_3c5e8a21-7d4b-4f09-9a16-b2e0d7c41f88
-                    logsUrl: https://endpoints.buildwithfern.com/v1/logs/log_3c5e8a21-7d4b-4f09-9a16-b2e0d7c41f88
+                    logsUrl: https://api.buildwithfern.com/v1/logs/log_3c5e8a21-7d4b-4f09-9a16-b2e0d7c41f88
                     publication: null
                     error: null
                     createdAt: "2026-10-06T10:00:00.000Z"
@@ -1256,7 +1319,7 @@ paths:
                 build: { status: pending, finishedAt: null, errors: [] }
                 error: null
                 logId: blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
-                logsUrl: https://endpoints.buildwithfern.com/v1/logs/blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
+                logsUrl: https://api.buildwithfern.com/v1/logs/blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
                 author: null
                 source: { repository: github.com/acme/docs, branch: pr-128, commit: 3c9e1f2 }
                 createdAt: "2026-11-29T10:00:00.000Z"
@@ -1266,7 +1329,7 @@ paths:
                   - path: fern/pages/quickstart.mdx
                     url: https://storage.example.test/blobs/acme/9f2c5b0d4e7a1c3b8f6e2d9a0c4b7e1f3a5d8c2b6e9f0a1d4c7b3e8f2a5d9c1b?signature=abc
                     expiresAt: "2026-11-29T11:00:00.000Z"
-                commitUrl: https://endpoints.buildwithfern.com/v1/apis/plant-store/docs/commit
+                commitUrl: https://api.buildwithfern.com/v1/apis/plant-store/docs/commit
         "400": { $ref: "#/components/responses/CreateDocsBuildBadRequest" }
         "401": { $ref: "#/components/responses/GuestUnauthorized" }
         "403": { $ref: "#/components/responses/GuestForbidden" }
@@ -1307,6 +1370,11 @@ paths:
         (`retryable: true`); its `fix` is to create the build again. A guest
         session with `docsPublish` follows org previews only. This works while docs builds are switched off, so builds in flight
         can finish.
+
+        After an item is `live`, its site URL can still answer `503 This site
+        is building` for a short time before it serves (about 2 minutes in the
+        runs we measured). Request the URL again every 10 seconds, and treat a
+        503 as a failure only after 5 minutes.
       tags: [APIs]
       x-fern-sdk-group-name: apiDocs
       x-fern-sdk-method-name: list
@@ -1349,7 +1417,7 @@ paths:
                     build: { status: promoted, finishedAt: "2026-10-06T10:02:00.000Z", errors: [] }
                     error: null
                     logId: dlog_9f2c4b18-6a3d-4e7b-9c05-1d8e2f6a7b30
-                    logsUrl: https://endpoints.buildwithfern.com/v1/logs/dlog_9f2c4b18-6a3d-4e7b-9c05-1d8e2f6a7b30
+                    logsUrl: https://api.buildwithfern.com/v1/logs/dlog_9f2c4b18-6a3d-4e7b-9c05-1d8e2f6a7b30
                     author: ci@acme.dev
                     source: { repository: github.com/acme/docs, branch: main, commit: a71b0d4 }
                     createdAt: "2026-10-06T10:00:00.000Z"
@@ -1405,6 +1473,11 @@ paths:
         an org preview. A guest session with `docsPublish` may commit org
         previews only. Only the caller who created the build can commit it, a
         replay included; any other caller gets `403 forbidden`.
+
+        Once `listApiDocs` shows the item as `live`, its site URL can still
+        answer `503 This site is building` for a short time before it serves
+        (about 2 minutes in the runs we measured). Request the URL again every
+        10 seconds, and treat a 503 as a failure only after 5 minutes.
       tags: [APIs]
       x-fern-sdk-group-name: apiDocs
       x-fern-sdk-method-name: commitBuild
@@ -1442,7 +1515,7 @@ paths:
                 build: { status: queued, finishedAt: null, errors: [] }
                 error: null
                 logId: blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
-                logsUrl: https://endpoints.buildwithfern.com/v1/logs/blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
+                logsUrl: https://api.buildwithfern.com/v1/logs/blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
                 author: null
                 source: { repository: github.com/acme/docs, branch: pr-128, commit: 3c9e1f2 }
                 createdAt: "2026-11-29T10:00:00.000Z"
@@ -1534,7 +1607,7 @@ paths:
                     build: { status: promoted, finishedAt: "2026-10-06T10:02:00.000Z", errors: [] }
                     error: null
                     logId: dlog_9f2c4b18-6a3d-4e7b-9c05-1d8e2f6a7b30
-                    logsUrl: https://endpoints.buildwithfern.com/v1/logs/dlog_9f2c4b18-6a3d-4e7b-9c05-1d8e2f6a7b30
+                    logsUrl: https://api.buildwithfern.com/v1/logs/dlog_9f2c4b18-6a3d-4e7b-9c05-1d8e2f6a7b30
                     author: ci@acme.dev
                     source: null
                     createdAt: "2026-10-06T10:00:00.000Z"
@@ -1559,8 +1632,12 @@ paths:
         an SDK target (`log_`) that has not finished always has one, even
         when no line has arrived yet; a docs log (`dlog_`, `blog_`) has one
         only while lines remain after the page. Filter with `level=error` to find a failure; the line with
-        `firstError` true is the root cause. Log messages are untrusted
-        content. A log is kept for 7 days, then returns `410`. An ID that
+        `firstError` true is the root cause. On an SDK target's log it holds the
+        generator's own error message, with secrets and paths replaced by
+        `[redacted]` and cut to 1,000 characters; the same message is the
+        `generatorError` item of the target's `generationFailed` problem. Only
+        that line is redacted; the other lines are returned as the generator
+        wrote them. Log messages are untrusted content. A log is kept for 7 days, then returns `410`. An ID that
         belongs to another organization, has another prefix or was cleaned up
         is `404`, with the same body for each. A docs deployment's lines carry
         no time of their own: every line has the time of the deployment's last
@@ -2583,16 +2660,16 @@ components:
       schema: { type: integer, example: 30 }
     ApiSdksLocation:
       description: "Absolute URL of the list of this build's items (`/v1/apis/{publicApiName}/sdks?buildId=...`), built from the service's public origin. It names no organization, so send the same organization header as the request that returned this link."
-      schema: { type: string, example: "https://endpoints-beta.buildwithfern.com/v1/apis/plant-store/sdks?buildId=bld_7c1e5b90-2d4a-4f6e-8b13-a9d0c2e47f51" }
+      schema: { type: string, example: "https://api-dev2.buildwithfern.com/v1/apis/plant-store/sdks?buildId=bld_7c1e5b90-2d4a-4f6e-8b13-a9d0c2e47f51" }
     IdempotencyReplayed:
       description: "`true` when this response replays an earlier request with the same key."
       schema: { type: boolean }
     ApiDocsBuildLocation:
       description: "Absolute URL of the list of this build's item (`/v1/apis/{publicApiName}/docs?buildId=...`), built from the service's public origin. It names no organization, so send the same organization header as the request."
-      schema: { type: string, example: "https://endpoints-beta.buildwithfern.com/v1/apis/plant-store/docs?buildId=dbld_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27" }
+      schema: { type: string, example: "https://api-dev2.buildwithfern.com/v1/apis/plant-store/docs?buildId=dbld_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27" }
     AskAiReindexLocation:
       description: Absolute URL of the reindex's status to poll (`getAskAiReindexStatus`), built from the service's public origin. It names no organization, so send the same organization header as the request that returned this link (a key caller may omit it).
-      schema: { type: string, example: https://endpoints-beta.buildwithfern.com/v1/docs/site_7c1e0a52-3b94-4d6f-8a21-5e9b0c4d7f13/ask-ai/reindexes/rdx_4d8b2e61-7f3a-4c95-b1e0-6a2d9c5f8e17/status }
+      schema: { type: string, example: https://api-dev2.buildwithfern.com/v1/docs/site_7c1e0a52-3b94-4d6f-8a21-5e9b0c4d7f13/ask-ai/reindexes/rdx_4d8b2e61-7f3a-4c95-b1e0-6a2d9c5f8e17/status }
     DocsRetryAfter:
       description: Seconds to wait before the next poll of the build. Sent on the `202` of the commit while the build has not finished.
       schema: { type: integer, example: 5 }
@@ -2612,7 +2689,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: https://endpoints.buildwithfern.com/problems/unauthenticated
+            type: https://api.buildwithfern.com/problems/unauthenticated
             title: Authentication required
             status: 401
             code: unauthenticated
@@ -2633,7 +2710,7 @@ components:
           examples:
             unauthenticated:
               value:
-                type: https://endpoints.buildwithfern.com/problems/unauthenticated
+                type: https://api.buildwithfern.com/problems/unauthenticated
                 title: Authentication required
                 status: 401
                 code: unauthenticated
@@ -2646,7 +2723,7 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionExpired:
               value:
-                type: https://endpoints.buildwithfern.com/problems/guest-session-expired
+                type: https://api.buildwithfern.com/problems/guest-session-expired
                 title: Guest session ended
                 status: 401
                 code: guestSessionExpired
@@ -2660,7 +2737,7 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionExpiredWithinClaimWindow:
               value:
-                type: https://endpoints.buildwithfern.com/problems/guest-session-expired
+                type: https://api.buildwithfern.com/problems/guest-session-expired
                 title: Guest session ended
                 status: 401
                 code: guestSessionExpired
@@ -2674,7 +2751,7 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionClaimed:
               value:
-                type: https://endpoints.buildwithfern.com/problems/guest-session-claimed
+                type: https://api.buildwithfern.com/problems/guest-session-claimed
                 title: Guest session claimed
                 status: 401
                 code: guestSessionClaimed
@@ -2696,7 +2773,7 @@ components:
           examples:
             forbidden:
               value:
-                type: https://endpoints.buildwithfern.com/problems/forbidden
+                type: https://api.buildwithfern.com/problems/forbidden
                 title: Forbidden
                 status: 403
                 code: forbidden
@@ -2706,13 +2783,60 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestOperationNotAllowed:
               value:
-                type: https://endpoints.buildwithfern.com/problems/guest-operation-not-allowed
+                type: https://api.buildwithfern.com/problems/guest-operation-not-allowed
                 title: Operation not allowed for a guest
                 status: 403
                 code: guestOperationNotAllowed
                 detail: A guest session cannot call this operation.
                 retryable: false
                 remediation: "Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
+                links:
+                  guestLogin: /v1/auth/guest-login
+                  deviceLogin: /v1/auth/device-authorizations
+                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
+    SdkBuildForbidden:
+      description: "The token can't create builds (`forbidden`), a guest token can't (`guestOperationNotAllowed`: the session lacks the operation, or a build target does not deliver `zip`), or the organization is a guest organization and this token does not fit it (`guestOrganizationRefused`, with a `remediation` for each cause). Any other refusal by the build service is `404 notFound`, so another organization's resources are never confirmed."
+      headers:
+        x-request-id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            forbidden:
+              value:
+                type: https://api.buildwithfern.com/problems/forbidden
+                title: Forbidden
+                status: 403
+                code: forbidden
+                detail: This token can't call this operation.
+                retryable: false
+                remediation: "Ask an organization admin to give your account the `cli` role, or call this operation with an organization API key."
+                requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
+            guestOperationNotAllowed:
+              value:
+                type: https://api.buildwithfern.com/problems/guest-operation-not-allowed
+                title: Operation not allowed for a guest
+                status: 403
+                code: guestOperationNotAllowed
+                detail: A guest session cannot call this operation.
+                retryable: false
+                remediation: "Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
+                links:
+                  guestLogin: /v1/auth/guest-login
+                  deviceLogin: /v1/auth/device-authorizations
+                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
+            guestOrganizationRefused:
+              summary: The organization is a guest organization and this is not its guest token
+              value:
+                type: https://api.buildwithfern.com/problems/guest-organization-refused
+                title: Guest organization refused
+                status: 403
+                code: guestOrganizationRefused
+                detail: "This is a guest organization, and this token isn't the guest token of its session."
+                retryable: false
+                remediation: "Only the guest token of the session that owns this organization can build in it. Send that token, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations) and build in an organization you administer. A session that was claimed keeps its work in the organization it was claimed into: see claimGuestLogin."
                 links:
                   guestLogin: /v1/auth/guest-login
                   deviceLogin: /v1/auth/device-authorizations
@@ -2728,7 +2852,7 @@ components:
           examples:
             guestClaiming:
               value:
-                type: https://endpoints.buildwithfern.com/problems/conflict
+                type: https://api.buildwithfern.com/problems/conflict
                 title: Conflict
                 status: 409
                 code: conflict
@@ -2738,7 +2862,7 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             busy:
               value:
-                type: https://endpoints.buildwithfern.com/problems/conflict
+                type: https://api.buildwithfern.com/problems/conflict
                 title: Conflict
                 status: 409
                 code: conflict
@@ -2747,7 +2871,7 @@ components:
                 remediation: "Wait a few seconds, then send the same request again."
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     SdkBuildRateLimited:
-      description: "Too many requests (`rateLimited`, wait `Retry-After` seconds), or the guest session has used its SDK build budget (`guestQuotaExceeded`, not retryable, no `Retry-After`)."
+      description: "Too many requests (`rateLimited`, wait `Retry-After` seconds), or the guest session has used its target build budget, or the request needs more target builds than it has left (`guestQuotaExceeded`, not retryable, no `Retry-After`; the second case has `requested` and `remaining`)."
       headers:
         x-request-id: { $ref: "#/components/headers/XRequestId" }
         Retry-After: { $ref: "#/components/headers/GuestAwareRetryAfter" }
@@ -2757,7 +2881,7 @@ components:
           examples:
             rateLimited:
               value:
-                type: https://endpoints.buildwithfern.com/problems/rate-limited
+                type: https://api.buildwithfern.com/problems/rate-limited
                 title: Rate limit reached
                 status: 429
                 code: rateLimited
@@ -2766,13 +2890,30 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestQuotaExceeded:
               value:
-                type: https://endpoints.buildwithfern.com/problems/guest-quota-exceeded
+                type: https://api.buildwithfern.com/problems/guest-quota-exceeded
                 title: Guest quota reached
                 status: 429
                 code: guestQuotaExceeded
                 detail: This guest session has used its quota for this operation.
                 retryable: false
                 remediation: "Do not retry with this token. Claim the guest session into an organization with claimGuestLogin, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                links:
+                  guestLogin: /v1/auth/guest-login
+                  deviceLogin: /v1/auth/device-authorizations
+                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
+            guestQuotaExceededTargets:
+              summary: The request needs more target builds than the session has left
+              value:
+                type: https://api.buildwithfern.com/problems/guest-quota-exceeded
+                title: Guest quota reached
+                status: 429
+                code: guestQuotaExceeded
+                detail: This request needs 12 target builds; this guest session has 5 left.
+                retryable: false
+                requested: 12
+                remaining: 5
+                remediation: "Send a request with no more than remaining targets, or claim the guest session into an organization with claimGuestLogin, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
                 links:
                   guestLogin: /v1/auth/guest-login
                   deviceLogin: /v1/auth/device-authorizations
@@ -2786,7 +2927,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: https://endpoints.buildwithfern.com/problems/unavailable
+            type: https://api.buildwithfern.com/problems/unavailable
             title: Temporarily unavailable
             status: 503
             code: unavailable
@@ -2803,7 +2944,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: https://endpoints.buildwithfern.com/problems/unavailable
+            type: https://api.buildwithfern.com/problems/unavailable
             title: Temporarily unavailable
             status: 503
             code: unavailable
@@ -2821,7 +2962,7 @@ components:
           examples:
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2832,7 +2973,7 @@ components:
                   - { pointer: "/pageSize", code: "invalidValue", detail: "pageSize must be at most 100." }
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -2844,7 +2985,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
             organizationHeaderTwice:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2863,7 +3004,7 @@ components:
           examples:
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -2875,7 +3016,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
             organizationHeaderTwice:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2894,7 +3035,7 @@ components:
           examples:
             invalidPageToken:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/invalid-page-token"
+                type: "https://api.buildwithfern.com/problems/invalid-page-token"
                 title: "Invalid page token"
                 status: 400
                 code: "invalidPageToken"
@@ -2904,7 +3045,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2923,7 +3064,7 @@ components:
           examples:
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -2935,7 +3076,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
             organizationHeaderTwice:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2946,7 +3087,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "invalidValue", detail: "Send the header once." }
             invalidPageToken:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/invalid-page-token"
+                type: "https://api.buildwithfern.com/problems/invalid-page-token"
                 title: "Invalid page token"
                 status: 400
                 code: "invalidPageToken"
@@ -2956,7 +3097,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2975,7 +3116,7 @@ components:
           examples:
             publicApiNamePartRefused:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2986,7 +3127,7 @@ components:
                   - { pointer: "/publicApiName", code: "invalidValue", detail: "The API name is the {publicApiName} of the path. Remove the publicApiName part." }
             publicApiNameInvalid:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -2997,7 +3138,7 @@ components:
                   - { pointer: "/publicApiName", code: "invalidValue", detail: "Use lowercase letters, digits and hyphens, 1 to 63 characters, starting with a letter or digit. For example: plant-store." }
             sdkConfigPublicApiName:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/sdk-config-invalid"
+                type: "https://api.buildwithfern.com/problems/sdk-config-invalid"
                 title: "Invalid SDK config"
                 status: 400
                 code: "sdkConfigInvalid"
@@ -3009,7 +3150,7 @@ components:
                   - { pointer: "/publicApiName", code: "unsupportedOption", file: "sdk-config.json", line: 3, detail: "The API name is the {publicApiName} of the path; remove this key." }
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -3021,7 +3162,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
             organizationHeaderTwice:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3032,7 +3173,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "invalidValue", detail: "Send the header once." }
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3043,7 +3184,7 @@ components:
                   - { pointer: "/targets/1", code: "unknownTarget", detail: "Target ruby is not declared in sdkConfig." }
             idempotencyKeyMissing:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-missing"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-missing"
                 title: "Idempotency key required"
                 status: 400
                 code: "idempotencyKeyMissing"
@@ -3053,7 +3194,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             invalidArchive:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/invalid-archive"
+                type: "https://api.buildwithfern.com/problems/invalid-archive"
                 title: "Invalid sources archive"
                 status: 400
                 code: "invalidArchive"
@@ -3063,7 +3204,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             specInvalid:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/spec-invalid"
+                type: "https://api.buildwithfern.com/problems/spec-invalid"
                 title: "Invalid spec"
                 status: 400
                 code: "specInvalid"
@@ -3075,7 +3216,7 @@ components:
                   - { file: "plant-store.yaml", line: 46, pointer: "/components/schemas/Plant/properties/status", code: "unresolvedRef", detail: "'#/components/schemas/PlantStatus' is referenced but not defined." }
             sdkConfigInvalid:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/sdk-config-invalid"
+                type: "https://api.buildwithfern.com/problems/sdk-config-invalid"
                 title: "Invalid SDK config"
                 status: 400
                 code: "sdkConfigInvalid"
@@ -3088,7 +3229,7 @@ components:
                   - { file: "sdk-config.json", line: 3, pointer: "/targets/0/output/delivery", code: "required", detail: "This field is required." }
             specsMismatch:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/specs-mismatch"
+                type: "https://api.buildwithfern.com/problems/specs-mismatch"
                 title: "Specs don't match the sdkConfig"
                 status: 400
                 code: "specsMismatch"
@@ -3106,7 +3247,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/forbidden"
+            type: "https://api.buildwithfern.com/problems/forbidden"
             title: "Forbidden"
             status: 403
             code: "forbidden"
@@ -3124,7 +3265,7 @@ components:
           examples:
             invalidPublicApiName:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3135,7 +3276,7 @@ components:
                   - { pointer: "/publicApiName", code: "invalidValue", detail: "Use lowercase letters, digits and hyphens, 1 to 63 characters, starting with a letter or digit. For example: plant-store." }
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -3147,7 +3288,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
             organizationHeaderTwice:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3158,7 +3299,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "invalidValue", detail: "Send the header once." }
             parameterNotAccepted:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3177,7 +3318,7 @@ components:
           examples:
             invalidPublicApiName:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3188,7 +3329,7 @@ components:
                   - { pointer: "/publicApiName", code: "invalidValue", detail: "Use lowercase letters, digits and hyphens, 1 to 63 characters, starting with a letter or digit." }
             invalidRequestPart:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3201,7 +3342,7 @@ components:
                   - { pointer: "/specs", code: "required", detail: "The specs part is required." }
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -3213,7 +3354,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
             invalidArchive:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/invalid-archive"
+                type: "https://api.buildwithfern.com/problems/invalid-archive"
                 title: "Invalid sources archive"
                 status: 400
                 code: "invalidArchive"
@@ -3223,7 +3364,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             specInvalid:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/spec-invalid"
+                type: "https://api.buildwithfern.com/problems/spec-invalid"
                 title: "Invalid spec"
                 status: 400
                 code: "specInvalid"
@@ -3243,7 +3384,7 @@ components:
           examples:
             invalidPublicApiName:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3254,7 +3395,7 @@ components:
                   - { pointer: "/publicApiName", code: "invalidValue", detail: "Use lowercase letters, digits and hyphens, 1 to 63 characters, starting with a letter or digit. For example: plant-store." }
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -3266,7 +3407,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
             organizationHeaderTwice:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3277,7 +3418,7 @@ components:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "invalidValue", detail: "Send the header once." }
             invalidPageToken:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/invalid-page-token"
+                type: "https://api.buildwithfern.com/problems/invalid-page-token"
                 title: "Invalid page token"
                 status: 400
                 code: "invalidPageToken"
@@ -3287,7 +3428,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3304,7 +3445,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/not-found"
+            type: "https://api.buildwithfern.com/problems/not-found"
             title: "Not found"
             status: 404
             code: "notFound"
@@ -3325,7 +3466,7 @@ components:
             differentRequest:
               summary: The key was used with a different request.
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-reused"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-reused"
                 title: "Idempotency key reused"
                 status: 409
                 code: "idempotencyKeyReused"
@@ -3336,7 +3477,7 @@ components:
             previousAttemptFailed:
               summary: The same request, whose build failed on every target.
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-reused"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-reused"
                 title: "Idempotency key reused"
                 status: 409
                 code: "idempotencyKeyReused"
@@ -3347,7 +3488,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             guestClaiming:
               value:
-                type: https://endpoints.buildwithfern.com/problems/conflict
+                type: https://api.buildwithfern.com/problems/conflict
                 title: Conflict
                 status: 409
                 code: conflict
@@ -3364,7 +3505,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/operation-expired"
+            type: "https://api.buildwithfern.com/problems/operation-expired"
             title: "Operation expired"
             status: 410
             code: "operationExpired"
@@ -3380,7 +3521,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/operation-expired"
+            type: "https://api.buildwithfern.com/problems/operation-expired"
             title: "Log expired"
             status: 410
             code: "operationExpired"
@@ -3396,7 +3537,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/payload-too-large"
+            type: "https://api.buildwithfern.com/problems/payload-too-large"
             title: "Upload too large"
             status: 413
             code: "payloadTooLarge"
@@ -3411,7 +3552,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/generator-version-unavailable"
+            type: "https://api.buildwithfern.com/problems/generator-version-unavailable"
             title: "Generator version unavailable"
             status: 422
             code: "generatorVersionUnavailable"
@@ -3429,7 +3570,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/generation-failed"
+            type: "https://api.buildwithfern.com/problems/generation-failed"
             title: "Generation failed"
             status: 422
             code: "generationFailed"
@@ -3445,7 +3586,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/delivery-failed"
+            type: "https://api.buildwithfern.com/problems/delivery-failed"
             title: "Delivery failed"
             status: 422
             code: "deliveryFailed"
@@ -3462,7 +3603,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/rate-limited"
+            type: "https://api.buildwithfern.com/problems/rate-limited"
             title: "Rate limit reached"
             status: 429
             code: "rateLimited"
@@ -3480,7 +3621,7 @@ components:
           examples:
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3492,7 +3633,7 @@ components:
                   - { pointer: "/target", code: "required", detail: "A target is required." }
             fernConfigMissing:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/fern-config-missing"
+                type: "https://api.buildwithfern.com/problems/fern-config-missing"
                 title: "No Fern configuration in the upload"
                 status: 400
                 code: "fernConfigMissing"
@@ -3512,7 +3653,7 @@ components:
           examples:
             uploadsIncomplete:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/uploads-incomplete"
+                type: "https://api.buildwithfern.com/problems/uploads-incomplete"
                 title: "Uploads are incomplete"
                 status: 409
                 code: "uploadsIncomplete"
@@ -3525,7 +3666,7 @@ components:
                   - { code: "missingUpload", file: "fern/pages/quickstart.mdx", detail: "This file is not uploaded." }
             buildNotPending:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/build-not-pending"
+                type: "https://api.buildwithfern.com/problems/build-not-pending"
                 title: "The build is not pending"
                 status: 409
                 code: "buildNotPending"
@@ -3536,7 +3677,7 @@ components:
                 remediation: "Read the build with GET /v1/apis/{publicApiName}/docs?buildId={buildId}: after a refused commit its error.errors lists each problem. To publish again, create a new build."
             guestClaiming:
               value:
-                type: https://endpoints.buildwithfern.com/problems/conflict
+                type: https://api.buildwithfern.com/problems/conflict
                 title: Conflict
                 status: 409
                 code: conflict
@@ -3552,7 +3693,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/site-deployment-not-deletable"
+            type: "https://api.buildwithfern.com/problems/site-deployment-not-deletable"
             title: "Site deployment cannot be deleted"
             status: 409
             code: "siteDeploymentNotDeletable"
@@ -3568,7 +3709,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/unsupported-media-type"
+            type: "https://api.buildwithfern.com/problems/unsupported-media-type"
             title: "Unsupported media type"
             status: 415
             code: "unsupportedMediaType"
@@ -3584,7 +3725,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+            type: "https://api.buildwithfern.com/problems/validation-failed"
             title: "The request is invalid"
             status: 400
             code: "validationFailed"
@@ -3604,7 +3745,7 @@ components:
           examples:
             hourlyLimit:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/rate-limited"
+                type: "https://api.buildwithfern.com/problems/rate-limited"
                 title: "Rate limit reached"
                 status: 429
                 code: "rateLimited"
@@ -3614,7 +3755,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             dailyLimit:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/rate-limited"
+                type: "https://api.buildwithfern.com/problems/rate-limited"
                 title: "Rate limit reached"
                 status: 429
                 code: "rateLimited"
@@ -3633,7 +3774,7 @@ components:
           examples:
             unavailable:
               value:
-                type: https://endpoints.buildwithfern.com/problems/unavailable
+                type: https://api.buildwithfern.com/problems/unavailable
                 title: Temporarily unavailable
                 status: 503
                 code: unavailable
@@ -3643,7 +3784,7 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionsOff:
               value:
-                type: https://endpoints.buildwithfern.com/problems/unavailable
+                type: https://api.buildwithfern.com/problems/unavailable
                 title: Temporarily unavailable
                 status: 503
                 code: unavailable
@@ -3659,7 +3800,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/guest-session-expired"
+            type: "https://api.buildwithfern.com/problems/guest-session-expired"
             title: "Guest session ended"
             status: 401
             code: "guestSessionExpired"
@@ -3678,7 +3819,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+            type: "https://api.buildwithfern.com/problems/validation-failed"
             title: "The request is invalid"
             status: 400
             code: "validationFailed"
@@ -3695,7 +3836,7 @@ components:
           examples:
             unauthenticated:
               value:
-                type: https://endpoints.buildwithfern.com/problems/unauthenticated
+                type: https://api.buildwithfern.com/problems/unauthenticated
                 title: Authentication required
                 status: 401
                 code: unauthenticated
@@ -3708,7 +3849,7 @@ components:
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionExpired:
               value:
-                type: https://endpoints.buildwithfern.com/problems/guest-session-expired
+                type: https://api.buildwithfern.com/problems/guest-session-expired
                 title: Guest session ended
                 status: 401
                 code: guestSessionExpired
@@ -3729,7 +3870,7 @@ components:
           examples:
             forbidden:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/forbidden"
+                type: "https://api.buildwithfern.com/problems/forbidden"
                 title: "Forbidden"
                 status: 403
                 code: "forbidden"
@@ -3739,7 +3880,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             guestOperationNotAllowed:
               value:
-                type: https://endpoints.buildwithfern.com/problems/guest-operation-not-allowed
+                type: https://api.buildwithfern.com/problems/guest-operation-not-allowed
                 title: Operation not allowed for a guest
                 status: 403
                 code: guestOperationNotAllowed
@@ -3761,7 +3902,7 @@ components:
           examples:
             claimInProgress:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/conflict"
+                type: "https://api.buildwithfern.com/problems/conflict"
                 title: "Conflict"
                 status: 409
                 code: "conflict"
@@ -3771,7 +3912,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             alreadyClaimed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/conflict"
+                type: "https://api.buildwithfern.com/problems/conflict"
                 title: "Conflict"
                 status: 409
                 code: "conflict"
@@ -3788,7 +3929,7 @@ components:
           examples:
             authorizationPending:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/authorization-pending"
+                type: "https://api.buildwithfern.com/problems/authorization-pending"
                 title: "Login not approved yet"
                 status: 400
                 code: "authorizationPending"
@@ -3798,7 +3939,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             slowDown:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/slow-down"
+                type: "https://api.buildwithfern.com/problems/slow-down"
                 title: "Polling too fast"
                 status: 400
                 code: "slowDown"
@@ -3808,7 +3949,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             deviceCodeExpired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/device-code-expired"
+                type: "https://api.buildwithfern.com/problems/device-code-expired"
                 title: "Login code expired"
                 status: 400
                 code: "deviceCodeExpired"
@@ -3818,7 +3959,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             loginDenied:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/login-denied"
+                type: "https://api.buildwithfern.com/problems/login-denied"
                 title: "Login denied"
                 status: 400
                 code: "loginDenied"
@@ -3828,7 +3969,7 @@ components:
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -3845,7 +3986,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/deployment-failed"
+            type: "https://api.buildwithfern.com/problems/deployment-failed"
             title: "Deployment failed"
             status: 422
             code: "deploymentFailed"
@@ -3863,7 +4004,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: "https://endpoints.buildwithfern.com/problems/forbidden"
+            type: "https://api.buildwithfern.com/problems/forbidden"
             title: "Forbidden"
             status: 403
             code: "forbidden"
@@ -3881,7 +4022,7 @@ components:
           examples:
             differentRequest:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-reused"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-reused"
                 title: "Idempotency key reused"
                 status: 409
                 code: "idempotencyKeyReused"
@@ -3899,7 +4040,7 @@ components:
           examples:
             askAiNotEnabled:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/ask-ai-not-enabled"
+                type: "https://api.buildwithfern.com/problems/ask-ai-not-enabled"
                 title: "Ask AI not enabled"
                 status: 409
                 code: "askAiNotEnabled"
@@ -3909,7 +4050,7 @@ components:
                 remediation: "Call `updateAskAiSettings` with `enabled: true`, then send the request again. About Ask AI: https://buildwithfern.com/learn/docs/ai-features/ask-fern/overview."
             idempotencyKeyReused:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-reused"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-reused"
                 title: "Idempotency key reused"
                 status: 409
                 code: "idempotencyKeyReused"
@@ -3927,7 +4068,7 @@ components:
           examples:
             askAiNotEnabled:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/ask-ai-not-enabled"
+                type: "https://api.buildwithfern.com/problems/ask-ai-not-enabled"
                 title: "Ask AI not enabled"
                 status: 409
                 code: "askAiNotEnabled"
@@ -3937,7 +4078,7 @@ components:
                 remediation: "Call `updateAskAiSettings` with `enabled: true`, then send the request again. About Ask AI: https://buildwithfern.com/learn/docs/ai-features/ask-fern/overview."
             askAiNotReady:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/ask-ai-not-ready"
+                type: "https://api.buildwithfern.com/problems/ask-ai-not-ready"
                 title: "Ask AI not ready"
                 status: 409
                 code: "askAiNotReady"
@@ -3947,7 +4088,7 @@ components:
                 remediation: "Call `createAskAiReindex` and poll its Operation until it succeeds, then ask again."
             askAiNotAvailable:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/ask-ai-not-available"
+                type: "https://api.buildwithfern.com/problems/ask-ai-not-available"
                 title: "Ask AI not available"
                 status: 409
                 code: "askAiNotAvailable"
@@ -3958,7 +4099,7 @@ components:
             idempotencyKeyReused:
               summary: The key was used with another question.
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-reused"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-reused"
                 title: "Idempotency key reused"
                 status: 409
                 code: "idempotencyKeyReused"
@@ -3976,7 +4117,7 @@ components:
           examples:
             askAiReindexFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/ask-ai-reindex-failed"
+                type: "https://api.buildwithfern.com/problems/ask-ai-reindex-failed"
                 title: "Reindex failed"
                 status: 422
                 code: "askAiReindexFailed"
@@ -3986,7 +4127,7 @@ components:
                 remediation: "Call `createAskAiReindex` again with a new Idempotency-Key to start a new reindex."
             reindexDeadlineExceeded:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/reindex-deadline-exceeded"
+                type: "https://api.buildwithfern.com/problems/reindex-deadline-exceeded"
                 title: "Reindex deadline exceeded"
                 status: 422
                 code: "reindexDeadlineExceeded"
@@ -4004,7 +4145,7 @@ components:
           examples:
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -4015,7 +4156,7 @@ components:
                   - { pointer: "/question", code: "invalidValue", detail: "question must be 1 to 4000 characters." }
             conversationIdMalformed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -4026,7 +4167,7 @@ components:
                   - { pointer: "/conversationId", code: "invalidValue", detail: "conversationId is not a conversation ID returned by this API." }
             idempotencyKeyMissing:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-missing"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-missing"
                 title: "Idempotency key required"
                 status: 400
                 code: "idempotencyKeyMissing"
@@ -4036,7 +4177,7 @@ components:
                 remediation: "Send an Idempotency-Key header of 8 to 128 characters, for example a UUID. Send the same value to retry the same request."
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -4056,7 +4197,7 @@ components:
           examples:
             validationFailed:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/validation-failed"
+                type: "https://api.buildwithfern.com/problems/validation-failed"
                 title: "The request is invalid"
                 status: 400
                 code: "validationFailed"
@@ -4067,7 +4208,7 @@ components:
                   - { pointer: "/body", code: "invalidValue", detail: "The body must be empty or an empty JSON object." }
             idempotencyKeyMissing:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/idempotency-key-missing"
+                type: "https://api.buildwithfern.com/problems/idempotency-key-missing"
                 title: "Idempotency key required"
                 status: 400
                 code: "idempotencyKeyMissing"
@@ -4077,7 +4218,7 @@ components:
                 remediation: "Send an Idempotency-Key header of 8 to 128 characters, for example a UUID. Send the same value to retry the same request."
             organizationRequired:
               value:
-                type: "https://endpoints.buildwithfern.com/problems/organization-required"
+                type: "https://api.buildwithfern.com/problems/organization-required"
                 title: "Organization required"
                 status: 400
                 code: "organizationRequired"
@@ -4120,6 +4261,8 @@ components:
           properties:
             name: { type: string, description: The name of the limit that was reached. }
         firstErrorCursor: { type: [string, "null"], description: "For failed Operations: the log cursor of the root-cause line." }
+        requested: { type: integer, description: "On `429 guestQuotaExceeded` for a request over the session's target builds: how many target builds the request needs." }
+        remaining: { type: integer, description: "On the same `429`: how many target builds the guest session has left. Send no more targets than this, or claim the session or log in." }
         buildId: { type: string, description: "On `409 idempotencyKeyReused` for a replay whose build failed on every target: the failed build, as `listApiSdks` takes it in its `buildId` filter." }
         errors:
           type: array
@@ -4132,7 +4275,7 @@ components:
               pointer: { type: string, description: "JSON pointer to the field, in the request or in the file." }
               code:
                 type: string
-                description: "What is wrong with this item. One of `required`, `invalidValue`, `invalidJson`, `invalidEncoding`, `notAnObject`, `tooDeep`, `duplicateLanguage`, `publicApiNameMismatch`, `unsupportedDelivery`, `literalSecret`, `unsupportedOption`, `parseError`, `notASpec`, `unresolvedRef`, `unresolvedFile`, `tooComplex`, `tooSlow`, `specNotUploaded`, `specNotListed`, `duplicateListed`, `typeMismatch`, `unknownTarget`, `unsupportedLanguage`, `unavailable`, `notUploaded`, `liveDeploymentChanged`, `notFromApi`, `notLive`, `otherSite`, `filesMissing`, `notFound`, `credentialsNotAccepted`, `archiveTooLarge`, `expandedTooLarge`, `tooManyFiles`, `fileTooLarge`, `pathTooLong`, `notGzip`, `notTar`, `truncatedArchive`, `pathTraversal`, `absolutePath`, `linkOutsideRoot`, `specialFile`, `duplicatePath`, `secretFound`, `fernFolderMissing`, `fernConfigJsonMissing`, `docsYmlMissing`, `multipleFernFolders`, `yamlParseError`, `jsonParseError`, `organizationMismatch`, `noInstances`, `instanceRequired`, `instanceNotFound`, `instanceNotForSite`, `keyReused`, `limitReached`, `launchFailed`, `upstreamUnavailable`, `callerTokenRejected`, `uploadMismatch`, `missingUpload`, `queueTimeout`. Clients must accept values added later."
+                description: "What is wrong with this item. One of `required`, `invalidValue`, `invalidJson`, `invalidEncoding`, `notAnObject`, `tooDeep`, `duplicateLanguage`, `publicApiNameMismatch`, `unsupportedDelivery`, `literalSecret`, `unsupportedOption`, `parseError`, `notASpec`, `unresolvedRef`, `unresolvedFile`, `tooComplex`, `tooSlow`, `specNotUploaded`, `specNotListed`, `duplicateListed`, `typeMismatch`, `unknownTarget`, `unsupportedLanguage`, `unavailable`, `notUploaded`, `liveDeploymentChanged`, `notFromApi`, `notLive`, `otherSite`, `filesMissing`, `notFound`, `credentialsNotAccepted`, `archiveTooLarge`, `expandedTooLarge`, `tooManyFiles`, `fileTooLarge`, `pathTooLong`, `notGzip`, `notTar`, `truncatedArchive`, `pathTraversal`, `absolutePath`, `linkOutsideRoot`, `specialFile`, `duplicatePath`, `secretFound`, `fernFolderMissing`, `fernConfigJsonMissing`, `docsYmlMissing`, `multipleFernFolders`, `yamlParseError`, `jsonParseError`, `organizationMismatch`, `noInstances`, `instanceRequired`, `instanceNotFound`, `instanceNotForSite`, `keyReused`, `limitReached`, `launchFailed`, `upstreamUnavailable`, `callerTokenRejected`, `generatorError`, `uploadMismatch`, `missingUpload`, `queueTimeout`. Clients must accept values added later. The generatorError item is on a generationFailed problem: it holds the generator's own message, with secrets and paths replaced by [redacted], cut to 1,000 characters."
               detail: { type: string }
               column: { type: integer, description: "Docs builds: the 1-based column in `file`, when the tool reports it." }
               rule: { type: string, description: "Docs builds, `checkRule`: the `fern check` rule name." }
@@ -4271,7 +4414,7 @@ components:
       type: object
       required: [sdkBuilds, docsPublishes, used]
       properties:
-        sdkBuilds: { type: integer, description: SDK builds the session may start. }
+        sdkBuilds: { type: integer, description: "Target builds the session may start. A unit is one target build: a request for 3 targets uses 3." }
         docsPublishes: { type: integer, description: Docs previews the session may publish. }
         used:
           type: object
@@ -4339,12 +4482,62 @@ components:
 
     GuestClaim:
       type: object
-      required: [sessionId, organizationId, status, claimedAt]
+      required: [sessionId, organizationId, status, claimedAt, sdkBuilds, resources]
       properties:
         sessionId: { type: string, description: The claimed session. }
         organizationId: { type: string, description: The organization the work is now in. }
         status: { type: string, description: "`claimed`." }
         claimedAt: { type: string, format: date-time, description: "When the session was claimed, an RFC 3339 UTC time." }
+        sdkBuilds: { $ref: "#/components/schemas/GuestClaimSdkBuilds" }
+        resources:
+          type: array
+          description: "One entry per kind of guest work: `sdkBuilds` and `docsPreviews`. Each says whether it moved and where it is now, and for what did not move, why and what to do. Read this before listing the organization's APIs. Clients must accept entries added later."
+          items: { $ref: "#/components/schemas/GuestClaimResource" }
+
+    GuestClaimResource:
+      type: object
+      required: [kind, moved]
+      properties:
+        kind: { type: string, description: "`sdkBuilds` or `docsPreviews`. Clients must accept values added later." }
+        moved: { type: boolean, description: "Whether this work is in `organizationId` now. For `docsPreviews` it is true when the claim into `organizationId` succeeded, because the claim moves them and reports no separate result." }
+        organizationId: { type: string, description: "With `moved: true`: the organization the work is in." }
+        listedBy: { type: string, description: "With `moved: true`: the operation that lists it (`listApiSdks` or `listApiDocs`)." }
+        buildIds: { type: array, items: { type: string }, description: "`sdkBuilds` with `moved: true`: the builds this claim moved. Empty when nothing was left to move." }
+        reason: { type: string, enum: [sdkNameTaken, unavailable], description: "With `moved: false`: why. Clients must accept values added later." }
+        sdkNames: { type: array, items: { type: string }, description: "With `sdkNameTaken`: the SDK names the organization already uses." }
+        remediation: { type: string, description: "With `moved: false`: what to do next." }
+
+    GuestClaimSdkBuilds:
+      type: object
+      description: |
+        What happened to the session's SDK builds. `moved`: they are in
+        `organizationId` now, listed by `listApiSdks` under their own names.
+        `notMoved`: they stay in the guest organization and the claim still
+        stands; a repeat claim answers the same organization. For
+        `unavailable`, send the claim again: a repeat moves what is left. If
+        it keeps answering `unavailable`, the builds are still in the guest
+        organization. For `sdkNameTaken`,
+        the organization already has an SDK under each name in `sdkNames`, and
+        the builds stay where they are: `/v1` cannot rename them yet. Tell the
+        person which names clash.
+      required: [status, buildIds]
+      properties:
+        status:
+          type: string
+          enum: [moved, notMoved]
+          description: Clients must accept values added later.
+        buildIds:
+          type: array
+          items: { type: string }
+          description: The builds this claim moved. Empty when there was nothing left to move.
+        reason:
+          type: string
+          enum: [sdkNameTaken, unavailable]
+          description: Why the builds were not moved; only with `notMoved`. Clients must accept values added later.
+        sdkNames:
+          type: array
+          items: { type: string }
+          description: With `sdkNameTaken`, the SDK names the organization already uses.
 
     Principal:
       type: object
@@ -4397,6 +4590,22 @@ components:
             maxSdkBuildUploadBytes: { type: integer }
             operationRetentionDays: { type: integer }
             artifactRetentionDays: { type: integer }
+        guestSession:
+          type: object
+          description: "Present for a guest token only. The session's own limits and use, read when you call. A unit is one target build or one docs publish."
+          required: [expiresAt, sdkBuilds, docsPublishes]
+          properties:
+            expiresAt: { type: string, format: date-time, description: "When the session ends, an RFC 3339 UTC time. The limits do not reset before it." }
+            sdkBuilds: { $ref: "#/components/schemas/GuestUse" }
+            docsPublishes: { $ref: "#/components/schemas/GuestUse" }
+
+    GuestUse:
+      type: object
+      required: [limit, used, remaining]
+      properties:
+        limit: { type: integer, description: What the session may use in all. }
+        used: { type: integer, description: What it has used. }
+        remaining: { type: integer, description: "`limit` less `used`, never below 0." }
 
     OperationStatus:
       type: string
@@ -4542,7 +4751,9 @@ components:
         language: { type: string, example: python }
         sdkVersion: { type: string, description: "Absent when the build left the version to the generator.", example: 1.2.0 }
         generatorId: { type: string, description: "Absent for a language the generator catalog lacks." }
-        generatorVersion: { type: string, description: "Absent for a target that has not run, which has no resolved version." }
+        generatorVersion: { type: string, description: "The version you asked for: a pinned version, or the channel (`next`) when none was pinned. Absent for a target that has not run, which has no resolved version. To see what ran, read `coreRelease` and `runtimeImageDigest`." }
+        coreRelease: { type: string, description: "The sdk-gen-core release that built this target, for example `v3.40.0`. Absent while the target has not run, and for a build made before this was recorded.", example: v3.40.0 }
+        runtimeImageDigest: { type: string, description: "The digest of the runtime image that built this target. Absent while the target has not run, and for a build made before this was recorded.", example: "sha256:348ebf73e8d4eed7a1b2c3d4e5f60718293a4b5c6d7e8f9012345678abcdef01" }
         status: { type: string, enum: [queued, running, publishing, succeeded, failed] }
         output: { type: string, enum: [download, github, registry] }
         artifact:
@@ -4721,6 +4932,9 @@ components:
               sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
               sizeBytes: { type: integer }
               contentType: { type: string }
+              content:
+                type: string
+                description: "The text of the file, for `fern/fern.config.json` only, at most 4096 bytes, and the file `sha256` and `sizeBytes` describe. Send it to learn at create, before any upload, that its `organization` is not the token's: the answer is `400 organizationMismatch` and no upload URLs are issued. The commit checks the uploaded file in any case. Any other file, or text over 4096 bytes, is `400 validationFailed` at `/files/{i}/content`."
         specs:
           type: array
           description: The spec files, named by the same kind of path (`fern/openapi.yml`). A path in `files` and in `specs` is `400 validationFailed` at `/specs/{i}/name`.
@@ -4846,7 +5060,7 @@ components:
         sdkConfig:
           type: string
           format: binary
-          x-schema-url: https://endpoints-beta.buildwithfern.com/v1/schemas/sdk-config-v1.json
+          x-schema-url: https://api-dev2.buildwithfern.com/v1/schemas/sdk-config-v1.json
           examples:
             - '{"schemaVersion":"sdk-config/v1","sdkName":"plant-store","sdkVersion":"1.0.0","source":{"specs":[{"id":"plant-store","type":"openapi","path":"plant-store.yaml"}]},"output":{"delivery":"zip"},"targets":[{"language":"python","package":{"packageName":"plant-store"}},{"language":"typescript","package":{"packageName":"@acme/plant-store"}}]}'
           description: |
@@ -4872,7 +5086,7 @@ components:
             repository. `files` is refused, and so is `output.path`: unzip
             the artifact where you want it.
 
-            The JSON Schema is at https://endpoints-beta.buildwithfern.com/v1/schemas/sdk-config-v1.json
+            The JSON Schema is at https://api-dev2.buildwithfern.com/v1/schemas/sdk-config-v1.json
             (served where the docs routes are on, beta today).
         targets:
           type: array
