@@ -1,0 +1,146 @@
+## 4.11.0
+**`(feat):`** Fern-mode method snippets in `placeholders-snippets.json` now have simple values marked with placeholders like `{{path.id=2}}`
+
+**`(feat):`** fernMode TypeScript SDKs now accept `shouldReconnect?: (event: CloseEvent) => boolean` on each channel's `ConnectArgs` and `ReconnectingWebSocket.Options`, as Fern does, allowing callers to override the reconnect policy; it is consulted on a server close (including after an error on an open socket), defaulting to reconnecting on any code other than 1000; returning `false` (or throwing) ends the connection and is not consulted after `close()` or an abort, nor for a connection failure before the socket opens
+
+**`(feat):`** Fern-mode placeholders-snippets.json now marks optional arguments, query parameters, headers, and nested optional objects as removable sections
+
+**`(feat):`** Client credentials and global API keys are now offered as optional sections in Fern-mode placeholders snippets for public operations and APIs with global headers
+
+**`(feat):`** AsyncAPI documents whose servers use `mqtt`, `mqtts` or `secure-mqtt` now have their MQTT settings read into the API context: the server's `protocolVersion` and `mqtt` binding (`clientId`, `cleanSession`, `keepAlive`, `lastWill`, `sessionExpiryInterval`, `maximumPacketSize`) and each operation's `mqtt` binding (`qos`, `retain`, `messageExpiryInterval`, including from operation traits). MQTT 3.1.1 is assumed unless the spec declares 5 or uses a setting only MQTT 5 has. Generated output is unchanged: MQTT channels are still skipped until the client generation lands
+
+**`(feat):`** fernMode TypeScript SDKs now write an `exports.ts` for each resource (its client, then its nested resources) and point the package.json subpath exports at it, as Fern does, and export `./serialization` when the serialization layer is on; the `exports` map of the regenerated ElevenLabs package now has Fern's 148 keys with the same targets (`useLegacyExports` and `generateSubpackageExports: false` are unchanged)
+
+**`(feat):`** Generated SDKs now produce `placeholders-snippets.json` alongside `snippets.json`, with snippet values wrapped in placeholders like `{{path.id=2}}` for documentation "Try it" panels
+
+**`(feat):`** Optional arguments, query parameters, headers, and nested optional objects (including deprecated fields) are now marked as removable sections in Fern-mode `placeholders-snippets.json`
+
+**`(feat):`** Client credentials and global API keys are now offered as optional sections in Fern-mode `placeholders-snippets.json`
+
+**`(chore):`** fernMode snippets now use values from the spec's request example for path, query and header parameters
+
+**`(chore):`** fernMode snippets now use values from the spec's request example for enums, object-like parameters, and request bodies
+
+**`(chore):`** fernMode TypeScript method snippets (`snippets.json`, the shipped `examples/` file) now follow Fern's layout: the client is built from its options in one line, then a single inline `await client.<resource>.<method>({...})` call, with no async wrapper, per-model `const` declarations or `console.log`. WebSocket, GraphQL and raw-response methods keep the previous layout
+
+**`(chore):`** fernMode TypeScript method snippets now build the client with a `token` when the method's only auth is an OAuth flow the SDK cannot run itself (implicit, authorization code)
+
+**`(chore):`** fernMode TypeScript SDKs now write Fern's `package.json` fields: `"type": "commonjs"`, `files` that include `reference.md` and `LICENSE`, and a `browser` map that stubs `fs`, `os`, `path`, `stream` and `crypto` (a configured `browser` map adds to these). Before, `browser` was the string `./dist/index.js`, which pointed bundlers at the CJS build
+
+**`(chore):`** fernMode TypeScript SDKs (without `esmOnly`) now build and lay out as Fern's do: two `tsc` projects (`tsconfig.cjs.json`, `tsconfig.esm.json`, plus `scripts/rename-to-esm-files.js`) emit `dist/cjs` and `dist/esm` instead of one tsup bundle in `dist/`. `main`, `module`, `types` and every `exports` entry (root, resources, `useLegacyExports` entries) point there, `build` chains `build:cjs` and `build:esm` through the SDK's package manager, and `tsup` and `tsconfig.types.json` are no longer generated. Each source file is now one module both entries share, so `instanceof` holds across entries. Packages that deep-import `dist/index.*` or rely on a single bundle must switch to the `exports` map
+
+**`(chore):`** fernMode: when the REST and AsyncAPI specs both define a schema of the same name, the later spec's (AsyncAPI) definition now replaces the earlier one everywhere, as Fern does, instead of the first one winning (for example `DubbingError` is now `{ messageType: "error"; error: string }`). This reproduces a Fern bug: REST responses that reference the shared name, such as `DubbingProjectResponse.error`, are typed with the WebSocket shape
+
+**`(chore):`** fernMode TypeScript READMEs now match Fern's prose: two-space table-of-contents indentation, the full Retries section (`legacy`/`recommended` status codes), the Logging level list and custom-logger examples, the `fetcher` option in the Custom Fetcher snippet, the client-level Additional Headers example, and `queryParams` described as a working request option (it already was)
+
+**`(chore):`** fernMode TypeScript WebSocket sockets now match Fern's surface: the socket handle gains `off(event, callback)` (detaches only the callback currently registered for that event), and `ReconnectingWebSocket.waitForOpen()` resolves `void` as Fern's does, while the socket's own `waitForOpen()` still resolves the underlying socket
+
+**`(chore):`** fernMode TypeScript SDKs now honor the `recommended` retry status-code profile (Fern's `retryStatusCodes: recommended`): the default retry config retries 408, 429, 502, 503 and 504 instead of 408, 429 and every 5xx. An explicit code list still wins, and `legacy` or no profile is unchanged. The README documents both profiles
+
+**`(chore):`** fernMode TypeScript SDKs now name inline types as Fern does: a multipart body's enums and unions are scoped to the request (`ConvertSpeechToTextRequestFileFormat`, `CreateProjectsRequestFiction`), a union nested in a titled union takes the parent's path (`GetSecretDependenciesResponseModelDependenciesZeroItem`), a map response's value is `…ResponseValue` and stays per resource (`GetSummariesResponseValue`), a discriminated member from a versioned value fuses its digits (`Veo31Generate001`), and a REST and an AsyncAPI inline enum with the same title no longer merge into one type (`CommittedTranscriptWithTimestampsWordsItemType`). Imports of the previous names (`BodySpeechToTextV1SpeechToTextPostFileFormat`, `SourceTwoItem`, `Veo3_1Generate001`) must change
+
+**`(chore):`** fernMode TypeScript SDKs with the serialization layer now emit Fern's `<Channel>SocketResponse` serializer for each WebSocket channel (for example `serialization.TextToSpeechSocketResponse`), an undiscriminated union of the channel's received messages in `serialization/resources/<channel>/client/socket`
+
+**`(chore):`** fernMode: an `anyOf` whose members are maps (`additionalProperties` without `properties`) now stays a union of those maps instead of being merged into one empty object, as in Fern. ElevenLabs' `EnvironmentVariableResponse.values` is now `Record<string, string> | Record<string, EnvironmentVariableSecretValue> | ...`, not `{}`. Anonymous property fragments still merge
+
+**`(chore):`** fernMode TypeScript SDKs now declare a `format: binary` property as `string` (type, serde schema and `Raw`) on a model that is not the body of any operation, as Fern does (for example `MultipartMusicResponse.audio`). A model that is an operation body keeps `core.file.Uploadable`
+
+**`(chore):`** fernMode TypeScript SDKs now emit the schemas reachable only from `x-fern-ignore` operations (ElevenLabs' dubbing resource models and `Body_*` bodies) as plain `api/types` types, as Fern does, instead of dropping them; the ignored operation still gets no client method or request wrapper
+
+**`(chore):`** fernMode TypeScript SDKs now name the members of a union whose inline objects share a `title` by the property unique to each, as Fern does (`AstllmNodeInputValueSchema`, `AstllmNodeInputPrompt`, not `AstllmNodeInput1`/`AstllmNodeInput2`), when `title-as-schema-name` is `false`. Imports of the numbered names must change
+
+**`(chore):`** fernMode TypeScript SDKs now merge a discriminated union's mapping target that is itself a `oneOf`/`anyOf` of objects into one member whose properties are optional unless every variant requires them, as Fern does (`AstNodeInputLlm`, which `AstNodeInput.Llm` extends instead of intersecting the target union)
+
+**`(chore):`** fernMode TypeScript SDKs with the serialization layer now also export each serializer whose name two resources share (`GetSummariesResponseValue`) under Fern's resource namespace (`serialization.agents.GetSummariesResponseValue`, `serialization.agents.knowledgeBase.documents.GetSummariesResponseValue`); the flat `serialization` barrel can export that name only once, so the others were unreachable from the package
+
+**`(chore):`** fernMode TypeScript SDKs' error `requestId` now reads `X-Request-Id` and otherwise the first response header whose name ends in `request-id`/`request_id` (any case), as Fern's error class does, instead of `x-request-id` only
+
+**`(chore):`** fernMode TypeScript READMEs now use Fern's example endpoint: the Usage snippet and every section that names a method use the first POST method (else the first method), and the Request-and-Response-Types example names the first method that takes an inlined request wrapper (ElevenLabs: `client.history.download(...)` and `ElevenLabs.ListHistoryRequest`, not `history.list`)
+
+**`(chore):`** fernMode TypeScript generated unit tests now sample a file property of a non-body model as a string, a date-time union member as its ISO string, and a required self-reference through a union as the first non-recursive member, and assert a date-time query parameter as the ISO string the client sends. ElevenLabs' 33 failing generated unit tests (9 suites) all pass
+
+**`(chore):`** fernMode TypeScript SDKs now name the member of a discriminated union whose discriminant value starts with an underscore without it, as Fern does (`ChapterContentBlockResponseModelNodesItem.Other` for `_other`, not `._Other`). Code that references the member by name must use `Other`
+
+**`(chore):`** fernMode TypeScript SDKs now order a method's positional path arguments by the endpoint's `{placeholder}` order, as Fern's default `url-order` does, instead of the spec's declared parameter order. ElevenLabs' `agents.conversations.files.delete` is now `delete(conversationId, fileId)`, not `delete(fileId, conversationId)`; callers written against the old order swap the two path values
+
+**`(chore):`** fernMode TypeScript SDKs now default an optional request body to `= {}` when its schema has only optional properties and is used by that one operation (Fern inlines it into a request wrapper), as Fern does: `client.voices.collections.update(id)` is valid and sends `{}`. A body shared by several operations stays `request?:`
+
+**`(chore):`** fernMode TypeScript SDKs now send an omitted optional request body without running it through the request schema; before, `client.agents.procedures.create(agentId, branchId)` threw `JsonError: request: Expected object. Received undefined`
+
+**`(chore):`** fernMode TypeScript SDKs now keep the nullability of a required `anyOf: [$ref, null]` property when another schema already mapped the same `$ref` as non-null; with `respect-nullable-schemas: false` it collapses to an optional field as Fern's does (ElevenLabs' `WorkflowPhoneNumberNodeModelOutput.uui` is `uui?: UuiTransferConfig`), so a wire `null` now parses to `undefined`
+
+**`(chore):`** fernMode TypeScript SDKs now keep an optional request body written `anyOf: [$ref, null]` as a type of its own under `api/types` and take it as `request?: Body`, as Fern does, instead of inlining it into a request wrapper in the resource (ElevenLabs' `DuplicateSpeechEngineRequest`, `CreateOrderRequest`, `CreateClientSecretRequest`, `CreateProcedureRequestModel`)
+
+**`(chore):`** fernMode TypeScript SDKs with the serialization layer now declare a `Raw` record as `Record<string, T>` with the raw value type (`T | null | undefined` for a nullable value) and an untyped value as `unknown`, as Fern does, instead of `any`. ElevenLabs' 159 serialization `Raw` members that asserted nothing (`session?: any | null`) are now concrete
+
+**`(chore):`** fernMode TypeScript SDKs now skip a component schema flagged `x-fern-ignore`, as Fern does: it gets no type, and a property or discriminated-union member that references it is `unknown` (the member is `{ type; value?: unknown }`, ElevenLabs' `PromptAgentApiModelInputToolsItem.Mcp` and `.Smb`). An untyped member no longer turns
+
+**`(fix):`** fernMode TypeScript method snippets now include a sample model in array request bodies instead of leaving them empty
+
+**`(fix):`** fernMode TypeScript SDKs now write Fern's `package.json` fields: `"type": "commonjs"`, `files` that include `reference.md` and `LICENSE`, and a `browser` map that stubs `fs`, `os`, `path`, `stream` and `crypto` (a configured `browser` map adds to these). Before, `browser` was the string `./dist/index.js`, which pointed bundlers at the CJS build
+
+**`(fix):`** fernMode TypeScript SDKs (without `esmOnly`) now build and lay out as Fern's do: two `tsc` projects (`tsconfig.cjs.json`, `tsconfig.esm.json`, plus `scripts/rename-to-esm-files.js`) emit `dist/cjs` and `dist/esm` instead of one tsup bundle in `dist/`. `main`, `module`, `types` and every `exports` entry (root, resources, `useLegacyExports` entries) point there, `build` chains `build:cjs` and `build:esm` through the SDK's package manager, and `tsup` and `tsconfig.types.json` are no longer generated. Each source file is now one module both entries share, so `instanceof` holds across entries. Packages that deep-import `dist/index.*` or rely on a single bundle must switch to the `exports` map
+
+**`(fix):`** fernMode: when the REST and AsyncAPI specs both define a schema of the same name, the later spec's (AsyncAPI) definition now replaces the earlier one everywhere, as Fern does, instead of the first one winning (for example `DubbingError` is now `{ messageType: "error"; error: string }`). This reproduces a Fern bug: REST responses that reference the shared name, such as `DubbingProjectResponse.error`, are typed with the WebSocket shape
+
+**`(fix):`** fernMode TypeScript READMEs now match Fern's prose: two-space table-of-contents indentation, the full Retries section (`legacy`/`recommended` status codes), the Logging level list and custom-logger examples, the `fetcher` option in the Custom Fetcher snippet, the client-level Additional Headers example, and `queryParams` described as a working request option (it already was)
+
+**`(fix):`** fernMode TypeScript WebSocket sockets now match Fern's surface: the socket handle gains `off(event, callback)` (detaches only the callback currently registered for that event), and `ReconnectingWebSocket.waitForOpen()` resolves `void` as Fern's does, while the socket's own `waitForOpen()` still resolves the underlying socket
+
+**`(fix):`** fernMode TypeScript SDKs now honor the `recommended` retry status-code profile (Fern's `retryStatusCodes: recommended`): the default retry config retries 408, 429, 502, 503 and 504 instead of 408, 429 and every 5xx. An explicit code list still wins, and `legacy` or no profile is unchanged. The README documents both profiles
+
+**`(fix):`** fernMode TypeScript SDKs now name inline types as Fern does: a multipart body's enums and unions are scoped to the request (`ConvertSpeechToTextRequestFileFormat`, `CreateProjectsRequestFiction`), a union nested in a titled union takes the parent's path (`GetSecretDependenciesResponseModelDependenciesZeroItem`), a map response's value is `…ResponseValue` and stays per resource (`GetSummariesResponseValue`), a discriminated member from a versioned value fuses its digits (`Veo31Generate001`), and a REST and an AsyncAPI inline enum with the same title no longer merge into one type (`CommittedTranscriptWithTimestampsWordsItemType`). Imports of the previous names (`BodySpeechToTextV1SpeechToTextPostFileFormat`, `SourceTwoItem`, `Veo3_1Generate001`) must change
+
+**`(fix):`** fernMode TypeScript SDKs with the serialization layer now emit Fern's `<Channel>SocketResponse` serializer for each WebSocket channel (for example `serialization.TextToSpeechSocketResponse`), an undiscriminated union of the channel's received messages in `serialization/resources/<channel>/client/socket`
+
+**`(fix):`** fernMode: an `anyOf` whose members are maps (`additionalProperties` without `properties`) now stays a union of those maps instead of being merged into one empty object, as in Fern. ElevenLabs' `EnvironmentVariableResponse.values` is now `Record<string, string> | Record<string, EnvironmentVariableSecretValue> | ...`, not `{}`. Anonymous property fragments still merge
+
+**`(fix):`** fernMode TypeScript SDKs now declare a `format: binary` property as `string` (type, serde schema and `Raw`) on a model that is not the body of any operation, as Fern does (for example `MultipartMusicResponse.audio`). A model that is an operation body keeps `core.file.Uploadable`
+
+**`(fix):`** fernMode TypeScript SDKs now emit the schemas reachable only from `x-fern-ignore` operations (ElevenLabs' dubbing resource models and `Body_*` bodies) as plain `api/types` types, as Fern does, instead of dropping them; the ignored operation still gets no client method or request wrapper
+
+**`(fix):`** fernMode TypeScript SDKs now name the members of a union whose inline objects share a `title` by the property unique to each, as Fern does (`AstllmNodeInputValueSchema`, `AstllmNodeInputPrompt`, not `AstllmNodeInput1`/`AstllmNodeInput2`), when `title-as-schema-name` is `false`. Imports of the numbered names must change
+
+**`(fix):`** fernMode TypeScript SDKs now merge a discriminated union's mapping target that is itself a `oneOf`/`anyOf` of objects into one member whose properties are optional unless every variant requires them, as Fern does (`AstNodeInputLlm`, which `AstNodeInput.Llm` extends instead of intersecting the target union)
+
+**`(fix):`** fernMode TypeScript SDKs with the serialization layer now also export each serializer whose name two resources share (`GetSummariesResponseValue`) under Fern's resource namespace (`serialization.agents.GetSummariesResponseValue`, `serialization.agents.knowledgeBase.documents.GetSummariesResponseValue`); the flat `serialization` barrel can export that name only once, so the others were unreachable from the package
+
+**`(fix):`** fernMode TypeScript SDKs' error `requestId` now reads `X-Request-Id` and otherwise the first response header whose name ends in `request-id`/`request_id` (any case), as Fern's error class does, instead of `x-request-id` only
+
+**`(fix):`** fernMode TypeScript READMEs now use Fern's example endpoint: the Usage snippet and every section that names a method use the first POST method (else the first method), and the Request-and-Response-Types example names the first method that takes an inlined request wrapper (ElevenLabs: `client.history.download(...)` and `ElevenLabs.ListHistoryRequest`, not `history.list`)
+
+**`(fix):`** fernMode TypeScript generated unit tests now sample a file property of a non-body model as a string, a date-time union member as its ISO string, and a required self-reference through a union as the first non-recursive member, and assert a date-time query parameter as the ISO string the client sends. ElevenLabs' 33 failing generated unit tests (9 suites) all pass
+
+**`(fix):`** fernMode TypeScript SDKs now name the member of a discriminated union whose discriminant value starts with an underscore without it, as Fern does (`ChapterContentBlockResponseModelNodesItem.Other` for `_other`, not `._Other`). Code that references the member by name must use `Other`
+
+**`(fix):`** fernMode TypeScript SDKs now order a method's positional path arguments by the endpoint's `{placeholder}` order, as Fern's default `url-order` does, instead of the spec's declared parameter order. ElevenLabs' `agents.conversations.files.delete` is now `delete(conversationId, fileId)`, not `delete(fileId, conversationId)`; callers written against the old order swap the two path values
+
+**`(fix):`** fernMode TypeScript SDKs now default an optional request body to `= {}` when its schema has only optional properties and is used by that one operation (Fern inlines it into a request wrapper), as Fern does: `client.voices.collections.update(id)` is valid and sends `{}`. A body shared by several operations stays `request?:`
+
+**`(fix):`** fernMode TypeScript SDKs now send an omitted optional request body without running it through the request schema; before, `client.agents.procedures.create(agentId, branchId)` threw `JsonError: request: Expected object. Received undefined`
+
+**`(fix):`** fernMode TypeScript SDKs now keep the nullability of a required `anyOf: [$ref, null]` property when another schema already mapped the same `$ref` as non-null; with `respect-nullable-schemas: false` it collapses to an optional field as Fern's does (ElevenLabs' `WorkflowPhoneNumberNodeModelOutput.uui` is `uui?: UuiTransferConfig`), so a wire `null` now parses to `undefined`
+
+**`(fix):`** fernMode TypeScript SDKs now keep an optional request body written `anyOf: [$ref, null]` as a type of its own under `api/types` and take it as `request?: Body`, as Fern does, instead of inlining it into a request wrapper in the resource (ElevenLabs' `DuplicateSpeechEngineRequest`, `CreateOrderRequest`, `CreateClientSecretRequest`, `CreateProcedureRequestModel`)
+
+**`(fix):`** fernMode TypeScript SDKs with the serialization layer now declare a `Raw` record as `Record<string, T>` with the raw value type (`T | null | undefined` for a nullable value) and an untyped value as `unknown`, as Fern does, instead of `any`. ElevenLabs' 159 serialization `Raw` members that asserted nothing (`session?: any | null`) are now concrete
+
+**`(fix):`** fernMode TypeScript SDKs now skip a component schema flagged `x-fern-ignore`, as Fern does: it gets no type, and a property or discriminated-union member that references it is `unknown` (the member is `{ type; value?: unknown }`, ElevenLabs' `PromptAgentApiModelInputToolsItem.Mcp` and `.Smb`). An untyped member no longer turns its union into a flat union
+
+**`(fix):`** fernMode TypeScript SDKs now remove the discriminant property from an object schema that only a discriminated union selects, as Fern does, including a union whose discriminator Fern infers from a const/enum property shared by every member (ElevenLabs' `ImageAvatar.type`, `CreateResponseUnitTestRequest.type`, `AlertingWebhookNotifier.type`); the union's member interface carries it. A schema referenced from anywhere else, or a `[X, null]` union, keeps it
+
+**`(fix):`** fernMode TypeScript SDKs now add a `Request` (a readOnly property reachable from a member) and/or `Response` (writeOnly) type alias to a discriminated union's namespace, listing the same members, as Fern does even without read/write-only variants (ElevenLabs' `TemplateOutput.Request`, `ProjectExtendedResponseAssetsItem.Request`, `ChapterContentBlockResponseModelNodesItem.Request`); a property's readOnly/writeOnly flag now survives the discriminated-union property copy
+
+**`(fix):`** fernMode TypeScript READMEs now write the Usage, Streaming Response and File Uploads snippets in Fern's layout, as Fern does (client built from its options with `apiKey: "YOUR_API_KEY"` for an API-key header, one call with the spec's `x-fern-examples`, else the required properties and the optional ones that carry an example, an array listed twice), choosing the file-upload example only among endpoints that have an example (ElevenLabs' `audioIsolation.convert` has none)
+
+**`(fix):`** AsyncAPI documents whose servers use `mqtt`, `mqtts` or `secure-mqtt` now have their MQTT settings read into the API context: the server's `protocolVersion` and `mqtt` binding (`clientId`, `cleanSession`, `keepAlive`, `lastWill`, `sessionExpiryInterval`, `maximumPacketSize`) and each operation's `mqtt` binding (`qos`, `retain`, `messageExpiryInterval`, including from operation traits). MQTT 3.1.1 is assumed unless the spec declares 5 or uses a setting only MQTT 5 has. Generated output is unchanged: MQTT channels are still skipped until the client generation lands
+
+**`(fix):`** fernMode TypeScript SDKs now write each `reference.md` example as the real call with the example's values, as Fern does (`await client.history.download({ historyItemIds: [...] })`), instead of a placeholder request variable (`downloadHistoryRequest`); ElevenLabs' 18 placeholder calls are gone
+
+**`(fix):`** fernMode TypeScript SDKs now generate an MQTT client for AsyncAPI channels on an `mqtt`, `mqtts` or `secure-mqtt` server: `connect()` returns a `<Channel>Socket` that publishes (`send…` methods, typed payloads, `qos`/`retain` defaulted from the operation's `mqtt` binding), subscribes to the channel topic on every (re)connect, and decodes received messages (JSON, validated under the serde layer; text; binary), with `on`/`off` for `open`, `message`, `close`, `error` and `reconnect`. Topic parameters are `connect()` arguments, `+`/`#` are accepted as values to listen on a wildcard (publishing to one throws), credentials go in the CONNECT packet (API key as user name, bearer token as password), and the server binding supplies defaults for `clientId`, `cleanSession`, `keepAlive` and last will. The broker URL is `brokerUrl`, else the client's `baseUrl`/`environment`, else the spec's server. An MQTT-only document now lists its broker as the environment. The generated package does not yet declare the `mqtt` dependency; that lands in the follow-up
+
+**`(fix):`** fernMode TypeScript SDKs that generate an MQTT client now declare `mqtt` (`^5.16.1`) in `package.json` `dependencies`, alongside `ws`/`isomorphic-ws` when the document also has WebSocket channels. An SDK without MQTT channels does not
+
+**`(fix):`** fernMode TypeScript MQTT sockets now document, in the generated JSDoc of `connect()`, `ConnectArgs` and the socket class, that the user name and password travel in the MQTT CONNECT packet and are clear text over `mqtt://` or `ws://`, and recommend `mqtts://` / `wss://`
+
+**`(fix):`** fernMode TypeScript READMEs of SDKs with an MQTT channel now have an MQTT section (connect, subscribe, publish, wildcard topics, reconnect, the clear-text credential warning) and a table-of-contents entry; `docs.readme.disabledSections: [mqtt]` drops it

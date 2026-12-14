@@ -19,6 +19,7 @@ The table below shows all available extensions and links to detailed documentati
 | [`x-fern-basic`](/api-definitions/openapi/authentication#basic-security-scheme) | Customize basic authentication parameter names and environment variables |
 | [`x-fern-bearer`](/api-definitions/openapi/authentication#bearer-security-scheme) | Customize bearer authentication parameter names and environment variables |
 | [`x-fern-availability`](./availability) | Mark availability status (beta, generally-available, deprecated) |
+| [`x-fern-deprecation`](./availability#deprecation-details) | Add announcement and sunset dates and a successor endpoint to deprecated endpoints |
 | [`x-fern-base-path`](./base-path) | Set base path prepended to all endpoints |
 | [`x-fern-base-url-env`](./server-names-and-url-templating#x-fern-base-url-env) | Read the SDK base URL from an environment variable |
 | [`x-fern-default`](./default-values) | Set client-side default values for path, header, and query parameters |

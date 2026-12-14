@@ -1,7 +1,22 @@
-## Create API keys with `profiles create --provision`
+## 0.51.2
+**`(fix):`** `profiles create --provision` and `profiles remove --revoke` now resolve the request URL the same way a
+direct command does: `--base-url` is honored and the spec's `servers[].variables` / `x-fern-default-url`
+are applied. Previously the provision/revoke call kept the raw server template (e.g.
+`https://api.{region}.{city}.twilio.com`) and failed with an invalid URL unless `<NAME>_BASE_URL` or a
+profile base URL was set.
 
-<ChangelogTags>auth, generators.yml</ChangelogTags>
 
-Set `profiles.provisionOperation` to the operation that creates an API key (for example `iam.keys.create`). `profiles create` then gains `--provision`, which calls that operation with the credentials already in the environment and saves the returned key to the new profile. It's the create-side counterpart of `revokeOperation`.
+## 0.51.1
+**`(fix):`** Includes Rust SDK Generator 0.53.1 updates.
 
-<Button intent="none" outlined rightIcon="arrow-right" href="/learn/cli-generator/get-started/authentication#manage-profiles">Read the docs</Button>
+
+## 0.51.0
+**`(feat):`** Add `config.profiles.provisionOperation`, the create-side counterpart of `revokeOperation`. When set,
+`profiles create` gains `--provision`, which calls the named operation (e.g. `iam.keys.create`) with the
+credentials already in the caller's environment, maps the response onto the profile's credential
+(`credential: { username: sid, password: secret }`) and stores it in the OS keychain without ever printing
+the secret. `revokeParameters: { Sid: sid }` records the key's identity as `credential_parameters` on the
+profile — consulted only by `profiles remove --revoke`, never as a request default — so a profile owns its
+API key end to end: minted on create, revoked on remove.
+
+

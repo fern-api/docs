@@ -1,0 +1,26 @@
+## 6.17.0
+**`(break):`** Under fernMode, methods take Fern's `request_options` instead of `request_config`. It accepts Fern's keys (`timeout_in_seconds`, `max_retries`, `additional_headers`, `additional_query_parameters`, `additional_body_parameters`; `chunk_size` is accepted and ignored) as well as every `SdkConfig` key, so `request_config={...}` becomes `request_options={...}` with the same dict
+
+**`(feat):`** Under fernMode, binary upload arguments accept what Fern's `core.File` does: an open binary file, `str` content, or a `(filename, content[, content_type])` tuple. The part is uploaded under the file's own name and media type
+
+**`(feat):`** Under fernMode, each resource gets a `types` package (`<sdk>.<resource>.types.<type>`) re-exporting the types its own endpoints define inline, including the property types of a request body only that endpoint takes, at the module paths Fern uses. Code written against a Fern SDK, such as ElevenLabs' `from elevenlabs.music.types.<type> import ...`, imports unchanged; the classes are the ones in `<sdk>.types`
+
+**`(feat):`** Under fernMode, the SDK ships Fern's `core` modules (`core.request_options.RequestOptions`, `core.client_wrapper.SyncClientWrapper` / `AsyncClientWrapper`, `core.http_response.HttpResponse` / `AsyncHttpResponse`, `core.jsonable_encoder`, `core.remove_none_from_dict`), each backed by the existing runtime, so hand-written code written against a Fern SDK imports unchanged
+
+**`(feat):`** Under fernMode, every client has a `_client_wrapper` that reports its base URL and headers, a resource client can be built as `SomeClient(client_wrapper=wrapper)` and takes on that client's configuration, and resource clients have a `_raw_client` attribute like Fern's (assignable, so tests can patch it). A wrapper can also be built on its own from the client's arguments, `SyncClientWrapper(api_key=..., base_url=...)`, and `get_custom_headers()` returns the client's constructor headers
+
+**`(feat):`** Under fernMode, the root client accepts Fern's `headers=` keyword, which adds headers to every request, and Fern's `httpx_client=`: an `httpx.Client` or `httpx.AsyncClient` becomes the SDK's transport through an adapter, so code that proxies or mocks HTTP with one (for example `httpx.MockTransport`) works unchanged
+
+**`(feat):`** Under fernMode, `httpx` is a dependency, because Fern's hand-written clients import it
+
+**`(feat):`** Under fernMode, a `with_raw_response` result is a context manager (`with` and `async with`), and leaving the block closes a streamed body, matching Fern's raw streaming methods
+
+**`(fix):`** Under fernMode, a component schema keeps its own name when an inline schema derives the same one, matching Fern and the other fernMode languages. On ElevenLabs this restores `OutputFormat`, `SortDirection` and `VoiceCategory`, which had been renamed after the first property or parameter that used them (for example `BehaviorOverrideOutputFormat`)
+
+**`(fix):`** Under fernMode, a hand-written subclass that overrides a generated method and calls the same method on its raw client (Fern's `self._raw_client.compose_detailed(...)` pattern) no longer recurses forever: raw methods now call the generated implementation directly
+
+**`(fix):`** Under fernMode, passing Fern's `OMIT` (`...`) for an optional argument leaves it unset, as in a Fern SDK, instead of sending or validating `Ellipsis` as its value
+
+**`(fix):`** An AsyncAPI channel that names no servers, in a document with both a ws/wss and an mqtt server, is no longer always taken for a WebSocket channel: when the channel or one of its operations carries an `mqtt` binding it resolves to the MQTT servers, so languages without an MQTT client skip it instead of generating a WebSocket client for it (FSDK-2455)
+
+**`(fix):`** An AsyncAPI message property whose example (the message's own `examples`, or a Fern `x-fern-examples` entry naming it by `messageId`) shows `null` while its schema is not nullable is now treated as nullable, in every language. ElevenLabs' realtime `session_started` documents `config.language_code: null` for a required `string`, which made the first server message fail to decode. A property no example nulls, and one already nullable, are unchanged (SDK-2811)

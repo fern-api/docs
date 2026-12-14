@@ -1,0 +1,30 @@
+## 6.16.0
+**`(break):`** Under fernMode, generated types now live in `<sdk>.types` instead of `<sdk>.models`, matching Fern; `from <sdk> import SomeType` is unchanged, but `from <sdk>.models import SomeType` must become `from <sdk>.types import SomeType`
+
+**`(feat):`** Under fernMode, Fern's `client.filename` / `client.exported_filename` split is supported: the generated root client is written to `client.filename` (for example `base_client.py` with `BaseElevenLabs`) and a subclass named `exported_class_name` to `client.exported_filename`, which a customer can replace with hand-written code
+
+**`(feat):`** Under fernMode, Fern's `additional_init_exports` are re-exported from the root package, resolved on first access so the package still imports before the module they name is added
+
+**`(fix):`** Generated Python SDKs now pass mypy type checking with significantly fewer errors, reducing type-checking friction for strict type-checking projects
+
+**`(fix):`** Under fernMode, error response bodies are now typed only when all endpoints declaring a status use the same schema, matching Fern's behavior
+
+**`(fix):`** Under fernMode, binary downloads of textual media types no longer raise `UnicodeDecodeError` when a multibyte character spans a chunk boundary
+
+**`(fix):`** Under fernMode, cancelling an async stream mid-read now raises `CancelledError` instead of `ValueError`
+
+**`(fix):`** Under fernMode, requests now send Fern's `User-Agent` (`<package>/<version>`, for example `elevenlabs/2.74.1`) instead of the generator-branded `postman-codegen/...` form, plus Fern's `X-Fern-Runtime` (`python/<version>`) and `X-Fern-Platform` (`<os>/<release>`) headers
+
+**`(fix):`** Under fernMode, a header declared in `x-fern-global-headers`, or sent on at least 75% of an API's endpoints, is a client argument instead of a keyword argument on every method, matching Fern; the header's argument is required when every endpoint sends it and the first one to send it marks it required, and the client snippet carries it
+
+**`(fix):`** Under fernMode with `inline_request_params: false`, an object request body stays a single `request` argument only when two or more operations take it or something other than a request body references it, and is otherwise flattened, matching Fern
+
+**`(fix):`** A `text/*` request body declared with an object schema (for example `text/plain` with a model) is now typed `string` and sent as the document you pass, under its declared `Content-Type`. This matches how `application/xml` bodies already work; passing a model there previously form-encoded it under a text header
+
+**`(fix):`** Under fernMode, resources named `models` or `webhooks` now generate as `models/` and `webhooks/` instead of `models_/` and `webhooks_/`, matching Fern's module names; `WebhooksHelper` is written into the `webhooks/` resource package and still imports from the SDK root
+
+**`(fix):`** Nullable array members in `oneOf`/`anyOf` schemas now inherit the parent's `items` definition, allowing proper nullable-array generation instead of raising a missing-items error
+
+**`(fix):`** Multi-spec fernMode builds no longer fail with security scheme validation errors when OAuth overrides replace spec schemes
+
+**`(fix):`** A spec whose `servers` is a map instead of an array (an AsyncAPI root composed with an OpenAPI one, as in elevenlabs) no longer crashes generation with `specServers.forEach is not a function`; it is treated as declaring no servers

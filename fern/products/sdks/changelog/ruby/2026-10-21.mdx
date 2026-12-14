@@ -1,0 +1,18 @@
+## 2.9.0
+**`(feat):`** SSE responses now stream incrementally, yielding events as they arrive, instead of buffering the entire response
+
+**`(feat):`** SSE streams now expose per-event metadata through `with_metadata`, including `data`, `event`, `id`, and `retry` fields
+
+**`(feat):`** SSE streams can now reconnect after a dropped connection using the `Last-Event-ID` header, with configurable retry delays and attempt limits
+
+**`(feat):`** Added `stream_reconnection_enabled` and `max_stream_reconnection_attempts` options to configure SSE reconnection behavior per client and per request
+
+**`(fix):`** An undiscriminated union member whose fields are all optional now has to carry one of its own keys to match, so it no longer coerces every other member's payload; a payload matching no member stays unresolved and a WebSocket channel reports it through `on(:unknown)`
+
+**`(fix):`** Generated union type guards now comply with RuboCop Style/IfUnlessModifier requirements
+
+**`(fix):`** In fernMode, a WebSocket receive union whose members are told apart only by a literal property (for example `message_type: "committed_transcript"`) is now decoded by that literal. Previously every member landed in the socket's `UNION_TYPES` with no guard, so the union returned the first member whose required fields fit and a committed transcript arrived as a partial one. A member that pins no literal is unchanged and still falls through to the union
+
+**`(fix):`** Non-2xx responses during SSE stream reconnection now count as failed reconnection attempts instead of raising an exception
+
+**`(fix):`** A WebSocket channel's receive union is now discriminated on the property its members pin, when every member pins the same property to a single value. Previously `inferUndeclaredDiscriminators` ran only for OpenAPI specs, so a channel union never had a discriminator and each generator fell back to trying members in declaration order -- a frame such as `{"type":"close"}` decoded as whichever member was declared first. A union whose members do not all pin the property is unchanged
