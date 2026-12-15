@@ -13,7 +13,9 @@
  *   falls back to loading Reo directly. If transcend-loader.js ran but airgap
  *   is blocked (e.g. ad blocker), stays off (fail-closed).
  *
- * Transcend hosts required (Production bundle):
+ * Transcend hosts required (Production bundle), each as a plain host entry.
+ * airgap.js builds its CSP from host entries only and skips regex entries, so a
+ * host entered as a regex stays blocked even with consent:
  *   - static.reo.dev (Analytics)
  *   - api.reo.dev (Analytics)
  *   - cdn.sitelytics.tech (Advertising, Analytics, SaleOfInfo; third-party mode)
