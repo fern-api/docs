@@ -171,6 +171,9 @@ jobs:
               print("No stale translation files found")
               sys.exit(0)
 
+          if not os.environ.get("ANTHROPIC_API_KEY", "").strip():
+              sys.exit("Missing GitHub Actions secret ANTHROPIC_API_KEY for translation.")
+
           client = anthropic.Anthropic()
           updated_locales: list[str] = []
           total_updated = 0
@@ -210,6 +213,8 @@ jobs:
                       locale_updated += 1
                       total_updated += 1
                       time.sleep(1)
+                  except anthropic.AuthenticationError as exc:
+                      sys.exit(f"Anthropic authentication failed. Check GitHub Actions secret ANTHROPIC_API_KEY: {exc}")
                   except Exception as exc:
                       print(f"  ERROR translating {en_file} ({locale_code}): {exc}", file=sys.stderr)
 
