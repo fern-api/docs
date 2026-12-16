@@ -1,0 +1,76 @@
+---
+title: Generate and manage SDKs
+description: Generate, regenerate, and publish multi-language SDKs to GitHub directly from the Fern Dashboard.
+---
+
+[Editors and Admins](/learn/dashboard/configuration/permissions) can generate, regenerate, and publish SDKs from the [Fern Dashboard](https://dashboard.buildwithfern.com/) without running the Fern CLI locally.
+
+## Generate an SDK
+
+Open your organization's **SDKs** page in the [Fern Dashboard](https://dashboard.buildwithfern.com/) and select **Generate SDK**. From the opening screen, select **Copy prompt** to hand off setup to a coding agent (Claude Code, Codex, or Cursor) while the Dashboard watches for new builds, or select **Set it up here** to configure the SDK in three steps:
+
+<Steps>
+<Step title="Choose an API">
+
+Select an existing API under **Your APIs**, or provide a new OpenAPI 3 or Swagger 2 specification from one of three sources:
+
+- **Import from GitHub**: Pick a specification file from a connected GitHub repository.
+- **Upload a spec**: Upload a `.json`, `.yaml`, or `.yml` file.
+- **Link**: Enter a public URL to your specification.
+
+For a new API, enter a unique **SDK name** (auto-filled from the specification title; up to 63 characters using lowercase letters, digits, and hyphens, starting with a letter or digit).
+
+Dashboard generation supports single-file specifications up to 3 MB. For larger specifications or specifications split across multiple files, use the [Fern CLI](/learn/sdks/overview/quickstart).
+
+</Step>
+
+<Step title="Choose languages">
+
+Select one or more languages to generate: TypeScript, Python, Go, Java, Ruby, C#, Swift, PHP, or Rust. Expand **Package names** to optionally set a package name for each language (up to 214 characters, with no spaces); otherwise, each generator picks a default.
+
+When adding languages to an existing API, languages that already have a generated SDK are locked. Regenerate those from their SDK page instead.
+
+</Step>
+
+<Step title="Generate">
+
+Choose how to run the build:
+
+- **In Fern**: Starts hosted builds in Fern and produces downloadable SDKs.
+- **Fern CLI**: Shows the equivalent `fern generate` command and `fern.config.json` (plus `sdk-config.yml` for a new API) so you can generate locally instead.
+
+</Step>
+</Steps>
+
+## Regenerate an existing SDK
+
+To rebuild an existing SDK from the API definition used in its newest generation:
+
+1. Open the SDK page under **SDKs** in the [Fern Dashboard](https://dashboard.buildwithfern.com/).
+2. Select **More actions** > **Regenerate** and confirm in the dialog.
+
+Regeneration is disabled while another generation is already running. Regenerated builds are available to download and can be published from the **Overview** tab.
+
+If the SDK is configured in a GitHub repository, commits pushed to that repository after the newest generation aren't included when regenerating from the Dashboard. Run the repository's GitHub Actions workflow to build from your updated commits.
+
+## Publish a build to GitHub
+
+You can deliver a downloadable SDK build (whose archive hasn't expired and that isn't already live on a package registry) to a GitHub repository using the [Fern GitHub app](https://github.com/apps/fern-api), without storing a personal GitHub token in Fern. You need write access to the target repository, and it must not be archived.
+
+1. On the SDK page's **Overview** tab, select **Publish to GitHub** (in the **Publish this SDK** banner or in the **Generator** card once a Fern repository is linked).
+2. Connect GitHub and install the Fern GitHub app on the target organization or repository if it isn't installed already.
+3. Choose an existing repository (Fern suggests the repository you last published this SDK to) or create a new one.
+4. For an existing repository with commits, optionally specify a **Branch** (defaults to the repository's default branch) and choose **Open a pull request** or **Push to the branch**. Newly created or empty repositories receive an initial commit and direct push.
+
+If the SDK is linked to a Fern configuration repository, Fern also opens a pull request updating `fern/sdk-config.yml` (or `fern/generators.yml`) with the destination repository and delivery mode, and removes the artifact upload step from `.github/workflows/fern-generate.yml` if present.
+
+## Set up a Fern repository
+
+To store your SDK configuration in GitHub and regenerate automatically on every push:
+
+1. On the SDK page's **Overview** tab, select **Set up Fern repository** (in the banner or under **Generator** > **Source**). If a repository is already linked, select the edit icon next to **Source** to open **Update Fern repository**.
+2. Connect GitHub and select an existing repository or create a new one (suggested name: `<sdk-name>-config`). You need write access to the repository, and it must not be archived.
+
+Fern adds the `fern/` directory (`fern.config.json`, `sdk-config.yml`, and your API specifications), a `.github/workflows/fern-generate.yml` workflow that regenerates on push, and the `FERN_TOKEN` repository secret. For protobuf specifications or builds with multiple targets of the same language, Fern writes `generators.yml` instead of `sdk-config.yml`. The Fern GitHub app requires **Secrets** and **Workflows** permissions on the target repository.
+
+Repositories that already have commits receive the files as a pull request. If a repository already contains `fern/sdk-config.yml` or `fern/generators.yml`, Fern keeps it and adds only the missing `fern.config.json`, workflow, or `FERN_TOKEN` secret (if everything is already present, Fern links the repository without opening a pull request). SDKs regenerated from GitHub Actions have their configuration repository linked automatically.

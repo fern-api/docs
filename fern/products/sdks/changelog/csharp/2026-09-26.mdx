@@ -1,0 +1,190 @@
+## 3.1.0
+**`(break):`** When the spec declares an OAuth flow the SDK cannot run itself (such as authorization code), the client constructor now takes a caller-supplied bearer token (`string? token = null`) and sends it as `Authorization: Bearer <token>`; previously no client-level credential was exposed. Because `token` is now the first constructor parameter, a positional call such as `new AcmeClient(options)` no longer compiles: pass `clientOptions:` by name or supply the token positionally. Client-credentials OAuth is unchanged.
+
+**`(break):`** Exception and environment types no longer carry a `Client` infix: update exception handlers from `<Sdk>ClientApiException` / `<Sdk>ClientException` to `<Sdk>ApiException` / `<Sdk>Exception`, and environment references from `<Sdk>ClientEnvironment` to `<Sdk>Environment`.
+
+**`(feat):`** When `generateTests` is enabled, generated SDKs include NUnit test suites with per-model JSON serialization round-trip tests and per-service HTTP behavior tests, plus a CI workflow that verifies test collection.
+
+**`(feat):`** Exception and environment class names can be customized through SDK config (`base-exception-class-name`, `environment-class-name`).
+
+**`(feat):`** Endpoints whose request body is a discriminated union are now generated (previously dropped), writing the body through the named union type's `.Match` dispatch.
+
+**`(feat):`** Binary downloads now return closeable streams instead of buffered byte arrays.
+
+**`(feat):`** Undiscriminated object unions are now emitted as named visitor-union classes with `FromX`/`IsX`/`AsX`/`TryGetX` methods and `Match`/`Visit` pattern matching instead of a generic `OneOf<…>`.
+
+**`(feat):`** SSE streaming responses are now returned through `WithRawResponseStream<T>`, supporting both `await foreach` iteration and `.WithRawResponse()` for HTTP response metadata.
+
+**`(feat):`** SSE event variants in unions are now discriminated by the `event:` field before deserialization.
+
+**`(feat):`** Custom stream terminators are now read from the spec instead of assuming a hardcoded `[DONE]` sentinel.
+
+**`(feat):`** Resumable streams now reconnect transparently with exponential backoff (1–30 seconds, up to 5 attempts).
+
+**`(feat):`** The `generation.webSockets` flag now gates WebSocket client generation and defaults to off.
+
+**`(feat):`** Streaming is now enabled when a success response with a JSON-like or wildcard media type and a non-binary schema sets `x-fern-streaming: true` or declares a `format`; framing defaults to JSON when no format is given.
+
+**`(feat):`** Paired examples (`x-fern-examples`) are now matched to response statuses by schema shape and used as recorded examples in generated SDKs (previously unused).
+
+**`(feat):`** In multi-spec SDKs, each source's `ignoreTags` setting is now honored independently, so each source controls whether its operations group by tags or become root methods.
+
+**`(feat):`** API key schemes now respect the prefix declared in `x-fern-header`, so SDKs can send headers like `Authorization: Token <key>` instead of the bare key.
+
+**`(feat):`** An undiscriminated `oneOf`/`anyOf` that the spec names is now always emitted as its own visitor-union class (`FromX`/`IsX`/`AsX`/`TryGetX`, `Match`/`Visit` and implicit conversions); previously only unions of named object models were. A named union such as `string | SomeModel` changes type from `OneOf<…>` to the named class, and its members are reached through `IsString()`/`AsString()` rather than `IsT0`/`AsT0`. Inline unions are unchanged unless every member is a named object model.
+
+**`(feat):`** When the `prefer-undiscriminated-unions-with-literals` importer setting is on, a union whose discriminant was inferred from its members' literal properties (not declared by the spec) is now emitted as a visitor union instead of a discriminated record.
+
+**`(feat):`** Union members that resolve to the same C# type are now deduplicated: `oneOf: [{type: string}, {type: string}]` is now `string` rather than `OneOf<string, string>`, and a union left with one distinct member is that member's type.
+
+**`(feat):`** A request body that is a named union is now typed as that union on the `{Method}Request` wrapper's `Body` property instead of a generic `OneOf<…>`.
+
+**`(feat):`** Requests and responses are no longer validated against spec constraints by default, so a constraint violation surfaces as the API's own error response instead of a local `ValidationException`, and the FluentValidation `*Validator` classes are no longer emitted. Set `clientSideValidation: true` to keep request validation, or `validateResponses: true` to keep response validation.
+
+**`(feat):`** A property explicitly set to `null` is no longer sent as `null` (including required nullable properties) unless the SDK sets `experimentalExplicitNullableOptional: true`, which restores the `Optional<T?>` representation and the absent/explicit-null distinction needed for `application/merge-patch+json`.
+
+**`(feat):`** A success response whose body is empty (or not valid JSON) while the endpoint declares a JSON body now raises instead of yielding the type's default. Set `validateResponses: true` to restore the previous tolerant behavior.
+
+**`(fix):`** A named undiscriminated union with more than nine members no longer degrades to `object`, and endpoints whose request body was such a union are generated again. Unnamed unions with more than nine members now fall back to `object` instead of failing to compile (CS0307).
+
+**`(fix):`** Models whose C# names collide with status-named exception classes (e.g. `NotFoundError` for 404), including names that only collide after PascalCasing, are now renamed, fixing CS0101 compile errors.
+
+**`(fix):`** Models whose names collide with the generated exception or environment class names are now renamed with a `Body` suffix (e.g. `Environment` becomes `EnvironmentBody`), preventing compile errors.
+
+**`(fix):`** Optional request bodies are now typed as nullable and non-required, so callers can omit bodies the spec declares as optional.
+
+**`(fix):`** Omitting an optional multipart, text, binary or form-urlencoded request body no longer throws at runtime.
+
+**`(fix):`** Code examples now correctly show optional request body handling.
+
+**`(fix):`** Optional-nullable model properties now respect `experimentalExplicitNullableOptional`; by default they are typed as plain `T?` instead of `Optional<T?>`.
+
+**`(fix):`** Numeric query, path and header parameters now serialize with invariant culture (e.g. `-12.5` on every locale) instead of locale-dependent formatting.
+
+**`(fix):`** Endpoints that declare both binary and JSON content on the same success status now return raw bytes instead of throwing `JsonReaderException`.
+
+**`(fix):`** SSE event discrimination now resolves `$ref`'d discriminators (e.g. a union defined in `components.schemas`), using the union's declared `discriminator.propertyName` instead of a hardcoded `event`.
+
+**`(fix):`** Multi-spec SDKs now nest shared component models in per-spec namespaces, removing numeric-suffix disambiguation and preventing references from resolving to the wrong type.
+
+**`(fix):`** The client's base-URL fallback now targets the actual default environment member (e.g. a lone server named via `x-fern-server-name`) instead of a hardcoded `Environment.Default`, so SDKs whose single environment is not named `Default` compile.
+
+**`(fix):`** SDKs whose root namespace contains a segment matching the client name now compile, with cross-namespace type references qualified with `global::`.
+
+**`(fix):`** SDKs with a model named `Client` now compile without namespace collision errors.
+
+**`(fix):`** Request wrapper types are now deduplicated when sibling services flatten into the same namespace, and root-method request wrappers are deduplicated against top-level services, eliminating duplicate type definitions.
+
+**`(fix):`** Model references are now qualified when model names collide with namespace segment names, preventing CS0118 compile errors.
+
+**`(fix):`** FluentValidation model validators now unwrap `Optional<T?>` properties when applying constraints, so SDKs with validation enabled compile and validate correctly.
+
+**`(fix):`** Pager cursor/offset/limit properties now de-escape reserved-keyword parameter names (e.g. `from_` → `From`) to match the generated request type.
+
+**`(fix):`** Generated validators now compile when model properties share names with validator-internal variables such as `failure`, `item` or `index`.
+
+**`(fix):`** Numeric validator bounds that exceed the property's integer type no longer cause compile errors.
+
+**`(fix):`** A status declaring several success media types now resolves to the first declared JSON type rather than the first declared type, so the return type, response read, `Accept` header, pagination page type and docs all use the same selection. A status declaring one media type, or several with no JSON among them, is unchanged.
+
+**`(fix):`** OAuth SDKs whose spec declares no token endpoint in `paths` now compile (the synthesized token response's optional-nullable `expires_in` was read with `.HasValue`, CS1061).
+
+**`(fix):`** `application/x-www-form-urlencoded` request bodies with array, object, number or bool fields are no longer rejected with a `JsonException`: arrays repeat the field name (`tags=a&tags=b`), nested objects and maps use bracketed keys (`company[name]=Acme`), and unset optional fields are omitted rather than sent as `key=`.
+
+**`(fix):`** Object query parameters no longer send the model's `AdditionalProperties` bag as an extra query pair (e.g. `?colour=red&size=2&AdditionalProperties=`).
+
+**`(fix):`** Service-level and method-level configuration (`SetConfig` and per-method `Set{Method}Config`) is now reachable from the client, so all four scopes (SDK, service, method and per-call `RequestOptions`) resolve, with a service-level override confined to its own service.
+
+**`(fix):`** Request bodies now omit optional properties the caller never set instead of sending them as explicit `null`, so a `merge-patch` request no longer clears unmentioned fields server-side.
+
+**`(fix):`** Generated models now compare equal when their values are identical, supporting `Distinct()`, `Contains()`, `HashSet` membership and test assertions; collection-valued members and additional properties compare structurally, including nested collections.
+
+**`(fix):`** Streaming SDKs now compile on `netstandard2.0` and `net462`.
+
+**`(fix):`** `application/xml` request bodies with an object schema no longer break compilation; the model is JSON-encoded and the request is still sent as `application/json`, since XML bodies are not implemented yet.
+
+**`(fix):`** With `explicit-namespaces: true`, resource namespace and client class names no longer collide with the root when a resource tag matches the SDK name, fixing CS0234 and CS1503 compile errors.
+
+**`(fix):`** Matrix (`;`) path parameters now include the parameter name for scalar values, so `42` serializes as `;paramName=42` instead of `;42`.
+
+**`(fix):`** Empty arrays are no longer sent as empty-valued query pairs (`?tags=`); the parameter is now omitted for the form, space-delimited and pipe-delimited styles.
+
+**`(fix):`** Request validators now enforce `multipleOf`, `exclusiveMinimum`/`exclusiveMaximum` (previously treated as inclusive), `minItems`, `maxItems`, `uniqueItems` and union variant constraints. `multipleOf` on a `number` avoids floating-point modulo errors, `maxItems: 0` and `maxLength: 0` are honored, and union constraint failures name the property.
+
+**`(fix):`** Model validators now validate every element of an array-of-models property, reporting an invalid item as `Items[1].Field`.
+
+**`(fix):`** Nested validation failures now report the full property path (`Nested.Code`) instead of only the leaf field name.
+
+**`(fix):`** Validators now check item-level constraints on arrays of primitives, reporting `Prop[1]` per index.
+
+**`(fix):`** Offset-paginated iteration now treats a page with fewer items than the requested `limit` as the last page when the endpoint exposes no has-next-page field, saving an extra request.
+
+**`(fix):`** SDKs with an array or dictionary parameter whose element or value type is a format-less `integer` or a `float` `number` (including nested collections) now compile instead of failing with CS1503.
+
+**`(fix):`** A per-call credential passed through `RequestOptions.AdditionalHeaders` (e.g. `Authorization` or an API-key header) is no longer replaced by the SDK-level credential; for OAuth SDKs, a caller-supplied `Authorization` is used as-is and no token is fetched for that call.
+
+**`(fix):`** `text/event-stream` endpoints now send `Accept: text/event-stream`, so content-negotiating servers start the stream instead of answering with JSON.
+
+**`(fix):`** XML doc comments now escape `<`, `>` and `&` from spec descriptions, fixing CS1570 ("badly formed XML") warnings when `GenerateDocumentationFile` is enabled.
+
+**`(fix):`** The generated `.devcontainer/devcontainer.json` is now strict JSON without `//` comments.
+
+**`(fix):`** A request timeout now raises `ApiTimeoutException` instead of a bare `TaskCanceledException`, for both `RequestOptions.Timeout` and the client-level timeout; cancellation through the caller's own `CancellationToken` still raises `TaskCanceledException`. It derives from `<Sdk>Exception` and carries no status code.
+
+**`(fix):`** A connection-level failure (refused connection, unresolvable host, TLS failure, reset) now raises `ApiConnectionException`, which derives from `<Sdk>Exception` and keeps the original `HttpRequestException` as its inner exception.
+
+**`(fix):`** `image/svg+xml` and `application/javascript` responses are now read as strings instead of failing JSON parsing.
+
+**`(fix):`** A per-call `RequestOptions.AdditionalHeaders` entry for a well-known header such as `Authorization` or `Content-Type` no longer throws `InvalidOperationException("Misused header name")`, and it now replaces the previous value instead of being appended.
+
+**`(fix):`** OAuth SDKs whose token response gives an absolute expiry (`expires_at`, `expires_on`, or prefixed variants) now refresh tokens correctly; previously the expiry was computed decades in the future and expired tokens kept being sent. `expires_in` is unchanged.
+
+**`(fix):`** The `Example/Program.cs` shipped with the SDK now compiles: it constructs the client through its public auth constructor, passing the arguments required for the SDK's auth scheme.
+
+**`(fix):`** SDKs whose derived name is `api` now compile.
+
+**`(fix):`** Services with only WebSocket channels are no longer emitted as empty client shells when WebSocket clients are disabled, and their models are still exported.
+
+**`(fix):`** A service's channels are now pruned alongside its REST methods when WebSocket clients are disabled.
+
+**`(fix):`** 204 and 304 responses are no longer parsed for a body.
+
+**`(fix):`** The `coerce-optional-schemas-to-nullable` import setting is now honored for query and cookie parameters (not headers), and multi-spec sources apply each spec's setting independently.
+
+**`(fix):`** An operation injected by an overrides file with only `x-fern-sdk-group-name`/`x-fern-sdk-method-name` and no `responses` is now generated under its declared group instead of silently dropped; undeclared path-template parameters are supplied as required strings.
+
+**`(fix):`** Array values under HTTP method keys are now rejected as malformed instead of creating phantom operations.
+
+**`(fix):`** A lone server named with `x-fern-server-name` now produces an environment constant with that name instead of `Default_`.
+
+**`(fix):`** Schema components whose title contains whitespace or is otherwise not a valid identifier are now named from their schema id.
+
+**`(fix):`** In multi-spec SDKs, services with different names for the same logical service are now merged, and inline models with the same title but different schemas are kept distinct.
+
+**`(fix):`** Service names in multi-spec SDKs are now resolved deterministically, preferring the earliest source spec on ties.
+
+**`(fix):`** The `x-fern-streaming` split now respects the declared `format` (defaulting to JSON) instead of always using SSE.
+
+**`(fix):`** Paired example resolution now handles schemas using `oneOf`, `anyOf`, `allOf` and `enum` instead of skipping them.
+
+**`(fix):`** When several paired examples resolve to the same response status, the first is kept and a warning is logged instead of silently overwriting.
+
+**`(fix):`** Custom README section anchors now handle Unicode characters (`#café-setup`), trim surrounding whitespace and disambiguate duplicate titles with `-1`, `-2` suffixes, fixing broken table-of-contents links.
+
+**`(fix):`** Paired examples on `x-fern-streaming` endpoints now carry to both the streaming and non-streaming methods.
+
+**`(fix):`** AsyncAPI channels now bind to the servers they declare instead of always using the document default.
+
+**`(fix):`** Generated tests for union variants now resolve discriminators correctly regardless of variant structure.
+
+**`(fix):`** AsyncAPI WebSocket handshake query parameters defined with `allOf`, `anyOf` or `oneOf` now keep their schema type instead of defaulting to string.
+
+**`(fix):`** Schema properties with a `const` value and no `type` are now generated as named enums instead of `any`, with numeric consts typed as integer or number.
+
+**`(fix):`** OpenAPI 3.1 schemas with `contentMediaType: "application/octet-stream"` are now treated as binary.
+
+**`(fix):`** In multi-spec SDKs, a server sharing an earlier spec's server name but with a different URL is now kept and renamed instead of dropped.
+
+**`(fix):`** Multi-spec sources whose namespace matches one of several root-level services no longer crash generation, and duplicate sub-services nested under a namespace root are merged.
+
+**`(fix):`** AsyncAPI array schemas without `items` no longer abort generation; elements default to an unconstrained object.

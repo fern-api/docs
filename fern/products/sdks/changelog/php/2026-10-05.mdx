@@ -1,0 +1,54 @@
+## 3.3.0
+**`(feat):`** Each operation that uses a shared `#/components/responses/*` entry now gets its own response class (e.g. `CreateFolderResponse`, `CreateListResponse`), avoiding naming conflicts between shared models.
+
+**`(feat):`** Undiscriminated union members without an explicit title are now named by their alphabetically-first unique property or by a cardinal word instead of by position.
+
+**`(feat):`** A complete `tests/Core` suite is now generated for every SDK, including JSON deserialization, raw client and (when the SDK paginates) pagination tests, plus `MockHttpClient` in `src/Core/Client/` and `PaginationHelper` in `src/Core/Pagination/`. `phpunit.xml` is configured for test discovery, `composer.json` includes a `test` script, and the `build` and `analyze` scripts include the `tests/` path.
+
+**`(feat):`** Query parameters with union types (such as a `oneOf` of `string | array`) are now declared correctly, fixing parse errors that prevented such SDKs from loading.
+
+**`(feat):`** Method snippets now use positional arguments in signature order, construct values inline, use short class names with `use` imports, and include namespace declarations.
+
+**`(feat):`** The generated README now documents pagination with the `Pager<T>` returned by list endpoints, with examples for iterating items or fetching pages.
+
+**`(feat):`** `composer.json` now includes the SDK config's `package.description`, `package.keywords`, author URLs, and `package.extraDependencies`/`extraDevDependencies`. When not configured, it defaults to a `"<Namespace> PHP Library"` description and `[<organization>, "api", "sdk"]` keywords, and it requires `ext-json`, `psr/http-client-implementation` and `psr/http-factory-implementation`.
+
+**`(feat):`** A credential whose auth scheme declares an environment variable now falls back to it: a required credential becomes `?string $x = null` and throws when neither an argument nor the environment supplies it, and an optional credential defaults to `getenv('ENV') ?: null`.
+
+**`(feat):`** Combined OpenAPI and AsyncAPI builds now include one environment slot per WebSocket host declared in the AsyncAPI specs, alongside the REST base URL.
+
+**`(feat):`** Environments with a single named URL are now treated as multi-URL environments.
+
+**`(feat):`** Enum components declared in multiple specs now include the union of their values instead of only the first spec's values.
+
+**`(feat):`** `composer.json` now requires `phpstan/phpstan` `^1.12` in `require-dev` and indents its `require`, `require-dev` and `authors` blocks consistently.
+
+**`(feat):`** Generated tests are now declared under `<Namespace>\Tests\` (previously `Tests\<Namespace>\`), and `composer.json`'s `autoload-dev` maps that namespace onto `tests/`.
+
+**`(feat):`** Every request (JSON, multipart, raw body and streaming) now goes through the PSR-18 `RawClient`, so `guzzlehttp/guzzle` moves from `require` to `require-dev`. SDKs that use hooks, OAuth client credentials, refresh tokens, analytics or the mock client keep Guzzle in `require`.
+
+**`(fix):`** The root client now sends a credential's header only when the credential is non-empty, so an empty token no longer goes out as `Authorization: Bearer ` on HTTP requests or the WebSocket handshake.
+
+**`(fix):`** Generated snippets (README, `reference.md` and wire tests) now satisfy the schema they illustrate: arrays with `minItems` get that many items, and enum header or query parameters folded into a request body reference the declared variable. Wire-test stubs fill in required fields missing from a spec's recorded example, and model tests sample `date-time-rfc-2822` values as dates.
+
+**`(fix):`** Snippets now use string examples for parameters and placeholder values for number, boolean and enum parameters, and build discriminated union variants from their own schema.
+
+**`(fix):`** Declared SSE streams now send `Accept: text/event-stream`. A mid-stream transport drop reconnects with `Last-Event-ID` (honoring the caller's `maxRetries` and the server's last `retry:` hint) instead of failing. Unions discriminated by `x-fern-discriminator-context: protocol` resolve the variant from the frame's `event:` name. `id:`/`event:`/`retry:` lines in JSON-framed streams are treated as metadata. A per-call `'abortSignal' => callable(): bool` option ends a reconnecting stream's backoff wait promptly.
+
+**`(fix):`** SSE streams now distinguish transport errors from frame-processing errors: a failed body read triggers a reconnect, while frame deserialization errors propagate.
+
+**`(fix):`** SSE streams now handle the `Last-Event-ID` header case-insensitively when the spec declares a `last-event-id` parameter, so exactly one `Last-Event-ID` is sent on reconnect.
+
+**`(fix):`** Non-object payloads in SSE union events now throw `JsonException('Cannot deserialize <Union> from a <type> event payload')` instead of a `TypeError`.
+
+**`(fix):`** WebSocket fixes: a `connect()` header argument left unset no longer overwrites the constructor's credential with `null`; `send()`/`sendBinary()` throw after the server closes the connection instead of silently reopening it; a binary frame on `receive()` throws instead of returning raw bytes; and malformed JSON on `receive()` raises an error instead of being returned as plain text.
+
+**`(fix):`** Spec and override YAML files with duplicate top-level keys now parse, with the last key winning.
+
+**`(fix):`** Discriminated SSE unions whose variants contain only SSE envelope fields (`event`, `data`, `id`, `retry`) now infer a protocol-based discriminator without requiring `x-fern-discriminator-context: protocol`.
+
+**`(fix):`** A placeholder server (`https://api.example.com`) is no longer added when another spec provides real servers.
+
+**`(fix):`** Undiscriminated `oneOf` unions where several branches resolve to the same literal enum or const value now generate one type instead of duplicates.
+
+**`(fix):`** AsyncAPI components referenced through a property are now generated as components rather than nested models.

@@ -1,0 +1,98 @@
+## 4.2.0
+**`(break):`** Request and response wrapper types for operations without an `operationId` now use the literal HTTP method name (e.g., `PostCompaniesRequest` instead of `CreateCompaniesRequest`); update any direct imports of these types.
+
+**`(feat):`** API key authentication now supports overriding credentials at runtime through `BaseClientOptions.auth`, the same mechanism available for bearer authentication.
+
+**`(feat):`** `LogLevel` is now exported as a const object alongside its type, so code like `LogLevel.Info` resolves.
+
+**`(feat):`** `package.json` now gives every top-level resource its own subpath export (e.g., `import { PetsClient } from 'myapi/pets'`) backed by a per-resource build, plus a `./package.json` self-reference.
+
+**`(feat):`** Nested namespace members are now emitted as interfaces with indexed access properties instead of bare type aliases, giving direct access to nested type properties from parent models.
+
+**`(feat):`** An operation whose request body declares `x-fern-sdk-method-name` on multiple media types now generates one method per content type, each typed to its own content variant.
+
+**`(fix):`** Request wrapper type names and parameter enum type names now respect the `idiomaticRequestNames` setting.
+
+**`(fix):`** Schemas defined in `#/components/schemas` now keep their names when they collide with inline schemas from other locations (e.g., `#/components/responses`); previously both schemas were renamed.
+
+**`(fix):`** Per-request `retryConfig` overrides now take effect (previously silently ignored).
+
+**`(fix):`** The `X-Client-Name` header is now a constructor-level `clientName` option that can be overridden per request with `requestOptions.clientName`, and no longer produces request wrapper fields or empty wrappers for methods whose only header is this one.
+
+**`(fix):`** Object properties and request parameters with special characters (spaces, brackets, hyphens, dots, colons) now use literal keys without the serde layer, and camelCased names (with the literal key kept in the `Raw` type) with the serde layer.
+
+**`(fix):`** Untagged root-level operations are now flattened onto the root client instead of a synthetic `_FernRoot_` service, and their method signatures reference the real client name (e.g., `MyClient.RequestOptions`).
+
+**`(fix):`** Root-level method name collision detection now includes GraphQL root methods, preventing duplicate member declarations.
+
+**`(fix):`** `package.json` exports now include separate CommonJS and ES module type entry points (`.d.ts` and `.d.mts`) for the root entry and every per-resource subpath, with extension-qualified imports so they resolve under strict Node16/NodeNext ESM resolution and pass `@arethetypeswrong/cli`.
+
+**`(fix):`** The `enableInlineTypes` setting now defaults to `true` when unset, enabling nested model namespaces (e.g., `Parent.Property`), and switches to `false` when `serdeLayer` is explicitly enabled.
+
+**`(fix):`** With merged type namespaces, declarations are now emitted with `tsc` instead of bundled with `tsup`, preserving merged `interface`/`namespace` pairs and fixing compilation errors in generated `.d.ts` files.
+
+**`(fix):`** Error response models now nest inline anonymous submodels under their own namespace (e.g., `BadRequestError.Code`), like other object models.
+
+**`(fix):`** A named array, map or primitive type alias whose name collides with a reserved global (e.g., `Date`, `Error`, `File`, `Object`, `Record`) is now escaped with a trailing underscore (`Date_`) everywhere it is declared and referenced.
+
+**`(fix):`** A root's per-source shared models are now exported from the root namespace barrel, fixing TS2724 compilation errors.
+
+**`(fix):`** Nested namespace aliases now recurse to any depth, no longer produce TS2300 duplicate identifier errors when several branches target the same class name, handle array-typed and unusual alias targets, and escape reserved names (e.g., `File_`).
+
+**`(fix):`** Discriminated union members with inherited base types now type the discriminant property from the resolved literal, and omit that field from the `allOf` base when the base type can't hold the literal, fixing TS2430 compilation errors.
+
+**`(fix):`** Discriminated union members whose discriminant value is not a valid TypeScript identifier (e.g., `4.0`) now fall back to the base class name, fixing compilation errors.
+
+**`(fix):`** The default namespace export now gets an `Api` suffix when no `namespaceExport` override is configured (e.g., `MyServiceApi`).
+
+**`(fix):`** Nested operations with the same method name in different resource groups now call their own endpoints; previously a call like `client.threeds.sessions.create()` could invoke the wrong endpoint.
+
+**`(fix):`** Request body models moved to a shared directory are now re-exported correctly when their request wrappers live in nested services, fixing TS2724 compilation errors.
+
+**`(fix):`** Request body flattening into the request wrapper now applies to operations with any query parameters (required or optional) and never applies to non-object bodies such as `oneOf` unions.
+
+**`(fix):`** Nested namespace members for WebSocket channel payloads are now generated instead of skipped, fixing compilation errors.
+
+**`(fix):`** An anonymous `oneOf`/`anyOf` request body union now gets a distinct `RequestBody` name when it would otherwise collide with its request wrapper's name; an undiscriminated union with no other parameters keeps its operation-derived name.
+
+**`(fix):`** Error model properties typed as enums now match their zod runtime schema type, fixing compilation errors.
+
+**`(fix):`** Limit-offset paginated methods now accept nullable limit parameters, fixing TS2322 compilation errors on endpoints with optional numeric limits.
+
+**`(fix):`** A discriminated union's `Raw` (wire-shape) type now narrows each member on its own literal discriminant value instead of using a flat union, fixing compilation errors.
+
+**`(fix):`** A required request body whose model has only optional fields now defaults to `= {}`, so it can be omitted.
+
+**`(fix):`** Multi-scheme SDKs that combine bearer and API key authentication no longer fail to compile (TS2345) when overriding API key auth.
+
+**`(fix):`** API key auth override now escapes header names containing quotes or backslashes, preventing generation errors.
+
+**`(fix):`** Nullable properties now respect the `respect-nullable-schemas` setting: when `false`, they become plain optional properties; when `true` (the default), they keep `| null`.
+
+**`(fix):`** Generated model schemas now type-check significantly faster, reducing compile time for large SDKs.
+
+**`(fix):`** Server URLs declared with `x-fern-default-url` are now emitted correctly instead of keeping template braces.
+
+**`(fix):`** AsyncAPI `channel.parameters` are now the primary source of WebSocket handshake query parameters, and are required unless marked `x-fern-optional`; previously required parameters could arrive as optional on `connect`, and channels without `ws` bindings omitted their parameters.
+
+**`(fix):`** Numeric `const` values now map to their numeric type instead of being coerced to strings.
+
+**`(fix):`** `allOf` schemas now keep required constraints contributed by `$ref` members.
+
+**`(fix):`** Unnamed servers in multi-spec configurations are now named correctly.
+
+**`(fix):`** Discriminator inference no longer selects optional properties as discriminators.
+
+**`(fix):`** Unions with an inferred discriminator now render as discriminated unions instead of undiscriminated ones.
+
+**`(fix):`** Schemas marked `x-fern-ignore` are now excluded from the generated SDK.
+
+**`(fix):`** `readOnly` properties defined through a `$ref` to a component are now treated as optional, as `readOnly` properties already were elsewhere.
+
+**`(fix):`** An `allOf` with a primitive member is now only collapsed when the other members carry no extra keywords, so `description`, `format`, `default` and `pattern` are no longer dropped.
+
+**`(fix):`** Streaming and unary methods that share a request model now send the correct `stream` value; previously the streaming method could send `stream: false`.
+
+**`(fix):`** AsyncAPI WebSocket channels that share message definitions now each get their own send methods and receive handlers instead of losing or duplicating method names.
+
+**`(fix):`** Inline request bodies are now named after their operation (`<OperationId>Request`) instead of their `title`; component schemas still use their title.

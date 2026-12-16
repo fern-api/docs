@@ -1,0 +1,77 @@
+## 2.7.0
+**`(feat):`** SDKs now honor `client.offsetSemantics` (`page-index` advances an offset pager by one page), `client.idempotencyKeyGeneration` (a generated `Idempotency-Key` on configured methods), and `respectOptionalRequestBody` (an omitted optional body is sent as no body)
+
+**`(feat):`** SDKs now load an optional `Gemfile.custom`
+
+**`(feat):`** Endpoint methods are now documented with their operation description
+
+**`(feat):`** Root clients now take a keyword per server URL variable (e.g. `tenant_domain:`) and rebuild the environment URL from its template when one is passed; environment constants carry the variables' defaults
+
+**`(fix):`** A client whose OAuth is required by only some operations, as in every SDK built from more than one spec, accepts its API key, bearer token, or basic credentials again instead of only `client_id:`/`client_secret:`, so `Client.new(api_key: ...)` no longer raises `unknown keyword`; OAuth on its own still gets the token manager
+
+**`(fix):`** Component schemas are now named by their key instead of their title, so two components sharing a title no longer both lose their names
+
+**`(fix):`** An `allOf` schema now keeps its own `x-fern-type-name`
+
+**`(fix):`** Error bodies now take each status's shape from the first operation that declares it
+
+**`(fix):`** Sub-clients now accept and pass on `base_url:` and `environment:` when the API has several servers per environment
+
+**`(fix):`** A nullable request body (`type: [object, null]`) now stays in the shared `Types` module
+
+**`(fix):`** Resources that share a name under different parents (e.g. `Scripts`, `Pages::Scripts`, `Sites::Scripts`) are now separate resources, each with its own inline types under bare names instead of suffixed copies (`ScriptsGetCustomCodeOkResponse2`); inline types no longer get a prefix or suffix to avoid a same-named type in another resource
+
+**`(fix):`** `reference.md` now lists nested resources under their sub-client path (`client.pages.scripts.get_custom_code`)
+
+## 2.6.0
+**`(feat):`** Operations with `x-fern-streaming` now generate separate unary and `_stream` methods, with the `stream` flag pinned in the request body
+
+**`(feat):`** Package dependencies can be declared with `extraDependencies`, rendered as `spec.add_dependency` entries in the gemspec
+
+**`(feat):`** Development dependencies can be declared with `extraDevDependencies`, rendered as a `group :test, :development` block in the Gemfile
+
+**`(feat):`** The entry file now honors `requirePaths`, loading custom library paths when the SDK is required
+
+**`(fix):`** Declared binary stream responses now return an `Enumerator` that yields chunks as they arrive instead of blocking until the whole response completes; iterating it a second time raises instead of re-sending the request, and errors are typed
+
+**`(fix):`** Union types with primitive or nested union members now deserialize correctly
+
+**`(fix):`** Inline types of the root client are now placed in the shared `Types` module instead of a separate `FernRoot_` namespace
+
+**`(fix):`** Long type file names are now truncated and hashed, preventing `Gem::Package::TooLongFileName` build errors
+
+**`(fix):`** SDK versions no longer include SemVer build metadata (e.g. `+e2e.123`), which RubyGems rejects
+
+**`(fix):`** Organization names with hyphens or special characters are now Pascal-cased in module names while the gem name is kept
+
+**`(fix):`** Root client constructors now handle OAuth correctly: client-credentials schemes get a token-provider constructor, and authorization-code-only schemes accept a static `token:` alongside other credentials
+
+**`(fix):`** API key constructor keywords are now named after their configured header (`x-fern-header` name, or `X-Custom-Key` → `custom_key:`) and are required only when every global security alternative includes the key
+
+**`(fix):`** Bearer, basic, and API key credentials now default to their environment variables, and their headers are omitted when no credential is present
+
+**`(fix):`** Header parameters present on 75% or more of endpoints are now lifted to optional root client keywords
+
+**`(fix):`** `max_retries` in root client constructors now defaults to `client.retry.maxAttempts - 1` (or 0 when retries are disabled)
+
+**`(fix):`** Resource modules now use smart casing: initialisms are kept (`NetworkACLs`, `SCIMConfiguration`, `APIKeys`) and a module named after a Ruby core constant is suffixed (`Catalog::Object_`); folder names are unchanged
+
+**`(fix):`** Method names now keep digit runs attached (`get_by_v1id`, `v1transactions`), including names derived from summaries (`list_of_all_i_ps`), honoring `naming.smartCasing` (on by default)
+
+**`(fix):`** Request bodies now stay in the shared `Types` module when they are unions, shared by several operations, or referenced elsewhere, instead of being moved under a resource
+
+**`(fix):`** Request types now use the spec's `x-fern-request-name` (e.g. `GetConnectionRequestParameters`)
+
+**`(fix):`** Endpoints whose body stays a shared type now get a request type holding the path, query, and header parameters plus a `body` field
+
+**`(fix):`** Inline error bodies are now named after their status (`BadRequestErrorBody`, `InternalServerErrorBody`) and always placed in the shared `Types` module
+
+**`(fix):`** Operations that share a `#/components/responses` body now each get their own `<Operation>Response` type under their resource
+
+**`(fix):`** Array element types now use an `Item` suffix: an array component's element is `<Component>Item` (its alias keeps the component name), and an array response's element is `<Operation>ResponseItem`
+
+**`(fix):`** Inline types now keep an authored `x-fern-type-name` instead of being renamed after their operation
+
+**`(fix):`** Root client keywords for API-wide headers are now escaped like other parameters, so `X-End` becomes `end_:` instead of the Ruby keyword `end:`
+
+**`(fix):`** Root clients now default `timeout:` to 60 seconds
