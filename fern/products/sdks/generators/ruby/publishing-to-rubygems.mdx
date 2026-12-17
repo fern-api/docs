@@ -106,9 +106,25 @@ targets:
 
 	</Step>
 
-	<Step title="Add a trusted publisher on RubyGems">
+	<Step title="Generate your SDK">
 
-	The generated `.github/workflows/ci.yml` has a `publish` job with `id-token: write` that authenticates with the [`rubygems/configure-rubygems-credentials`](https://github.com/rubygems/configure-rubygems-credentials) action. RubyGems must trust that workflow:
+	Generate your SDK to create the GitHub Actions workflow with OIDC configuration:
+
+	```bash
+	fern generate --target ruby
+	```
+
+	This creates a `.github/workflows/ci.yml` file configured to use OIDC for RubyGems publishing. The `publish` job runs on version tags and includes:
+
+	- `permissions: { id-token: write, contents: write }`
+	- The [`rubygems/configure-rubygems-credentials`](https://github.com/rubygems/configure-rubygems-credentials) action, which authenticates to RubyGems with a GitHub OIDC token
+	- `gem push` to publish the built gem
+
+	</Step>
+
+	<Step title="Authorize your repository on RubyGems">
+
+	RubyGems must trust the generated workflow:
 
     1. Log into [RubyGems](https://rubygems.org/).
     1. For a gem that isn't on RubyGems yet, open [pending trusted publishers](https://rubygems.org/profile/oidc/pending_trusted_publishers) and click **Create**. For an existing gem, open the gem, select **Trusted publishers** in the sidebar, and click **Create**.
@@ -123,7 +139,7 @@ targets:
 
 </Accordion>
 
-<Accordion title="API key authentication">
+<Accordion title="API key authentication (Legacy)">
 
 <Steps>
 
@@ -212,3 +228,7 @@ targets:
     </Step>
 
 </Steps>
+
+## Migrating from API key to OIDC publishing
+
+In `sdk-config.yml`, replace `output.publish.apiKey` with `trustedPublishing: true`. Setting both is a configuration error. Regenerate your SDK, add the trusted publisher on RubyGems as described in [Set up RubyGems publishing authentication](#set-up-rubygems-publishing-authentication), then delete the `RUBYGEMS_API_KEY` secret from your repository.
