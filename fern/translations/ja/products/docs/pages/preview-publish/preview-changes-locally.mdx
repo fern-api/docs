@@ -247,34 +247,36 @@ jobs:
 
 <Accordion title="フォークからのプルリクエストを受け付けるリポジトリの場合">
 
-リポジトリがフォークからのコントリビューションを受け付ける場合は、ワークフローが `FERN_TOKEN` シークレットにアクセスできるように、`pull_request` の代わりに `pull_request_target` を使用してください。
+<Warning>
+  `FERN_TOKEN` を使用するワークフローで、未承認の `pull_request_target`（`opened` や `synchronize`）を使ってフォークのコードをチェックアウトしないでください。信頼できないフォークのコミットによりシークレットが漏洩する恐れがあります。`fern generate --docs --preview` を実行する前にメンテナーの承認ゲートを必須にしてください。
+</Warning>
+
+フォークからのプルリクエストでプレビューをビルドする前に、メンテナーの承認を必須にします。**Required reviewers** を有効にした `docs-preview` GitHub Actions 環境を作成し、メンテナーが差分を確認して `preview-approved` ラベルを付与した後にのみワークフローを実行してください。
 
 <CodeBlock title = ".github/workflows/preview-docs.yml">
 ```yaml
-name: Preview Docs
+name: Preview Docs (Forks)
 
 on:
   pull_request_target:
-    types: [opened, synchronize, ready_for_review]
+    types: [labeled]
     branches:
       - main
 
 jobs:
   run:
+    if: github.event.label.name == 'preview-approved'
+    environment: docs-preview
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
       contents: read
     steps:
-      - name: Checkout repository
+      - name: Checkout reviewed PR commit
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-
-      - name: Checkout PR
-        run: |
-          git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-${{ github.event.pull_request.number }}
-          git checkout pr-${{ github.event.pull_request.number }}
 
       - name: Setup Fern CLI
         uses: fern-api/setup-fern-cli@v1

@@ -247,34 +247,36 @@ jobs:
 
 <Accordion title="For repositories that accept pull requests from forks">
 
-If your repository accepts contributions from forks, use `pull_request_target` instead of `pull_request` to allow the workflow to access your `FERN_TOKEN` secret:
+<Warning>
+  Never trigger an unapproved `pull_request_target` workflow on `opened` or `synchronize` when checking out fork code with `FERN_TOKEN`. Untrusted fork commits can exfiltrate repository secrets. Require a maintainer approval gate before running `fern generate --docs --preview`.
+</Warning>
+
+Require maintainer approval before building previews for fork pull requests. Create a GitHub Actions environment named `docs-preview` with **Required reviewers** enabled, and trigger the workflow only after a maintainer reviews the diff and applies the `preview-approved` label:
 
 <CodeBlock title = ".github/workflows/preview-docs.yml">
 ```yaml
-name: Preview Docs
+name: Preview Docs (Forks)
 
 on:
   pull_request_target:
-    types: [opened, synchronize, ready_for_review]
+    types: [labeled]
     branches:
       - main
 
 jobs:
   run:
+    if: github.event.label.name == 'preview-approved'
+    environment: docs-preview
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
       contents: read
     steps:
-      - name: Checkout repository
+      - name: Checkout reviewed PR commit
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-
-      - name: Checkout PR
-        run: |
-          git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-${{ github.event.pull_request.number }}
-          git checkout pr-${{ github.event.pull_request.number }}
 
       - name: Setup Fern CLI
         uses: fern-api/setup-fern-cli@v1

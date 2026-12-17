@@ -219,34 +219,36 @@ jobs:
 
 <Accordion title="对于接受来自 fork 的拉取请求的仓库">
 
-如果你的仓库接受来自 fork 的贡献，请使用 `pull_request_target` 而不是 `pull_request` 以允许工作流访问你的 `FERN_TOKEN` 密钥：
+<Warning>
+  在使用 `FERN_TOKEN` 的工作流中，切勿在 `opened` 或 `synchronize` 事件上未经审批就通过 `pull_request_target` 检出 fork 代码，否则不受信任的 fork 提交可能会泄露仓库密钥。请在运行 `fern generate --docs --preview` 之前要求维护者审批。
+</Warning>
+
+为 fork 拉取请求构建预览前，请配置维护者审批机制：创建一个启用了 **Required reviewers** 的 `docs-preview` GitHub Actions 环境，并仅在维护者审查差异并添加 `preview-approved` 标签后触发工作流：
 
 <CodeBlock title = ".github/workflows/preview-docs.yml">
 ```yaml
-name: Preview Docs
+name: Preview Docs (Forks)
 
 on:
   pull_request_target:
-    types: [opened, synchronize, ready_for_review]
+    types: [labeled]
     branches:
       - main
 
 jobs:
   run:
+    if: github.event.label.name == 'preview-approved'
+    environment: docs-preview
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
       contents: read
     steps:
-      - name: Checkout repository
+      - name: Checkout reviewed PR commit
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-
-      - name: Checkout PR
-        run: |
-          git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-${{ github.event.pull_request.number }}
-          git checkout pr-${{ github.event.pull_request.number }}
 
       - name: Setup Fern CLI
         uses: fern-api/setup-fern-cli@v1
