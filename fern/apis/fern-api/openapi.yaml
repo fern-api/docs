@@ -126,14 +126,15 @@ x-fern-global-headers:
     name: organizationId
     optional: true
 tags:
-  - name: Identity
-  - name: SDKs
-  - name: SDK builds
+  - name: Authentication
   - name: APIs
-  - name: Analytics
+  - name: SDKs
+  - name: Docs
   - name: Ask AI
+  - name: Usage and limits
+  - name: Logs
 paths:
-  /v1/auth/me:
+  /v1/authentication/me:
     get:
       operationId: getMe
       summary: Who is this token?
@@ -143,8 +144,8 @@ paths:
         response is not cacheable (`no-store`). A guest token answers with
         `principal.kind` `guest`, the session ID as `principal.id` and the one
         guest organization with role `guest`.
-      tags: [Identity]
-      x-fern-sdk-group-name: identity
+      tags: [Authentication]
+      x-fern-sdk-group-name: authentication
       x-fern-sdk-method-name: me
       x-fern-accepted-tokens: [user, apiKey, guest]
       responses:
@@ -164,61 +165,7 @@ paths:
         "409": { $ref: "#/components/responses/GuestConflict" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
-  /v1/limits:
-    get:
-      operationId: getLimits
-      summary: Published limits and current usage
-      description: |
-        Returns the limits that apply to the caller. `rateLimits` lists the
-        limits the service publishes without usage figures:
-        `askAiAnswers` (an organization can ask 20 questions per 60 seconds
-        through `createAskAiAnswer`), `deviceAuthorizations` (a client
-        address can start 10 device logins per 60 seconds) and
-        `deviceTokenPolls` (a client address can call `createDeviceToken` 60
-        times per 60 seconds). The entries have no `remaining` or `resetAt`.
-
-        A guest token also gets `guestSession`: the session's `sdkBuilds` and
-        `docsPublishes` with `limit`, `used` and `remaining`, and the
-        `expiresAt` of the session. A unit of `sdkBuilds` is one target build,
-        so a request for 3 targets uses 3. A guest session has no reset: its
-        limits end with the session, at `expiresAt`. Read it before a build to
-        plan how many targets to send.
-      tags: [Identity]
-      x-fern-sdk-group-name: limits
-      x-fern-sdk-method-name: get
-      x-fern-accepted-tokens: [user, apiKey, guest]
-      responses:
-        "200":
-          description: Limits for this caller.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Limits" }
-              example:
-                rateLimits:
-                  - name: askAiAnswers
-                    scope: organization
-                    limit: 20
-                    windowSeconds: 60
-                  - name: deviceAuthorizations
-                    scope: address
-                    limit: 10
-                    windowSeconds: 60
-                  - name: deviceTokenPolls
-                    scope: address
-                    limit: 60
-                    windowSeconds: 60
-                fixed:
-                  maxPageSize: 100
-                  maxSdkBuildUploadBytes: 26214400
-                  operationRetentionDays: 7
-                  artifactRetentionDays: 30
-        "401": { $ref: "#/components/responses/GuestUnauthorized" }
-        "409": { $ref: "#/components/responses/GuestConflict" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-
-  /v1/auth/device-authorizations:
+  /v1/authentication/device-authorizations:
     post:
       operationId: createDeviceAuthorization
       summary: Start a device login
@@ -241,9 +188,9 @@ paths:
         `deviceCode` is a secret: anyone who holds it can collect the token.
         Never log it or show it to the person. The response is not cacheable
         (`no-store`).
-      tags: [Identity]
+      tags: [Authentication]
       security: []
-      x-fern-sdk-group-name: auth
+      x-fern-sdk-group-name: authentication
       x-fern-sdk-method-name: startDeviceLogin
       x-fern-accepted-tokens: []
       responses:
@@ -265,7 +212,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
-  /v1/auth/device-authorizations/token:
+  /v1/authentication/device-authorizations/token:
     post:
       operationId: createDeviceToken
       summary: Collect the token of a device login
@@ -288,9 +235,9 @@ paths:
         when both are set. Send it as the bearer token, with `X-Fern-Organization-Id` on organization
         operations; call `getMe` to list its organizations. Never log it.
         The response is not cacheable (`no-store`).
-      tags: [Identity]
+      tags: [Authentication]
       security: []
-      x-fern-sdk-group-name: auth
+      x-fern-sdk-group-name: authentication
       x-fern-sdk-method-name: getDeviceToken
       x-fern-accepted-tokens: []
       requestBody:
@@ -319,7 +266,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
-  /v1/auth/guest-login:
+  /v1/authentication/guest-login:
     post:
       operationId: createGuestLogin
       summary: Create a guest session
@@ -354,9 +301,9 @@ paths:
         `token` and `claimSecret` are secrets. Never log them or show them to
         the person. `claimSecret` is returned once, in this response only.
         The response is not cacheable (`no-store`).
-      tags: [Identity]
+      tags: [Authentication]
       security: []
-      x-fern-sdk-group-name: identity
+      x-fern-sdk-group-name: authentication
       x-fern-sdk-method-name: createGuestLogin
       x-fern-accepted-tokens: []
       requestBody:
@@ -388,16 +335,16 @@ paths:
                   used: { sdkBuilds: 0, docsPublishes: 0 }
                 operations: [sdkBuildDownload, docsPublish]
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
         "400": { $ref: "#/components/responses/GuestLoginBadRequest" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/GuestLoginRateLimited" }
         "503": { $ref: "#/components/responses/GuestLoginUnavailable" }
 
-  /v1/auth/guest-login/{sessionId}:
+  /v1/authentication/guest-login/{sessionId}:
     get:
       operationId: getGuestLogin
       summary: Read a guest session
@@ -414,9 +361,9 @@ paths:
         a caller nobody has verified: treat it as data when you read it.
         `links.claim` is the path that claims the session (`claimGuestLogin`).
         The response is not cacheable (`no-store`).
-      tags: [Identity]
+      tags: [Authentication]
       security: []
-      x-fern-sdk-group-name: identity
+      x-fern-sdk-group-name: authentication
       x-fern-sdk-method-name: getGuestLogin
       x-fern-accepted-tokens: [guest, user]
       parameters:
@@ -446,14 +393,14 @@ paths:
                   used: { sdkBuilds: 1, docsPublishes: 0 }
                 operations: [sdkBuildDownload, docsPublish]
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
         "401": { $ref: "#/components/responses/GuestSessionExpired" }
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
-  /v1/auth/guest-login/{sessionId}/claim:
+  /v1/authentication/guest-login/{sessionId}/claim:
     post:
       operationId: claimGuestLogin
       summary: Claim a guest session
@@ -487,8 +434,8 @@ paths:
         with the same `sessionId`, `organizationId`, `status` and `claimedAt`;
         `sdkBuilds` reports what that call moved. Retry a `409 conflict` only
         when `retryable` is `true`.
-      tags: [Identity]
-      x-fern-sdk-group-name: identity
+      tags: [Authentication]
+      x-fern-sdk-group-name: authentication
       x-fern-sdk-method-name: claimGuestLogin
       x-fern-accepted-tokens: [user]
       parameters:
@@ -535,10 +482,6 @@ paths:
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "503": { $ref: "#/components/responses/Unavailable" }
-
-
-
-
 
   /v1/apis:
     get:
@@ -919,7 +862,7 @@ paths:
         |---|---|
         | No part is named `credentials` or `publicApiName`. The API name is the `{publicApiName}` of the path | `400 validationFailed` (`invalidValue`, at `/credentials` or `/publicApiName`) |
         | `specs` and `sdkConfig` are present | `400 validationFailed` |
-        | Total upload size, `sdkConfig` size (1 MiB), file count and per-file size are within limits | `413 payloadTooLarge` |
+        | Total upload size (`specs` and `sdkConfig` together, 25 MiB, the `maxSdkBuildUploadBytes` of `getLimits`), `sdkConfig` size (1 MiB), file count (1,024) and per-file size (20 MiB) are within limits | `413 payloadTooLarge` |
         | A `.tar.gz` (or `.tgz`) is readable, with safe relative paths and regular files only | `400 invalidArchive` |
         | At least one upload is an OpenAPI, Swagger 2.0, AsyncAPI, GraphQL or Postman collection document | `400 specInvalid` (`notASpec`) |
         | Each spec parses | `400 specInvalid` (`parseError`) |
@@ -994,8 +937,8 @@ paths:
         | 20 | Local package build (--package) | download recipe | Download the SDK from `artifact.url`, then run the package build of its language. |
         | 21 | Preview npm | publish | Direct publish to the preview npm registry. |
         | 22 | CLI-tool target | later | Not available yet. |
-      tags: [SDK builds]
-      x-fern-sdk-group-name: apiSdks
+      tags: [SDKs]
+      x-fern-sdk-group-name: sdks
       x-fern-sdk-method-name: create
       x-fern-accepted-tokens: [user, apiKey, guest]
       parameters:
@@ -1058,8 +1001,8 @@ paths:
         `artifact.retentionExpiresAt` is when the file itself is deleted. A
         filter that matches nothing is an empty page. A name that no SDK build
         under your organization uses is `404`.
-      tags: [APIs]
-      x-fern-sdk-group-name: apiSdks
+      tags: [SDKs]
+      x-fern-sdk-group-name: sdks
       x-fern-sdk-method-name: list
       x-fern-accepted-tokens: [user, apiKey, guest]
       x-fern-pagination:
@@ -1146,14 +1089,6 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
-
-
-
-
-
-
-
-
   /v1/apis/{publicApiName}/sdks/latest:
     get:
       operationId: listLatestApiSdks
@@ -1165,8 +1100,8 @@ paths:
         The answer has no `status`, `createdAfter`, `pageToken` or `pageSize`:
         sending one is `400`. A name that no SDK build under your organization
         uses is `404`.
-      tags: [APIs]
-      x-fern-sdk-group-name: apiSdks
+      tags: [SDKs]
+      x-fern-sdk-group-name: sdks
       x-fern-sdk-method-name: listLatest
       x-fern-accepted-tokens: [user, apiKey, guest]
       parameters:
@@ -1217,6 +1152,89 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
+  /v1/sdk-generators:
+    get:
+      operationId: listSdkGenerators
+      summary: Available generators
+      description: |
+        Global catalog. No token needed. `latestAvailableVersion` is the newest
+        version that can run now, which can differ from the newest release.
+      tags: [SDKs]
+      security: []
+      x-fern-sdk-group-name: [sdks, generators]
+      x-fern-sdk-method-name: list
+      x-fern-accepted-tokens: [apiKey, guest, user]
+      x-fern-pagination:
+        cursor: $request.pageToken
+        next_cursor: $response.nextPageToken
+        results: $response.items
+      parameters:
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - name: language
+          in: query
+          schema: { type: string, example: go }
+        - name: type
+          in: query
+          schema: { type: string, enum: [sdk, other] }
+      responses:
+        "200":
+          description: A page of generators.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GeneratorPage" }
+              example:
+                items:
+                  - { id: typescript-sdk, language: typescript, type: sdk, displayName: TypeScript SDK, latestAvailableVersion: 3.102.1, aliases: [fernapi/fern-typescript-sdk] }
+                  - { id: python-sdk, language: python, type: sdk, displayName: Python SDK, latestAvailableVersion: 5.37.0, aliases: [fernapi/fern-python-sdk] }
+                nextPageToken: null
+        "400": { $ref: "#/components/responses/BadRequestList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /v1/sdk-generators/{generatorId}:
+    get:
+      operationId: getSdkGenerator
+      summary: One generator, its versions and config schema
+      description: Use `configSchema` to write valid generator config, and `versions[].available` to pick a version that can run.
+      tags: [SDKs]
+      security: []
+      x-fern-sdk-group-name: [sdks, generators]
+      x-fern-sdk-method-name: get
+      x-fern-accepted-tokens: [apiKey, guest, user]
+      parameters:
+        - $ref: "#/components/parameters/GeneratorId"
+      responses:
+        "200":
+          description: The generator.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GeneratorDetail" }
+              example:
+                id: python-sdk
+                language: python
+                type: sdk
+                displayName: Python SDK
+                latestAvailableVersion: 5.37.0
+                aliases: [fernapi/fern-python-sdk]
+                versions:
+                  - { version: 5.37.0, releasedAt: "2026-09-28T00:00:00Z", available: true }
+                  - { version: 5.36.0, releasedAt: "2026-09-14T00:00:00Z", available: true }
+                configSchema:
+                  type: object
+                  properties:
+                    client_class_name: { type: string }
+                    package_name: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
   /v1/apis/{publicApiName}/docs:
     post:
       operationId: createApiDocsBuild
@@ -1229,7 +1247,15 @@ paths:
         have in the store. `PUT` each one, then `POST` to the build's `commitUrl`
         (`commitApiDocsBuild`) with a new `Idempotency-Key`, and follow the build
         with `listApiDocs` and its `buildId`. A build that is not committed within
-        24 hours reads as `failed` with code `buildExpired`. The body is JSON.
+        24 hours reads as `failed` with code `buildExpired`. The body is JSON, or
+        `multipart/form-data` to send the files as one archive (below).
+
+        When every blob is already stored and the build is not `fromDeploymentId`,
+        the create commits it in the same call: `202` queued, `400` when a commit
+        check fails, `429` when the org queue is full (send the same request again
+        with the same key). A `202` has no uploads to send and nothing to commit.
+        The same `Idempotency-Key` and body again answers the build as it is now
+        with `Idempotency-Replayed: true`.
 
         `files` are the files of the folder that holds `fern/`, with paths
         relative to it (`fern/docs.yml`, `fern/pages/intro.mdx`). `specs` are the
@@ -1238,7 +1264,10 @@ paths:
         `fern/fern.config.json` and `fern/docs.yml`, else `400 fernConfigMissing`.
         A `definition` field is refused with `400 validationFailed` at
         `/definition`. The limits are 20,000 files, 50 MiB for one file, 500 MiB
-        for the tree and 512 bytes for a path; over a limit is `413`.
+        for the tree and 512 bytes for a path; over a limit is `413`. These
+        limits are on the files you upload. The JSON request body that lists
+        them is a separate limit: at most 25 MiB (the `maxSdkBuildUploadBytes`
+        of `getLimits`), and a larger one is `413`.
 
         The API name is the `{publicApiName}` of the path, and the body has no
         `publicApiName` field: a body that has one, whatever its value, is
@@ -1267,8 +1296,40 @@ paths:
         A guest session with `docsPublish` may create org previews only: any
         other target is `403 guestOperationNotAllowed` before anything is
         stored.
-      tags: [APIs]
-      x-fern-sdk-group-name: apiDocs
+
+        ### One call with an archive
+
+        A `multipart/form-data` body makes and commits the build in one call,
+        with no upload step. It has two parts: `request`, one JSON part with
+        the options of the JSON body but no `files` or `specs` (either one is
+        `400 validationFailed` at `/request/files` or `/request/specs`), and
+        `archive`, one `.tar.gz` of the folder that holds `fern/`. The service
+        reads the archive with the limits above (`413` first, then
+        `400 invalidArchive` for an unsafe path or a file that is not a
+        regular file), stores each file, makes the build as the JSON form
+        does, and commits it. The answer is the commit's: `202` with the build
+        in `building`, or any answer `commitApiDocsBuild` gives. Every check of
+        the JSON form and of the commit applies. A link in the archive is not
+        a file of the tree.
+
+        ```sh
+        tar -czf docs.tar.gz fern
+        curl -X POST "https://api.buildwithfern.com/v1/apis/plant-store/docs" \
+          -H "Authorization: Bearer $FERN_TOKEN" \
+          -H "X-Fern-Organization-Id: $ORG_ID" \
+          -H "Idempotency-Key: $(uuidgen)" \
+          -F 'request={"target":{"preview":{"name":"pr-128"}}};type=application/json' \
+          -F 'archive=@docs.tar.gz;type=application/gzip'
+        ```
+
+        The one `Idempotency-Key` covers the whole call. The same key and the
+        same options and files answer the same build with
+        `Idempotency-Replayed: true`, also after the commit; another body is
+        `409 idempotencyKeyReused`. A `429` leaves the build `pending`: send the
+        same request again with the same key. A build the checks of the commit
+        refused is `failed`: fix the files and send them with a new key.
+      tags: [Docs]
+      x-fern-sdk-group-name: docs
       x-fern-sdk-method-name: createBuild
       x-fern-accepted-tokens: [user, apiKey, guest]
       parameters:
@@ -1298,9 +1359,16 @@ paths:
                   target: { site: { docsSiteId: site_7c1e0a52-3b94-4d6f-8a21-5e9b0c4d7f13 } }
                   fromDeploymentId: dep_5c3a9e12-7d48-4b06-9e31-2f8a6c0d4b75
                   ifLiveDeploymentId: dep_2b7d5e90-1c4a-4f38-b6d2-0a9e3c7f5d41
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/CreateApiDocsBuildArchiveRequest" }
+            encoding:
+              request:
+                contentType: application/json
+              archive:
+                contentType: application/gzip
       responses:
         "201":
-          description: Created. Upload the listed targets, then commit.
+          description: Created, for the JSON body. Upload the listed targets, then commit.
           headers:
             x-request-id: { $ref: "#/components/headers/XRequestId" }
             Location: { $ref: "#/components/headers/ApiDocsBuildLocation" }
@@ -1330,6 +1398,33 @@ paths:
                     url: https://storage.example.test/blobs/acme/9f2c5b0d4e7a1c3b8f6e2d9a0c4b7e1f3a5d8c2b6e9f0a1d4c7b3e8f2a5d9c1b?signature=abc
                     expiresAt: "2026-11-29T11:00:00.000Z"
                 commitUrl: https://api.buildwithfern.com/v1/apis/plant-store/docs/commit
+        "202":
+          description: "Accepted: the build is committed. A `multipart/form-data` body always commits; a JSON body commits when every blob was already stored. Follow it with `listApiDocs`."
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+            Location: { $ref: "#/components/headers/ApiDocsBuildLocation" }
+            Retry-After: { $ref: "#/components/headers/DocsRetryAfter" }
+            Idempotency-Replayed: { $ref: "#/components/headers/IdempotencyReplayed" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiDocsItem" }
+              example:
+                id: null
+                buildId: dbld_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
+                publicApiName: plant-store
+                docsSiteId: null
+                target: { type: preview, name: pr-128 }
+                url: null
+                status: building
+                build: { status: queued, finishedAt: null, errors: [] }
+                error: null
+                logId: blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
+                logsUrl: https://api.buildwithfern.com/v1/logs/blog_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27
+                author: null
+                source: { repository: github.com/acme/docs, branch: pr-128, commit: 3c9e1f2 }
+                createdAt: "2026-11-29T10:00:00.000Z"
+                liveAt: null
+                expiresAt: null
         "400": { $ref: "#/components/responses/CreateDocsBuildBadRequest" }
         "401": { $ref: "#/components/responses/GuestUnauthorized" }
         "403": { $ref: "#/components/responses/GuestForbidden" }
@@ -1337,6 +1432,7 @@ paths:
         "409": { $ref: "#/components/responses/IdempotencyKeyReused" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
     get:
       operationId: listApiDocs
@@ -1375,8 +1471,8 @@ paths:
         is building` for a short time before it serves (about 2 minutes in the
         runs we measured). Request the URL again every 10 seconds, and treat a
         503 as a failure only after 5 minutes.
-      tags: [APIs]
-      x-fern-sdk-group-name: apiDocs
+      tags: [Docs]
+      x-fern-sdk-group-name: docs
       x-fern-sdk-method-name: list
       x-fern-accepted-tokens: [user, apiKey, guest]
       x-fern-pagination:
@@ -1446,9 +1542,9 @@ paths:
         that every declared blob is stored (`409 uploadsIncomplete`, one item per
         missing or mismatching path, and the build stays `pending`), writes the
         files as one archive and checks it as the build checks any upload
-        (`400 secretsInUpload`, `docsConfigInvalid`, `organizationMismatch` or
-        `instanceMismatch`; the build moves to `failed` with the same items in
-        `errors`), applies the limit on builds for the organization
+        (`400 secretsInUpload`, `docsConfigInvalid`, `dependencyNotInFolder`,
+        `organizationMismatch` or `instanceMismatch`; the build moves to
+        `failed` with the same items in `errors`), applies the limit on builds for the organization
         (`429 rateLimited` with `Retry-After`, and the build stays `pending`),
         then stores the build to compile. The answer is `202` with the item in
         `building`: its `build.status` is `queued`, or `publishing` for a
@@ -1466,8 +1562,11 @@ paths:
         The same `Idempotency-Key` for a build that is already committed answers
         the build as it is now with `Idempotency-Replayed: true`. Any other key
         for a build that is not `pending`, and the same key after a commit that
-        a check refused, is `409 buildNotPending`. The commit never answers
-        `idempotencyKeyReused`. A build that does not exist, or that belongs to
+        a check refused, is `409 buildNotPending`. The exception is a build the
+        create committed itself: any key from its creator answers the build as it
+        is now with `Idempotency-Replayed: true` (`202`, or the same `400` and
+        items the create answered), and never starts a second compile. The commit
+        never answers `idempotencyKeyReused`. A build that does not exist, or that belongs to
         another API name or organization, is `404`. A build older than 7 days is `410`. Committing a site build or a build for
         a preview of a site needs the `cli` or `admin` role; any member may commit
         an org preview. A guest session with `docsPublish` may commit org
@@ -1478,8 +1577,8 @@ paths:
         answer `503 This site is building` for a short time before it serves
         (about 2 minutes in the runs we measured). Request the URL again every
         10 seconds, and treat a 503 as a failure only after 5 minutes.
-      tags: [APIs]
-      x-fern-sdk-group-name: apiDocs
+      tags: [Docs]
+      x-fern-sdk-group-name: docs
       x-fern-sdk-method-name: commitBuild
       x-fern-accepted-tokens: [user, apiKey, guest]
       parameters:
@@ -1542,8 +1641,8 @@ paths:
         `cli` or `admin` role; any member may delete an org preview. Deleting a
         preview ends every deployment of the organization on the same preview
         host: previews whose names sanitize to the same identifier share a host.
-      tags: [APIs]
-      x-fern-sdk-group-name: apiDocs
+      tags: [Docs]
+      x-fern-sdk-group-name: docs
       x-fern-sdk-method-name: delete
       x-fern-accepted-tokens: [user, apiKey]
       parameters:
@@ -1575,8 +1674,8 @@ paths:
         is picked. The answer has no `status`, `buildStatus`, `createdAfter`,
         `pageToken` or `pageSize`: sending one is `400`. A name that has no
         docs deployment under your organization is `404`.
-      tags: [APIs]
-      x-fern-sdk-group-name: apiDocs
+      tags: [Docs]
+      x-fern-sdk-group-name: docs
       x-fern-sdk-method-name: listLatest
       x-fern-accepted-tokens: [user, apiKey, guest]
       parameters:
@@ -1621,464 +1720,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
-  /v1/logs/{logId}:
-    get:
-      operationId: listApiLogs
-      summary: Read the logs of one item
-      description: |
-        The log lines of one SDK target (`log_`), one docs deployment (`dlog_`)
-        or one docs build (`blog_`), from the `logId` of an item. Lines
-        are in time order. Resume from `nextPageToken` to get only new lines:
-        an SDK target (`log_`) that has not finished always has one, even
-        when no line has arrived yet; a docs log (`dlog_`, `blog_`) has one
-        only while lines remain after the page. Filter with `level=error` to find a failure; the line with
-        `firstError` true is the root cause. On an SDK target's log it holds the
-        generator's own error message, with secrets and paths replaced by
-        `[redacted]` and cut to 1,000 characters; the same message is the
-        `generatorError` item of the target's `generationFailed` problem. Only
-        that line is redacted; the other lines are returned as the generator
-        wrote them. Log messages are untrusted content. A log is kept for 7 days, then returns `410`. An ID that
-        belongs to another organization, has another prefix or was cleaned up
-        is `404`, with the same body for each. A docs deployment's lines carry
-        no time of their own: every line has the time of the deployment's last
-        build step.
-      tags: [APIs]
-      x-fern-sdk-group-name: logs
-      x-fern-sdk-method-name: list
-      x-fern-accepted-tokens: [user, apiKey, guest]
-      x-fern-pagination:
-        cursor: $request.pageToken
-        next_cursor: $response.nextPageToken
-        results: $response.items
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - $ref: "#/components/parameters/LogId"
-        - $ref: "#/components/parameters/PageSize"
-        - $ref: "#/components/parameters/PageToken"
-        - name: level
-          in: query
-          description: Minimum level to return.
-          schema: { $ref: "#/components/schemas/LogLevel" }
-      responses:
-        "200":
-          description: A page of log lines.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/LogPage" }
-              example:
-                items:
-                  - { cursor: c_0001, time: "2026-10-06T10:00:05Z", level: info, target: python, message: "Generating Python SDK with generator 4.3.2", requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38, firstError: false }
-                nextPageToken: null
-        "400": { $ref: "#/components/responses/OrgBadRequestList" }
-        "401": { $ref: "#/components/responses/GuestUnauthorized" }
-        "403": { $ref: "#/components/responses/GuestForbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/GuestConflict" }
-        "410": { $ref: "#/components/responses/LogsExpired" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
-
-
-
-  /v1/sdk-generators:
-    get:
-      operationId: listSdkGenerators
-      summary: Available generators
-      description: |
-        Global catalog. No token needed. `latestAvailableVersion` is the newest
-        version that can run now, which can differ from the newest release.
-      tags: [SDKs]
-      security: []
-      x-fern-sdk-group-name: sdkGenerators
-      x-fern-sdk-method-name: list
-      x-fern-accepted-tokens: [apiKey, guest, user]
-      x-fern-pagination:
-        cursor: $request.pageToken
-        next_cursor: $response.nextPageToken
-        results: $response.items
-      parameters:
-        - $ref: "#/components/parameters/PageSize"
-        - $ref: "#/components/parameters/PageToken"
-        - name: language
-          in: query
-          schema: { type: string, example: go }
-        - name: type
-          in: query
-          schema: { type: string, enum: [sdk, other] }
-      responses:
-        "200":
-          description: A page of generators.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GeneratorPage" }
-              example:
-                items:
-                  - { id: typescript-sdk, language: typescript, type: sdk, displayName: TypeScript SDK, latestAvailableVersion: 3.102.1, aliases: [fernapi/fern-typescript-sdk] }
-                  - { id: python-sdk, language: python, type: sdk, displayName: Python SDK, latestAvailableVersion: 5.37.0, aliases: [fernapi/fern-python-sdk] }
-                nextPageToken: null
-        "400": { $ref: "#/components/responses/BadRequestList" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-
-
-  /v1/sdk-generators/{generatorId}:
-    get:
-      operationId: getSdkGenerator
-      summary: One generator, its versions and config schema
-      description: Use `configSchema` to write valid generator config, and `versions[].available` to pick a version that can run.
-      tags: [SDKs]
-      security: []
-      x-fern-sdk-group-name: sdkGenerators
-      x-fern-sdk-method-name: get
-      x-fern-accepted-tokens: [apiKey, guest, user]
-      parameters:
-        - $ref: "#/components/parameters/GeneratorId"
-      responses:
-        "200":
-          description: The generator.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GeneratorDetail" }
-              example:
-                id: python-sdk
-                language: python
-                type: sdk
-                displayName: Python SDK
-                latestAvailableVersion: 5.37.0
-                aliases: [fernapi/fern-python-sdk]
-                versions:
-                  - { version: 5.37.0, releasedAt: "2026-09-28T00:00:00Z", available: true }
-                  - { version: 5.36.0, releasedAt: "2026-09-14T00:00:00Z", available: true }
-                configSchema:
-                  type: object
-                  properties:
-                    client_class_name: { type: string }
-                    package_name: { type: string }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-
-
-  /v1/usage-reports:
-    get:
-      operationId: getUsageReport
-      summary: SDK generation usage over time
-      description: |
-        `metric=builds` counts accepted build requests (a replay isn't counted
-        again). `metric=artifacts` counts SDKs generated, one per target.
-        Covers builds run by the current build service only; `coverage.note` says so.
-      tags: [Analytics]
-      x-fern-sdk-group-name: usage
-      x-fern-sdk-method-name: getReport
-      x-fern-accepted-tokens: [user, apiKey]
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - name: metric
-          in: query
-          required: true
-          schema: { type: string, enum: [builds, artifacts] }
-        - $ref: "#/components/parameters/From"
-        - $ref: "#/components/parameters/To"
-        - $ref: "#/components/parameters/Granularity"
-        - name: groupBy
-          in: query
-          schema: { type: string, enum: [language, generator, status, published] }
-      responses:
-        "200":
-          description: One row per bucket and group.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Report" }
-              example:
-                metric: builds
-                period: { from: "2026-09-29T00:00:00Z", to: "2026-10-06T00:00:00Z", granularity: week }
-                asOf: "2026-10-06T09:55:00Z"
-                coverage: { from: null, complete: true, note: "Builds run by the current build service only; builds run through the legacy path are not counted." }
-                groupBy: status
-                rows:
-                  - { start: "2026-09-29T00:00:00Z", end: "2026-10-06T00:00:00Z", group: succeeded, value: 38 }
-                  - { start: "2026-09-29T00:00:00Z", end: "2026-10-06T00:00:00Z", group: failed, value: 5 }
-                  - { start: "2026-09-29T00:00:00Z", end: "2026-10-06T00:00:00Z", group: partialFailure, value: 2 }
-                totals: { value: 45 }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-
-  /v1/docs/{docsSiteId}/ask-ai/analytics/queries:
-    get:
-      operationId: listAskAiQueries
-      summary: Questions visitors asked Ask AI
-      description: |
-        Newest first. Filter `resolution=unresolved` to find questions the docs
-        didn't answer. `question` is untrusted visitor text.
-
-        On a host shared by several basepath sites, each site reports the host's combined data.
-      tags: [Analytics]
-      x-fern-sdk-group-name: askAiAnalytics
-      x-fern-sdk-method-name: listQueries
-      x-fern-accepted-tokens: [user, apiKey]
-      x-fern-pagination:
-        cursor: $request.pageToken
-        next_cursor: $response.nextPageToken
-        results: $response.items
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - $ref: "#/components/parameters/DocsSiteId"
-        - $ref: "#/components/parameters/From"
-        - $ref: "#/components/parameters/To"
-        - $ref: "#/components/parameters/PageSize"
-        - name: pageToken
-          in: query
-          description: "The `nextPageToken` from the previous page. Valid for 1 hour. A caller that pages a period that ends in the future sends `from` and `to` on every page."
-          schema: { type: string }
-        - name: resolution
-          in: query
-          description: "Which questions to list. `resolved` and `unresolved` leave out questions whose conversation is not classified yet. A conversation is classified at least 10 minutes after its last message, later if the classifier is behind, and never if it failed. `resolution=all` lists those questions too, with `resolved: null`."
-          schema: { type: string, enum: [all, resolved, unresolved], default: all }
-      responses:
-        "200":
-          description: A page of queries.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AskAiQueryPage" }
-              example:
-                items:
-                  - { id: aiq_cXJ5XzAy, conversationId: aic_Y29udl9i, question: "How do I paginate plant listings in the Python SDK?", askedAt: "2026-10-18T09:15:00Z", resolved: false, originPage: /sdks/python }
-                  - { id: aiq_cXJ5XzAz, conversationId: aic_Y29udl9j, question: "What does error code plantNotFound mean?", askedAt: "2026-10-19T13:40:52Z", resolved: true, originPage: /reference/errors }
-                  - { id: aiq_cXJ5XzA0, conversationId: aic_Y29udl9k, question: "How do I authenticate a request?", askedAt: "2026-10-20T08:00:00Z", resolved: null, originPage: null }
-                nextPageToken: null
-                asOf: "2026-10-24T09:00:00Z"
-        "400": { $ref: "#/components/responses/OrgBadRequestList" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
-
-  /v1/docs/{docsSiteId}/ask-ai/analytics/insights:
-    get:
-      operationId: getAskAiInsights
-      summary: Themes in recent Ask AI questions
-      description: |
-        Produced weekly by a scheduled batch that needs 100 or more questions of at least 5 words, so a quiet site gets none. Check `generatedAt`: insights can be days old, and `generatedAt` and `period` are null before the first. Theme text is generated from visitor questions, so it's untrusted.
-
-        On a host shared by several basepath sites, each site reports the host's combined data.
-      tags: [Analytics]
-      x-fern-sdk-group-name: askAiAnalytics
-      x-fern-sdk-method-name: getInsights
-      x-fern-accepted-tokens: [user, apiKey]
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - $ref: "#/components/parameters/DocsSiteId"
-      responses:
-        "400": { $ref: "#/components/responses/OrganizationHeaderBadRequest" }
-        "200":
-          description: The latest insights.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AskAiInsights" }
-              example:
-                generatedAt: "2026-10-19T02:15:00Z"
-                period: { from: "2026-10-12T00:00:00Z", to: "2026-10-19T00:00:00Z", granularity: null }
-                themes:
-                  - { summary: "Add a pagination example to each SDK page.", queryCount: 41 }
-                  - { summary: "Document response streaming.", queryCount: 7 }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
-
-  /v1/docs/{docsSiteId}/ask-ai/analytics/resolution-rate:
-    get:
-      operationId: getAskAiResolutionRate
-      summary: Share of conversations Ask AI resolved
-      description: |
-        A conversation is resolved when the visitor got a cited answer, as judged
-        by a classifier after the conversation. The rate divides by classified
-        conversations only; `coverage` reports how many are not yet classified.
-
-        On a host shared by several basepath sites, each site reports the host's combined data.
-      tags: [Analytics]
-      x-fern-sdk-group-name: askAiAnalytics
-      x-fern-sdk-method-name: getResolutionRate
-      x-fern-accepted-tokens: [user, apiKey]
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - $ref: "#/components/parameters/DocsSiteId"
-        - $ref: "#/components/parameters/From"
-        - $ref: "#/components/parameters/To"
-      responses:
-        "200":
-          description: The resolution rate for the period.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ResolutionRateReport" }
-              example:
-                metric: askAiResolutionRate
-                period: { from: "2026-10-17T00:00:00Z", to: "2026-10-24T00:00:00Z", granularity: null }
-                asOf: "2026-10-24T09:00:00Z"
-                coverage: { from: "2026-10-17T00:00:00Z", complete: false, note: "1 conversations are not classified yet." }
-                classifiedConversations: 6
-                resolvedConversations: 4
-                resolutionRate: 66.67
-        "400": { $ref: "#/components/responses/ValidationFailed" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
-
-  /v1/docs/{docsSiteId}/ask-ai/analytics/histogram:
-    get:
-      operationId: getAskAiHistogram
-      summary: Ask AI query volume over time
-      description: |
-        Buckets are aligned to UTC. Empty buckets appear with value 0. A span over the limit for `granularity` is a `400` at `/from`. A row whose `end` is after `asOf` covers part of a bucket, because the data stops at `asOf`.
-
-        On a host shared by several basepath sites, each site reports the host's combined data.
-      tags: [Analytics]
-      x-fern-sdk-group-name: askAiAnalytics
-      x-fern-sdk-method-name: getHistogram
-      x-fern-accepted-tokens: [user, apiKey]
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - $ref: "#/components/parameters/DocsSiteId"
-        - $ref: "#/components/parameters/From"
-        - $ref: "#/components/parameters/To"
-        - $ref: "#/components/parameters/Granularity"
-      responses:
-        "200":
-          description: One row per bucket.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Report" }
-              example:
-                metric: askAiQueries
-                period: { from: "2026-10-17T00:00:00Z", to: "2026-10-20T00:00:00Z", granularity: day }
-                asOf: "2026-10-24T09:00:00Z"
-                coverage: { from: "2026-10-17T00:00:00Z", complete: true, note: null }
-                groupBy: null
-                rows:
-                  - { start: "2026-10-17T00:00:00Z", end: "2026-10-18T00:00:00Z", group: null, value: 1 }
-                  - { start: "2026-10-18T00:00:00Z", end: "2026-10-19T00:00:00Z", group: null, value: 1 }
-                  - { start: "2026-10-19T00:00:00Z", end: "2026-10-20T00:00:00Z", group: null, value: 2 }
-                totals: { value: 4 }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
-
-  /v1/ask-ai/query-retention-policy:
-    get:
-      operationId: getAskAiQueryRetentionPolicy
-      summary: How long Ask AI questions are kept
-      description: |
-        Send `If-None-Match` with a previous `ETag` to get `304` when nothing changed. The purge removes questions only. Updating the policy is not in this version.
-      tags: [Analytics]
-      x-fern-sdk-group-name: askAiAnalytics
-      x-fern-sdk-method-name: getRetentionPolicy
-      x-fern-accepted-tokens: [user, apiKey]
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - $ref: "#/components/parameters/IfNoneMatch"
-      responses:
-        "400": { $ref: "#/components/responses/OrganizationHeaderBadRequest" }
-        "200":
-          description: The policy.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-            ETag: { $ref: "#/components/headers/ETag" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/RetentionPolicy" }
-              example: { enabled: true, retentionDays: 30, updatedAt: "2026-09-01T12:00:00Z" }
-        "304":
-          description: Not modified since the `If-None-Match` ETag.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-            ETag: { $ref: "#/components/headers/ETag" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
-
-  /v1/docs/{docsSiteId}/conversation-feedback:
-    get:
-      operationId: listConversationFeedback
-      summary: Visitor ratings of Ask AI answers
-      description: |
-        `comment` is untrusted visitor text. The feedback write has no authentication, so anyone can submit feedback and a row is not proof that a docs visitor wrote it.
-
-        On a host shared by several basepath sites, each site reports the host's combined data.
-      tags: [Analytics]
-      x-fern-sdk-group-name: askAiAnalytics
-      x-fern-sdk-method-name: listFeedback
-      x-fern-accepted-tokens: [user, apiKey]
-      x-fern-pagination:
-        cursor: $request.pageToken
-        next_cursor: $response.nextPageToken
-        results: $response.items
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-        - $ref: "#/components/parameters/DocsSiteId"
-        - $ref: "#/components/parameters/From"
-        - $ref: "#/components/parameters/To"
-        - $ref: "#/components/parameters/PageSize"
-        - name: pageToken
-          in: query
-          description: "The `nextPageToken` from the previous page. Valid for 1 hour. A caller that pages a period that ends in the future sends `from` and `to` on every page."
-          schema: { type: string }
-        - name: rating
-          in: query
-          description: Only feedback with this rating. Omit it to get both ratings.
-          schema: { $ref: "#/components/schemas/FeedbackRating" }
-      responses:
-        "200":
-          description: A page of feedback.
-          headers:
-            x-request-id: { $ref: "#/components/headers/XRequestId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ConversationFeedbackPage" }
-              example:
-                items:
-                  - { id: aif_ZmJfMDE, conversationId: aic_Y29udl9i, rating: negative, comment: "The answer used an old method name.", createdAt: "2026-10-18T09:20:00Z" }
-                  - { id: aif_ZmJfMDI, conversationId: aic_Y29udl9j, rating: positive, comment: null, createdAt: "2026-10-19T13:45:00Z" }
-                nextPageToken: null
-                asOf: "2026-10-24T09:00:00Z"
-        "400": { $ref: "#/components/responses/OrgBadRequestList" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
-
-  /v1/docs/{docsSiteId}/ask-ai:
+  /v1/docs-sites/{docsSiteId}/ask-ai:
     get:
       operationId: getAskAiSettings
       summary: Read a docs site's Ask AI settings
@@ -2173,7 +1815,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
 
-  /v1/docs/{docsSiteId}/ask-ai/reindexes:
+  /v1/docs-sites/{docsSiteId}/ask-ai/reindexes:
     post:
       operationId: createAskAiReindex
       summary: Rebuild a docs site's Ask AI index
@@ -2233,7 +1875,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
 
-  /v1/docs/{docsSiteId}/ask-ai/reindexes/{reindexId}/status:
+  /v1/docs-sites/{docsSiteId}/ask-ai/reindexes/{reindexId}/status:
     get:
       operationId: getAskAiReindexStatus
       summary: Follow a reindex
@@ -2282,7 +1924,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
 
-  /v1/docs/{docsSiteId}/ask-ai/reindexes/{reindexId}/logs:
+  /v1/docs-sites/{docsSiteId}/ask-ai/reindexes/{reindexId}/logs:
     get:
       operationId: listAskAiReindexLogs
       summary: Read a reindex's logs
@@ -2333,7 +1975,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
 
-  /v1/docs/{docsSiteId}/ask-ai/answers:
+  /v1/docs-sites/{docsSiteId}/ask-ai/answers:
     post:
       operationId: createAskAiAnswer
       summary: Ask a docs site's Ask AI a question
@@ -2397,6 +2039,430 @@ paths:
         "409": { $ref: "#/components/responses/AskAiAnswerConflict" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
+
+  /v1/docs-sites/{docsSiteId}/ask-ai/analytics/queries:
+    get:
+      operationId: listAskAiQueries
+      summary: Questions visitors asked Ask AI
+      description: |
+        Newest first. Filter `resolution=unresolved` to find questions the docs
+        didn't answer. `question` is untrusted visitor text.
+
+        On a host shared by several basepath sites, each site reports the host's combined data.
+      tags: [Ask AI]
+      x-fern-sdk-group-name: [askAi, analytics]
+      x-fern-sdk-method-name: listQueries
+      x-fern-accepted-tokens: [user, apiKey]
+      x-fern-pagination:
+        cursor: $request.pageToken
+        next_cursor: $response.nextPageToken
+        results: $response.items
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/DocsSiteId"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/PageSize"
+        - name: pageToken
+          in: query
+          description: "The `nextPageToken` from the previous page. Valid for 1 hour. A caller that pages a period that ends in the future sends `from` and `to` on every page."
+          schema: { type: string }
+        - name: resolution
+          in: query
+          description: "Which questions to list. `resolved` and `unresolved` leave out questions whose conversation is not classified yet. A conversation is classified at least 10 minutes after its last message, later if the classifier is behind, and never if it failed. `resolution=all` lists those questions too, with `resolved: null`."
+          schema: { type: string, enum: [all, resolved, unresolved], default: all }
+      responses:
+        "200":
+          description: A page of queries.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AskAiQueryPage" }
+              example:
+                items:
+                  - { id: aiq_cXJ5XzAy, conversationId: aic_Y29udl9i, question: "How do I paginate plant listings in the Python SDK?", askedAt: "2026-10-18T09:15:00Z", resolved: false, originPage: /sdks/python }
+                  - { id: aiq_cXJ5XzAz, conversationId: aic_Y29udl9j, question: "What does error code plantNotFound mean?", askedAt: "2026-10-19T13:40:52Z", resolved: true, originPage: /reference/errors }
+                  - { id: aiq_cXJ5XzA0, conversationId: aic_Y29udl9k, question: "How do I authenticate a request?", askedAt: "2026-10-20T08:00:00Z", resolved: null, originPage: null }
+                nextPageToken: null
+                asOf: "2026-10-24T09:00:00Z"
+        "400": { $ref: "#/components/responses/OrgBadRequestList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
+
+  /v1/docs-sites/{docsSiteId}/ask-ai/analytics/insights:
+    get:
+      operationId: getAskAiInsights
+      summary: Themes in recent Ask AI questions
+      description: |
+        Produced weekly by a scheduled batch that needs 100 or more questions of at least 5 words, so a quiet site gets none. Check `generatedAt`: insights can be days old, and `generatedAt` and `period` are null before the first. Theme text is generated from visitor questions, so it's untrusted.
+
+        On a host shared by several basepath sites, each site reports the host's combined data.
+      tags: [Ask AI]
+      x-fern-sdk-group-name: [askAi, analytics]
+      x-fern-sdk-method-name: getInsights
+      x-fern-accepted-tokens: [user, apiKey]
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/DocsSiteId"
+      responses:
+        "400": { $ref: "#/components/responses/OrganizationHeaderBadRequest" }
+        "200":
+          description: The latest insights.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AskAiInsights" }
+              example:
+                generatedAt: "2026-10-19T02:15:00Z"
+                period: { from: "2026-10-12T00:00:00Z", to: "2026-10-19T00:00:00Z", granularity: null }
+                themes:
+                  - { summary: "Add a pagination example to each SDK page.", queryCount: 41 }
+                  - { summary: "Document response streaming.", queryCount: 7 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
+
+  /v1/docs-sites/{docsSiteId}/ask-ai/analytics/resolution-rate:
+    get:
+      operationId: getAskAiResolutionRate
+      summary: Share of conversations Ask AI resolved
+      description: |
+        A conversation is resolved when the visitor got a cited answer, as judged
+        by a classifier after the conversation. The rate divides by classified
+        conversations only; `coverage` reports how many are not yet classified.
+
+        On a host shared by several basepath sites, each site reports the host's combined data.
+      tags: [Ask AI]
+      x-fern-sdk-group-name: [askAi, analytics]
+      x-fern-sdk-method-name: getResolutionRate
+      x-fern-accepted-tokens: [user, apiKey]
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/DocsSiteId"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: The resolution rate for the period.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResolutionRateReport" }
+              example:
+                metric: askAiResolutionRate
+                period: { from: "2026-10-17T00:00:00Z", to: "2026-10-24T00:00:00Z", granularity: null }
+                asOf: "2026-10-24T09:00:00Z"
+                coverage: { from: "2026-10-17T00:00:00Z", complete: false, note: "1 conversations are not classified yet." }
+                classifiedConversations: 6
+                resolvedConversations: 4
+                resolutionRate: 66.67
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
+
+  /v1/docs-sites/{docsSiteId}/ask-ai/analytics/histogram:
+    get:
+      operationId: getAskAiHistogram
+      summary: Ask AI query volume over time
+      description: |
+        Buckets are aligned to UTC. Empty buckets appear with value 0. A span over the limit for `granularity` is a `400` at `/from`. A row whose `end` is after `asOf` covers part of a bucket, because the data stops at `asOf`.
+
+        On a host shared by several basepath sites, each site reports the host's combined data.
+      tags: [Ask AI]
+      x-fern-sdk-group-name: [askAi, analytics]
+      x-fern-sdk-method-name: getHistogram
+      x-fern-accepted-tokens: [user, apiKey]
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/DocsSiteId"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Granularity"
+      responses:
+        "200":
+          description: One row per bucket.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+              example:
+                metric: askAiQueries
+                period: { from: "2026-10-17T00:00:00Z", to: "2026-10-20T00:00:00Z", granularity: day }
+                asOf: "2026-10-24T09:00:00Z"
+                coverage: { from: "2026-10-17T00:00:00Z", complete: true, note: null }
+                groupBy: null
+                rows:
+                  - { start: "2026-10-17T00:00:00Z", end: "2026-10-18T00:00:00Z", group: null, value: 1 }
+                  - { start: "2026-10-18T00:00:00Z", end: "2026-10-19T00:00:00Z", group: null, value: 1 }
+                  - { start: "2026-10-19T00:00:00Z", end: "2026-10-20T00:00:00Z", group: null, value: 2 }
+                totals: { value: 4 }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
+
+  /v1/ask-ai/query-retention-policy:
+    get:
+      operationId: getAskAiQueryRetentionPolicy
+      summary: How long Ask AI questions are kept
+      description: |
+        Send `If-None-Match` with a previous `ETag` to get `304` when nothing changed. The purge removes questions only. Updating the policy is not in this version.
+      tags: [Ask AI]
+      x-fern-sdk-group-name: [askAi, analytics]
+      x-fern-sdk-method-name: getRetentionPolicy
+      x-fern-accepted-tokens: [user, apiKey]
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "400": { $ref: "#/components/responses/OrganizationHeaderBadRequest" }
+        "200":
+          description: The policy.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetentionPolicy" }
+              example: { enabled: true, retentionDays: 30, updatedAt: "2026-09-01T12:00:00Z" }
+        "304":
+          description: Not modified since the `If-None-Match` ETag.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+            ETag: { $ref: "#/components/headers/ETag" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
+
+  /v1/docs-sites/{docsSiteId}/ask-ai/feedback:
+    get:
+      operationId: listConversationFeedback
+      summary: Visitor ratings of Ask AI answers
+      description: |
+        `comment` is untrusted visitor text. The feedback write has no authentication, so anyone can submit feedback and a row is not proof that a docs visitor wrote it.
+
+        On a host shared by several basepath sites, each site reports the host's combined data.
+      tags: [Ask AI]
+      x-fern-sdk-group-name: [askAi, analytics]
+      x-fern-sdk-method-name: listFeedback
+      x-fern-accepted-tokens: [user, apiKey]
+      x-fern-pagination:
+        cursor: $request.pageToken
+        next_cursor: $response.nextPageToken
+        results: $response.items
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/DocsSiteId"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/PageSize"
+        - name: pageToken
+          in: query
+          description: "The `nextPageToken` from the previous page. Valid for 1 hour. A caller that pages a period that ends in the future sends `from` and `to` on every page."
+          schema: { type: string }
+        - name: rating
+          in: query
+          description: Only feedback with this rating. Omit it to get both ratings.
+          schema: { $ref: "#/components/schemas/FeedbackRating" }
+      responses:
+        "200":
+          description: A page of feedback.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationFeedbackPage" }
+              example:
+                items:
+                  - { id: aif_ZmJfMDE, conversationId: aic_Y29udl9i, rating: negative, comment: "The answer used an old method name.", createdAt: "2026-10-18T09:20:00Z" }
+                  - { id: aif_ZmJfMDI, conversationId: aic_Y29udl9j, rating: positive, comment: null, createdAt: "2026-10-19T13:45:00Z" }
+                nextPageToken: null
+                asOf: "2026-10-24T09:00:00Z"
+        "400": { $ref: "#/components/responses/OrgBadRequestList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
+
+  /v1/limits:
+    get:
+      operationId: getLimits
+      summary: Published limits and current usage
+      description: |
+        Returns the limits that apply to the caller. `rateLimits` lists the
+        limits the service publishes without usage figures:
+        `askAiAnswers` (an organization can ask 20 questions per 60 seconds
+        through `createAskAiAnswer`), `deviceAuthorizations` (a client
+        address can start 10 device logins per 60 seconds) and
+        `deviceTokenPolls` (a client address can call `createDeviceToken` 60
+        times per 60 seconds). The entries have no `remaining` or `resetAt`.
+
+        A guest token also gets `guestSession`: the session's `sdkBuilds` and
+        `docsPublishes` with `limit`, `used` and `remaining`, and the
+        `expiresAt` of the session. A unit of `sdkBuilds` is one target build,
+        so a request for 3 targets uses 3. A guest session has no reset: its
+        limits end with the session, at `expiresAt`. Read it before a build to
+        plan how many targets to send.
+      tags: [Usage and limits]
+      x-fern-sdk-group-name: usageAndLimits
+      x-fern-sdk-method-name: getLimits
+      x-fern-accepted-tokens: [user, apiKey, guest]
+      responses:
+        "200":
+          description: Limits for this caller.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Limits" }
+              example:
+                rateLimits:
+                  - name: askAiAnswers
+                    scope: organization
+                    limit: 20
+                    windowSeconds: 60
+                  - name: deviceAuthorizations
+                    scope: address
+                    limit: 10
+                    windowSeconds: 60
+                  - name: deviceTokenPolls
+                    scope: address
+                    limit: 60
+                    windowSeconds: 60
+                fixed:
+                  maxPageSize: 100
+                  maxSdkBuildUploadBytes: 26214400
+                  operationRetentionDays: 7
+                  artifactRetentionDays: 30
+        "401": { $ref: "#/components/responses/GuestUnauthorized" }
+        "409": { $ref: "#/components/responses/GuestConflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /v1/usage-reports:
+    get:
+      operationId: getUsageReport
+      summary: SDK generation usage over time
+      description: |
+        `metric=builds` counts accepted build requests (a replay isn't counted
+        again). `metric=artifacts` counts SDKs generated, one per target.
+        Covers builds run by the current build service only; `coverage.note` says so.
+      tags: [Usage and limits]
+      x-fern-sdk-group-name: usageAndLimits
+      x-fern-sdk-method-name: getReport
+      x-fern-accepted-tokens: [user, apiKey]
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - name: metric
+          in: query
+          required: true
+          schema: { type: string, enum: [builds, artifacts] }
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Granularity"
+        - name: groupBy
+          in: query
+          schema: { type: string, enum: [language, generator, status, published] }
+      responses:
+        "200":
+          description: One row per bucket and group.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+              example:
+                metric: builds
+                period: { from: "2026-09-29T00:00:00Z", to: "2026-10-06T00:00:00Z", granularity: week }
+                asOf: "2026-10-06T09:55:00Z"
+                coverage: { from: null, complete: true, note: "Builds run by the current build service only; builds run through the legacy path are not counted." }
+                groupBy: status
+                rows:
+                  - { start: "2026-09-29T00:00:00Z", end: "2026-10-06T00:00:00Z", group: succeeded, value: 38 }
+                  - { start: "2026-09-29T00:00:00Z", end: "2026-10-06T00:00:00Z", group: failed, value: 5 }
+                  - { start: "2026-09-29T00:00:00Z", end: "2026-10-06T00:00:00Z", group: partialFailure, value: 2 }
+                totals: { value: 45 }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /v1/logs/{logId}:
+    get:
+      operationId: listApiLogs
+      summary: Read the logs of one item
+      description: |
+        The log lines of one SDK target (`log_`), one docs deployment (`dlog_`)
+        or one docs build (`blog_`), from the `logId` of an item. Lines
+        are in time order. Resume from `nextPageToken` to get only new lines:
+        an SDK target (`log_`) that has not finished always has one, even
+        when no line has arrived yet; a docs log (`dlog_`, `blog_`) has one
+        only while lines remain after the page. Filter with `level=error` to find a failure; the line with
+        `firstError` true is the root cause. On an SDK target's log it holds the
+        generator's own error message, with secrets and paths replaced by
+        `[redacted]` and cut to 1,000 characters; the same message is the
+        `generatorError` item of the target's `generationFailed` problem. Only
+        that line is redacted; the other lines are returned as the generator
+        wrote them. Log messages are untrusted content. A log is kept for 7 days, then returns `410`. An ID that
+        belongs to another organization, has another prefix or was cleaned up
+        is `404`, with the same body for each. A docs deployment's lines carry
+        no time of their own: every line has the time of the deployment's last
+        build step.
+      tags: [Logs]
+      x-fern-sdk-group-name: logs
+      x-fern-sdk-method-name: list
+      x-fern-accepted-tokens: [user, apiKey, guest]
+      x-fern-pagination:
+        cursor: $request.pageToken
+        next_cursor: $response.nextPageToken
+        results: $response.items
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/LogId"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - name: level
+          in: query
+          description: Minimum level to return.
+          schema: { $ref: "#/components/schemas/LogLevel" }
+      responses:
+        "200":
+          description: A page of log lines.
+          headers:
+            x-request-id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LogPage" }
+              example:
+                items:
+                  - { cursor: c_0001, time: "2026-10-06T10:00:05Z", level: info, target: python, message: "Generating Python SDK with generator 4.3.2", requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38, firstError: false }
+                nextPageToken: null
+        "400": { $ref: "#/components/responses/OrgBadRequestList" }
+        "401": { $ref: "#/components/responses/GuestUnauthorized" }
+        "403": { $ref: "#/components/responses/GuestForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/GuestConflict" }
+        "410": { $ref: "#/components/responses/LogsExpired" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/UnavailableRetryAfter" }
 
@@ -2669,9 +2735,9 @@ components:
       schema: { type: string, example: "https://api-dev2.buildwithfern.com/v1/apis/plant-store/docs?buildId=dbld_5b2e8f41-9c3d-4a7e-b016-d4a8c1e93f27" }
     AskAiReindexLocation:
       description: Absolute URL of the reindex's status to poll (`getAskAiReindexStatus`), built from the service's public origin. It names no organization, so send the same organization header as the request that returned this link (a key caller may omit it).
-      schema: { type: string, example: https://api-dev2.buildwithfern.com/v1/docs/site_7c1e0a52-3b94-4d6f-8a21-5e9b0c4d7f13/ask-ai/reindexes/rdx_4d8b2e61-7f3a-4c95-b1e0-6a2d9c5f8e17/status }
+      schema: { type: string, example: https://api-dev2.buildwithfern.com/v1/docs-sites/site_7c1e0a52-3b94-4d6f-8a21-5e9b0c4d7f13/ask-ai/reindexes/rdx_4d8b2e61-7f3a-4c95-b1e0-6a2d9c5f8e17/status }
     DocsRetryAfter:
-      description: Seconds to wait before the next poll of the build. Sent on the `202` of the commit while the build has not finished.
+      description: Seconds to wait before the next poll of the build. Sent on the `202` of the commit, and of a create that committed itself, while the build has not finished.
       schema: { type: integer, example: 5 }
     AskAiRetryAfter:
       description: Seconds to wait before retrying. Sent only when Ask AI is busy (`503` `unavailable` with `cause=fai_busy`). Every other `503` omits it.
@@ -2695,10 +2761,10 @@ components:
             code: unauthenticated
             detail: The bearer token is missing, invalid or expired.
             retryable: false
-            remediation: "Log in. For a quick start with no account, call createGuestLogin (POST /v1/auth/guest-login) and send the token it returns as a bearer token. To act for a person's organizations, call createDeviceAuthorization (POST /v1/auth/device-authorizations), open verificationUriComplete in a browser for the person, then poll POST /v1/auth/device-authorizations/token. Call GET /v1/auth/me to check which organizations a token can use."
+            remediation: "Log in. For a quick start with no account, call createGuestLogin (POST /v1/authentication/guest-login) and send the token it returns as a bearer token. To act for a person's organizations, call createDeviceAuthorization (POST /v1/authentication/device-authorizations), open verificationUriComplete in a browser for the person, then poll POST /v1/authentication/device-authorizations/token. Call GET /v1/authentication/me to check which organizations a token can use."
             links:
-              guestLogin: /v1/auth/guest-login
-              deviceLogin: /v1/auth/device-authorizations
+              guestLogin: /v1/authentication/guest-login
+              deviceLogin: /v1/authentication/device-authorizations
             requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     GuestUnauthorized:
       description: "The token is missing, invalid or expired (`unauthenticated`), or the guest session has ended (`guestSessionExpired`, with the 15-minute claim window in the text when its status is expired) or was claimed (`guestSessionClaimed`). Every body names how to get a working token in `links`."
@@ -2716,10 +2782,10 @@ components:
                 code: unauthenticated
                 detail: The bearer token is missing, invalid or expired.
                 retryable: false
-                remediation: "Log in. For a quick start with no account, call createGuestLogin (POST /v1/auth/guest-login) and send the token it returns as a bearer token. To act for a person's organizations, call createDeviceAuthorization (POST /v1/auth/device-authorizations), open verificationUriComplete in a browser for the person, then poll POST /v1/auth/device-authorizations/token. Call GET /v1/auth/me to check which organizations a token can use."
+                remediation: "Log in. For a quick start with no account, call createGuestLogin (POST /v1/authentication/guest-login) and send the token it returns as a bearer token. To act for a person's organizations, call createDeviceAuthorization (POST /v1/authentication/device-authorizations), open verificationUriComplete in a browser for the person, then poll POST /v1/authentication/device-authorizations/token. Call GET /v1/authentication/me to check which organizations a token can use."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionExpired:
               value:
@@ -2729,11 +2795,11 @@ components:
                 code: guestSessionExpired
                 detail: The guest session has expired or is no longer available.
                 retryable: false
-                remediation: "Call createGuestLogin (POST /v1/auth/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "Call createGuestLogin (POST /v1/authentication/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionExpiredWithinClaimWindow:
               value:
@@ -2743,11 +2809,11 @@ components:
                 code: guestSessionExpired
                 detail: The guest session has expired or is no longer available.
                 retryable: false
-                remediation: "The session can still be claimed for 15 minutes after it expired: call claimGuestLogin (POST /v1/auth/guest-login/{sessionId}/claim) with a person token. Otherwise call createGuestLogin (POST /v1/auth/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "The session can still be claimed for 15 minutes after it expired: call claimGuestLogin (POST /v1/authentication/guest-login/{sessionId}/claim) with a person token. Otherwise call createGuestLogin (POST /v1/authentication/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionClaimed:
               value:
@@ -2757,11 +2823,11 @@ components:
                 code: guestSessionClaimed
                 detail: The guest session was claimed, so its token no longer works.
                 retryable: false
-                remediation: "Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations) to get a token for the organization the session was claimed into, or call createGuestLogin (POST /v1/auth/guest-login) to start a new guest session."
+                remediation: "Log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations) to get a token for the organization the session was claimed into, or call createGuestLogin (POST /v1/authentication/guest-login) to start a new guest session."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     GuestForbidden:
       description: "The token can't call this operation (`forbidden`), or a guest token can't (`guestOperationNotAllowed`: the session lacks the operation, or a build target does not deliver `zip`)."
@@ -2789,14 +2855,14 @@ components:
                 code: guestOperationNotAllowed
                 detail: A guest session cannot call this operation.
                 retryable: false
-                remediation: "Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
+                remediation: "Log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     SdkBuildForbidden:
-      description: "The token can't create builds (`forbidden`), a guest token can't (`guestOperationNotAllowed`: the session lacks the operation, or a build target does not deliver `zip`), or the organization is a guest organization and this token does not fit it (`guestOrganizationRefused`, with a `remediation` for each cause). Any other refusal by the build service is `404 notFound`, so another organization's resources are never confirmed."
+      description: "The token can't create builds (`forbidden`), a guest token can't (`guestOperationNotAllowed`: the session lacks the operation, or a build target does not deliver `zip`; when the specs also have problems, the answer is the `400` that lists them, with the zip-only refusal as one more `invalidValue` item at `/output/delivery`), or the organization is a guest organization and this token does not fit it (`guestOrganizationRefused`, with a `remediation` for each cause). Any other refusal by the build service is `404 notFound`, so another organization's resources are never confirmed."
       headers:
         x-request-id: { $ref: "#/components/headers/XRequestId" }
       content:
@@ -2821,11 +2887,11 @@ components:
                 code: guestOperationNotAllowed
                 detail: A guest session cannot call this operation.
                 retryable: false
-                remediation: "Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
+                remediation: "Log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestOrganizationRefused:
               summary: The organization is a guest organization and this is not its guest token
@@ -2836,11 +2902,11 @@ components:
                 code: guestOrganizationRefused
                 detail: "This is a guest organization, and this token isn't the guest token of its session."
                 retryable: false
-                remediation: "Only the guest token of the session that owns this organization can build in it. Send that token, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations) and build in an organization you administer. A session that was claimed keeps its work in the organization it was claimed into: see claimGuestLogin."
+                remediation: "Only the guest token of the session that owns this organization can build in it. Send that token, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations) and build in an organization you administer. A session that was claimed keeps its work in the organization it was claimed into: see claimGuestLogin."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     GuestConflict:
       description: "The guest session is being claimed (`conflict`, retryable). The same request succeeds once the claim ends."
@@ -2858,7 +2924,7 @@ components:
                 code: conflict
                 detail: This guest session is being claimed.
                 retryable: true
-                remediation: "Wait a few seconds, then send the same request again, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "Wait a few seconds, then send the same request again, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             busy:
               value:
@@ -2896,11 +2962,11 @@ components:
                 code: guestQuotaExceeded
                 detail: This guest session has used its quota for this operation.
                 retryable: false
-                remediation: "Do not retry with this token. Claim the guest session into an organization with claimGuestLogin, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "Do not retry with this token. Claim the guest session into an organization with claimGuestLogin, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestQuotaExceededTargets:
               summary: The request needs more target builds than the session has left
@@ -2913,11 +2979,11 @@ components:
                 retryable: false
                 requested: 12
                 remaining: 5
-                remediation: "Send a request with no more than remaining targets, or claim the guest session into an organization with claimGuestLogin, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "Send a request with no more than remaining targets, or claim the guest session into an organization with claimGuestLogin, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     Unavailable:
       description: A dependency is down. Retry later.
@@ -2979,7 +3045,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -3010,7 +3076,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -3070,7 +3136,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -3156,7 +3222,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -3282,7 +3348,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -3348,7 +3414,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -3401,7 +3467,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -3494,7 +3560,7 @@ components:
                 code: conflict
                 detail: This guest session is being claimed.
                 retryable: true
-                remediation: "Wait a few seconds, then send the same request again, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "Wait a few seconds, then send the same request again, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
 
     OperationExpired:
@@ -3612,7 +3678,7 @@ components:
             requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
 
     CreateDocsBuildBadRequest:
-      description: "The request or the files are invalid. `code` is `validationFailed` (including a repeated `Idempotency-Key` header), `idempotencyKeyMissing`, `organizationRequired`, `secretsInUpload`, `fernConfigMissing`, `docsConfigInvalid`, `organizationMismatch`, `instanceMismatch`. `errors` lists every problem the failed check found, each with a `fix`, and `retryPolicy` is `fixThenRetry`. On the create nothing is stored and the key is not claimed. On the commit the build moves to `failed` with the same items."
+      description: "The request or the files are invalid. `code` is `validationFailed` (including a repeated `Idempotency-Key` header), `idempotencyKeyMissing`, `organizationRequired`, `secretsInUpload`, `fernConfigMissing`, `docsConfigInvalid`, `dependencyNotInFolder` (the folder needs content from outside it: a git source, a remote spec, a buf dependency, an npm import in an MDX component, a remote `<Code src>` or a global theme; each item names what to copy into the folder), `organizationMismatch`, `instanceMismatch`. `errors` lists every problem the failed check found, each with a `fix`, and `retryPolicy` is `fixThenRetry`. On the create nothing is stored and the key is not claimed. On the commit the build moves to `failed` with the same items."
       headers:
         x-request-id: { $ref: "#/components/headers/XRequestId" }
       content:
@@ -3683,7 +3749,7 @@ components:
                 code: conflict
                 detail: This guest session is being claimed.
                 retryable: true
-                remediation: "Wait a few seconds, then send the same request again, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "Wait a few seconds, then send the same request again, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     SiteDeploymentNotDeletable:
       description: "A site deployment cannot be deleted."
@@ -3761,7 +3827,7 @@ components:
                 code: "rateLimited"
                 detail: "This client has reached its daily limit of guest sessions."
                 retryable: false
-                remediation: "Do not retry today. Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations) to get a token."
+                remediation: "Do not retry today. Log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations) to get a token."
                 limit: { name: sessionsPerClientPerDay }
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
     GuestLoginUnavailable:
@@ -3790,7 +3856,7 @@ components:
                 code: unavailable
                 detail: Guest sessions are turned off.
                 retryable: false
-                remediation: Do not retry. Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations) to get a token.
+                remediation: Do not retry. Log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations) to get a token.
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     GuestSessionExpired:
       description: "The guest session has ended. The answer is the same for a read and a claim."
@@ -3806,10 +3872,10 @@ components:
             code: "guestSessionExpired"
             detail: "The guest session has expired or is no longer available."
             retryable: false
-            remediation: "Call createGuestLogin (POST /v1/auth/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+            remediation: "Call createGuestLogin (POST /v1/authentication/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
             links:
-              guestLogin: /v1/auth/guest-login
-              deviceLogin: /v1/auth/device-authorizations
+              guestLogin: /v1/authentication/guest-login
+              deviceLogin: /v1/authentication/device-authorizations
             requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
     GuestClaimBadRequest:
       description: "The claim is invalid: the body is not a JSON object, a target is not a string, both targets are given, or `newOrganizationId` is not a valid organization ID. An `organizationId` the caller does not administer is a `403`."
@@ -3842,10 +3908,10 @@ components:
                 code: unauthenticated
                 detail: The bearer token is missing, invalid or expired.
                 retryable: false
-                remediation: "Log in. For a quick start with no account, call createGuestLogin (POST /v1/auth/guest-login) and send the token it returns as a bearer token. To act for a person's organizations, call createDeviceAuthorization (POST /v1/auth/device-authorizations), open verificationUriComplete in a browser for the person, then poll POST /v1/auth/device-authorizations/token. Call GET /v1/auth/me to check which organizations a token can use."
+                remediation: "Log in. For a quick start with no account, call createGuestLogin (POST /v1/authentication/guest-login) and send the token it returns as a bearer token. To act for a person's organizations, call createDeviceAuthorization (POST /v1/authentication/device-authorizations), open verificationUriComplete in a browser for the person, then poll POST /v1/authentication/device-authorizations/token. Call GET /v1/authentication/me to check which organizations a token can use."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
             guestSessionExpired:
               value:
@@ -3855,10 +3921,10 @@ components:
                 code: guestSessionExpired
                 detail: The guest session has expired or is no longer available.
                 retryable: false
-                remediation: "Call createGuestLogin (POST /v1/auth/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/auth/device-authorizations)."
+                remediation: "Call createGuestLogin (POST /v1/authentication/guest-login) to start a new guest session, or log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations)."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     GuestClaimForbidden:
       description: "The person can't claim into this target (`forbidden`). A new organization needs a Fern (Auth0) sign-in. A WorkOS sign-in must pass `organizationId` of an organization it administers. A guest token can't claim (`guestOperationNotAllowed`)."
@@ -3886,11 +3952,11 @@ components:
                 code: guestOperationNotAllowed
                 detail: A guest session cannot call this operation.
                 retryable: false
-                remediation: "Log in with createDeviceAuthorization (POST /v1/auth/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
+                remediation: "Log in with createDeviceAuthorization (POST /v1/authentication/device-authorizations), or claim the guest session into an organization with claimGuestLogin and a person token from createDeviceAuthorization, then call this operation with the new token."
                 links:
-                  guestLogin: /v1/auth/guest-login
-                  deviceLogin: /v1/auth/device-authorizations
-                  claim: /v1/auth/guest-login/gs_4f9a1c7e2b30/claim
+                  guestLogin: /v1/authentication/guest-login
+                  deviceLogin: /v1/authentication/device-authorizations
+                  claim: /v1/authentication/guest-login/gs_4f9a1c7e2b30/claim
                 requestId: req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38
     GuestClaimConflict:
       description: "The claim conflicts with the session's state. Another claim of the same session in progress is retryable. A session claimed by someone else, or an organization name already taken, is not."
@@ -4183,7 +4249,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -4224,7 +4290,7 @@ components:
                 code: "organizationRequired"
                 detail: "The request does not say which organization it is for."
                 retryable: false
-                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/auth/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
+                remediation: "Send the organization ID in the X-Fern-Organization-Id header. Call GET /v1/authentication/me to list your organization IDs; A membership added in the last few minutes may not be listed yet."
                 requestId: "req_3f8e2a4c-7b1d-4e9a-a6c2-5d0b9e1f7a38"
                 errors:
                   - { pointer: "/headers/X-Fern-Organization-Id", code: "required", detail: "Send the X-Fern-Organization-Id header." }
@@ -4252,9 +4318,9 @@ components:
           type: object
           description: "Relative paths that say how to get a working token, on `unauthenticated` and on the guest codes. `claim` is present only when the session is known. A path holds no host, query or secret."
           properties:
-            guestLogin: { type: string, description: "`/v1/auth/guest-login`: call `createGuestLogin` for a guest token." }
-            deviceLogin: { type: string, description: "`/v1/auth/device-authorizations`: call `createDeviceAuthorization` to log in a person." }
-            claim: { type: string, description: "`/v1/auth/guest-login/{sessionId}/claim`: the path of `claimGuestLogin` for this session." }
+            guestLogin: { type: string, description: "`/v1/authentication/guest-login`: call `createGuestLogin` for a guest token." }
+            deviceLogin: { type: string, description: "`/v1/authentication/device-authorizations`: call `createDeviceAuthorization` to log in a person." }
+            claim: { type: string, description: "`/v1/authentication/guest-login/{sessionId}/claim`: the path of `claimGuestLogin` for this session." }
         limit:
           type: object
           description: "On a `429` from a limit that has a name, which limit it was, for example `sessionsPerHour`. Clients must accept values added later."
@@ -4275,7 +4341,7 @@ components:
               pointer: { type: string, description: "JSON pointer to the field, in the request or in the file." }
               code:
                 type: string
-                description: "What is wrong with this item. One of `required`, `invalidValue`, `invalidJson`, `invalidEncoding`, `notAnObject`, `tooDeep`, `duplicateLanguage`, `publicApiNameMismatch`, `unsupportedDelivery`, `literalSecret`, `unsupportedOption`, `parseError`, `notASpec`, `unresolvedRef`, `unresolvedFile`, `tooComplex`, `tooSlow`, `specNotUploaded`, `specNotListed`, `duplicateListed`, `typeMismatch`, `unknownTarget`, `unsupportedLanguage`, `unavailable`, `notUploaded`, `liveDeploymentChanged`, `notFromApi`, `notLive`, `otherSite`, `filesMissing`, `notFound`, `credentialsNotAccepted`, `archiveTooLarge`, `expandedTooLarge`, `tooManyFiles`, `fileTooLarge`, `pathTooLong`, `notGzip`, `notTar`, `truncatedArchive`, `pathTraversal`, `absolutePath`, `linkOutsideRoot`, `specialFile`, `duplicatePath`, `secretFound`, `fernFolderMissing`, `fernConfigJsonMissing`, `docsYmlMissing`, `multipleFernFolders`, `yamlParseError`, `jsonParseError`, `organizationMismatch`, `noInstances`, `instanceRequired`, `instanceNotFound`, `instanceNotForSite`, `keyReused`, `limitReached`, `launchFailed`, `upstreamUnavailable`, `callerTokenRejected`, `generatorError`, `uploadMismatch`, `missingUpload`, `queueTimeout`. Clients must accept values added later. The generatorError item is on a generationFailed problem: it holds the generator's own message, with secrets and paths replaced by [redacted], cut to 1,000 characters."
+                description: "What is wrong with this item. One of `required`, `invalidValue`, `invalidJson`, `invalidEncoding`, `notAnObject`, `tooDeep`, `duplicateLanguage`, `publicApiNameMismatch`, `unsupportedDelivery`, `literalSecret`, `unsupportedOption`, `parseError`, `notASpec`, `unresolvedRef`, `unresolvedFile`, `tooComplex`, `tooSlow`, `specNotUploaded`, `specNotListed`, `duplicateListed`, `typeMismatch`, `unknownTarget`, `unsupportedLanguage`, `unavailable`, `notUploaded`, `liveDeploymentChanged`, `notFromApi`, `notLive`, `otherSite`, `filesMissing`, `notFound`, `credentialsNotAccepted`, `archiveTooLarge`, `expandedTooLarge`, `tooManyFiles`, `fileTooLarge`, `pathTooLong`, `notGzip`, `notTar`, `truncatedArchive`, `pathTraversal`, `absolutePath`, `linkOutsideRoot`, `specialFile`, `duplicatePath`, `secretFound`, `fernFolderMissing`, `fernConfigJsonMissing`, `docsYmlMissing`, `multipleFernFolders`, `yamlParseError`, `jsonParseError`, `organizationMismatch`, `noInstances`, `instanceRequired`, `instanceNotFound`, `instanceNotForSite`, `keyReused`, `limitReached`, `launchFailed`, `workerLost`, `upstreamUnavailable`, `callerTokenRejected`, `apiRegisterRefused`, `apiDefinitionUnknown`, `dependencyNotInFolder`, `generatorError`, `uploadMismatch`, `missingUpload`, `queueTimeout`. Clients must accept values added later. The generatorError item is on a generationFailed problem: it holds the generator's own message, with secrets and paths replaced by [redacted], cut to 1,000 characters."
               detail: { type: string }
               column: { type: integer, description: "Docs builds: the 1-based column in `file`, when the tool reports it." }
               rule: { type: string, description: "Docs builds, `checkRule`: the `fern check` rule name." }
@@ -4285,10 +4351,10 @@ components:
                 description: "Docs builds, `secretFound`: the kind of credential. The value itself is never sent."
               dependency:
                 type: object
-                description: "Docs builds, `dependencyUnavailable`: the dependency that could not be fetched."
+                description: "Docs builds, `dependencyUnavailable`: the dependency that could not be fetched. `dependencyNotInFolder`: the content the folder needs from outside it; `kind` is one of the last nine values (`guestSetting` is a `docs.yml` setting a guest build cannot set) and `networkCall` means the Fern CLI called a host the build cannot reach."
                 required: [kind, name, reference]
                 properties:
-                  kind: { type: string, enum: [gitSpec, gitVersionRef, npmPackage, bufModule, remoteRef, gitLibrarySource] }
+                  kind: { type: string, x-extensible-enum: [gitSpec, gitVersionRef, npmPackage, bufModule, remoteRef, gitLibrarySource, gitSource, remoteSpec, bufDependency, npmImport, remoteCodeSrc, globalTheme, frontMatterLanguage, guestSetting, networkCall] }
                   name: { type: string }
                   reference: { type: string, description: "The reference as written in the upload, sanitized." }
                   ref: { type: string }
@@ -4586,10 +4652,10 @@ components:
           type: object
           required: [maxPageSize, maxSdkBuildUploadBytes, operationRetentionDays, artifactRetentionDays]
           properties:
-            maxPageSize: { type: integer }
-            maxSdkBuildUploadBytes: { type: integer }
-            operationRetentionDays: { type: integer }
-            artifactRetentionDays: { type: integer }
+            maxPageSize: { type: integer, description: "The largest `pageSize` a list accepts. A larger one is `400 validationFailed`." }
+            maxSdkBuildUploadBytes: { type: integer, description: "The most bytes `createApiSdkBuild` accepts for `specs` and `sdkConfig` together, counted after a `.tar.gz` is unpacked (25 MiB). It is also the largest JSON body `createApiDocsBuild` accepts. Over it is `413 payloadTooLarge`." }
+            operationRetentionDays: { type: integer, description: "How many days an Ask AI reindex Operation and an SDK build's logs can be read. After that, their reads answer `410 operationExpired`. An Operation's `expiresAt` is its `createdAt` plus this many days. Docs builds also expire after 7 days, under a rule of their own that this field does not set." }
+            artifactRetentionDays: { type: integer, description: "How many days a built SDK zip is kept. For the exact deletion date of one zip, read its `artifact.retentionExpiresAt`. The signed `artifact.url` expires much sooner, at `artifact.expiresAt`." }
         guestSession:
           type: object
           description: "Present for a guest token only. The session's own limits and use, read when you call. A unit is one target build or one docs publish."
@@ -4645,7 +4711,7 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time, description: "Sent for a docs deployment, from its latest step time. Absent for an Ask AI Operation, and when no step has a usable time." }
         completedAt: { type: [string, "null"], format: date-time, description: "Set when the work has finished and the service has an end time for it. Absent while the work runs and for a docs deployment whose step has no end time." }
-        expiresAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: "For an Ask AI reindex: `createdAt` plus `operationRetentionDays` (7 days, see `getLimits`). After it, reads of this Operation answer `410 operationExpired`." }
         requestId: { type: string, description: "The request that started this work. Omitted from the 202 of a replayed create. Absent on work with no stored request ID." }
 
     DocsDeploymentResource:
@@ -4955,6 +5021,18 @@ components:
         dryRun: { type: boolean, default: false, description: "Compile and check, publish nothing: the build ends `checked`. Not with `fromDeploymentId`." }
         instance: { type: string, description: "The `docs.yml` `instances` entry a preview builds, by URL. The first by default. The URL of a site target must be in `instances`." }
 
+    CreateApiDocsBuildArchiveRequest:
+      type: object
+      description: The multipart form of `createApiDocsBuild`.
+      required: [request, archive]
+      properties:
+        request:
+          description: "One JSON part with the options of `CreateApiDocsBuildRequest`: `target`, `dryRun`, `instance`, `source` and `ifLiveDeploymentId`. `files` and `specs` are `400 validationFailed` at `/request/files` and `/request/specs`: the archive holds the files. `fromDeploymentId` is refused the same way at `/request/fromDeploymentId`: a build from a stored deployment has no files, so use the JSON form."
+          $ref: "#/components/schemas/CreateApiDocsBuildRequest"
+        archive:
+          type: string
+          format: binary
+          description: One `.tar.gz` of the folder that holds `fern/`, with paths such as `fern/docs.yml` and `fern/pages/intro.mdx`. Spec files are files of the tree. The limits are those of `files`.
     ApiDocsPage:
       type: object
       required: [items, nextPageToken]
