@@ -1,12 +1,12 @@
 ---
 title: Customization
-description: Customize generated CLIs with overrides, overlays, multi-spec merging, and custom commands.
+description: Customize generated CLIs with overrides, overlays, multi-spec merging, custom commands, and hooks.
 ---
 
 <Markdown src="/products/cli-generator/legacy/snippets/legacy-notice.mdx" current="/learn/cli-generator/get-started/customization" />
 
 
-A generated CLI can be customized at three levels: the OpenAPI spec it's built from, the [configuration](/learn/cli-generator/legacy/get-started/configuration) that combines multiple specs into a single command tree, and code that adds custom commands alongside the spec-derived ones. [OpenAPI extensions](/learn/cli-generator/legacy/get-started/openapi-extensions) control how spec elements map to commands and flags.
+A generated CLI can be customized at three levels: the OpenAPI spec it's built from, the [configuration](/learn/cli-generator/legacy/get-started/configuration) that combines multiple specs into a single command tree, and code that adds custom commands alongside the spec-derived ones or changes what the generated commands do with hooks. [OpenAPI extensions](/learn/cli-generator/legacy/get-started/openapi-extensions) control how spec elements map to commands and flags.
 
 ## Overrides and overlays
 
@@ -58,3 +58,32 @@ Specs under the same namespace that define a resource with the same name merge t
 ## Custom commands
 
 Generated CLIs can include custom commands, written in Rust, alongside the spec-derived ones. Custom commands call your API through a co-generated SDK client that shares the CLI's auth and retries, so they can chain multiple API calls into a single workflow. See [Custom commands](/learn/cli-generator/legacy/get-started/custom-commands).
+
+## Hooks
+
+Hooks change what spec-derived commands do after generation, without editing generated code. Register them in the `register` function in `cli/<binaryName>/custom.rs`, on the same `app` you add custom commands to. Regeneration doesn't overwrite `custom.rs`, so your hooks carry over to each new version of the CLI.
+
+```rust title="cli/plant/custom.rs"
+use fern_cli_sdk::app::CliApp;
+
+pub fn register(app: CliApp) -> CliApp {
+    app.transform_response(&["plants", "list"], |value, _path| async move {
+        // Change the response before the CLI prints it.
+        Ok(value)
+    })
+    .recover_error(&["plants", "**"], |_error, _path| async move {
+        // Return Ok(Some(value)) to print `value` instead of the error,
+        // or Ok(None) to report the error as usual.
+        Ok(None)
+    })
+}
+```
+
+| Hook | What it does |
+| --- | --- |
+| `transform_response(path, hook)` | Changes a command's decoded JSON response before it's formatted and printed. The hook gets the response and the command path, and returns the new response or an error. |
+| `recover_error(path, hook)` | Handles an API error from a command. The hook returns `Ok(Some(value))` to print `value` as a successful response, or `Ok(None)` to pass the error on to the next hook and then to the default error output. |
+
+Each hook takes a path in the command tree. `*` matches one command name and `**` matches any number, so `&["plants", "**"]` applies to every command under `plants`. When the CLI starts, it checks every path against the command tree and fails if a path matches no command, so a hook for a command that was renamed or removed in your spec doesn't go unnoticed.
+
+Hooks apply only to spec-derived commands. Custom commands control their own output.
