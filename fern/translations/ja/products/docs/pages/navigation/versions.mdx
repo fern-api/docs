@@ -1,0 +1,264 @@
+---
+title: バージョン
+subtitle: 複数のドキュメントバージョン用にドロップダウンのバージョンセレクターを追加します
+description: Fern でバージョン管理されたドキュメントを設定する方法を説明します。バージョンドロップダウン、バージョンごとのナビゲーション、バージョン間でのコンテンツ共有について記載しています。
+---
+
+
+バージョンを使用すると、同じコンテンツの複数のリリースを切り替えるためのドロップダウンをドキュメントに追加できます。各バージョンには、独自のタブ、セクション、ページ、API リファレンスを含めることができ、バージョン間でコンテンツを共有することもできます。
+
+<Frame>
+![利用可能なバージョンのドロップダウン](assets/versions.png)
+</Frame>
+
+<Note>
+  1 つのページ内でバージョン固有のコンテンツを表示する場合は、[`<Versions>` コンポーネント](/learn/docs/writing-content/components/versions)を使用してください。サイト全体のバージョン管理と `<Versions>` コンポーネントは、それぞれ単独でも、組み合わせても使用できます。
+</Note>
+
+
+## ドキュメントにバージョンを追加する
+
+<Steps toc={true}>
+<Step title="バージョンを定義する">
+
+`fern` フォルダー内に `versions` フォルダーを作成します。各バージョンの内容を指定するには、`versions` フォルダーに `.yml` ファイルを追加し、そのバージョンのナビゲーション構造を定義します。該当する場合は、`navigation` プロパティと `tabs` プロパティを必ず含めてください。
+
+<CodeBlock>
+```bash {7-11}
+fern/
+  ├─ fern.config.json
+  ├─ openapi.yml
+  ├─ docs.yml
+  ├─ pages/
+    ├─ ...
+  └─ versions/
+    ├─ latest/pages/...
+    ├─ latest.yml
+    ├─ v2/pages/...
+    └─ v2.yml
+```
+</CodeBlock>
+
+バージョン固有の `yml` ファイル:
+
+<Markdown src="/products/docs/snippets/version-specific-yml-files.mdx" />
+
+<Note>[バージョン管理されたプロダクトとされていないプロダクトを複数持つ](/learn/docs/configuration/products)ことも可能です。</Note>
+</Step>
+<Step title="バージョン設定を追加する">
+
+最上位の `docs.yml` で、`versions` リストに項目を追加し、`display-name` と `path` を指定してバージョンを定義します。
+
+<CodeBlock title="docs.yml">
+```yaml
+versions: 
+  - display-name: Latest          # shown in the dropdown
+    path: ./versions/latest.yml   # relative path to the version file
+  - display-name: V2
+    path: ./versions/v2.yml
+```
+</CodeBlock>
+
+`path` は、作業ツリー内のバージョンファイルを指します。コンテンツが git の[ブランチ、タグ、またはコミット](#git-ref-からバージョンをビルドする)にあるバージョンでは、代わりに `ref` を指定できます。
+
+<Markdown src="/products/docs/snippets/default-version.mdx" />
+
+</Step>
+<Step title="提供状況を示す">
+
+<Markdown src="/products/docs/snippets/version-availability.mdx" />
+
+<CodeBlock title="docs.yml">
+```yaml {4}
+versions: 
+  - display-name: Latest          
+    path: ./versions/latest.yml   
+    availability: beta
+  - display-name: v2
+    path: ./versions/v2.yml
+    availability: stable
+```
+</CodeBlock>
+
+</Step>
+<Step title="docs.yml から不要なナビゲーションを削除する">
+
+`docs.yml` ファイルに `navigation` フィールドまたは `tabs` フィールドが含まれている場合は、必ず削除してください。これらのフィールドは、バージョン固有の `.yml` ファイルに記述するようになります。
+</Step>
+</Steps>
+
+## バージョンの動作をカスタマイズする
+
+これらのオプション設定を使用すると、各バージョンのコンテンツの取得元、URL でのバージョンの表示方法、アクセスできるユーザーを制御できます。
+
+<AccordionGroup>
+<Accordion title="git ref からバージョンをビルドする" toc={true}>
+
+作業ツリー内の `path` の代わりに、バージョンエントリでは git のブランチ、タグ、コミット SHA である `ref` を指定できます。公開時に、Fern は ref をコミットに解決し、そのコミットでリポジトリをチェックアウトして、そこからそのバージョンのページ、ナビゲーション、アセット、API リファレンスをビルドします。このとき、現在のブランチのテーマ、シェル、`versions` メタデータと組み合わされます。
+
+<CodeBlock title="docs.yml">
+```yaml {5,8}
+versions:
+  - display-name: Latest
+    path: ./versions/latest.yml   # built from the working tree
+  - display-name: v2
+    ref: release/v2               # built from the branch release/v2
+  - display-name: v1
+    ref: v1.0.0                   # built from the tag v1.0.0
+    availability: deprecated
+```
+</CodeBlock>
+
+バージョンエントリでは `ref` か `path` のどちらか一方のみを設定します。両方を設定することはできず、両方を設定したエントリは `fern check` により設定エラーとして報告されます。
+
+過去のリリースなど、コンテンツの更新が行われなくなったドキュメントのバージョンには `ref` を使用してください。積極的にメンテナンスされているバージョンは、作業ツリー内の `path` で管理してください。`fern docs dev` は作業ツリーのバージョンのみをプレビューするため、ref ベースのコンテンツはローカルでプレビューや編集ができません。変更するには、ref にコミットする(または新しいタグを作成する)うえで、再公開する必要があります。
+
+タグとコミット SHA は不変であるため、公開されたバージョンはバイト単位で安定した状態に保たれます。ブランチ ref は、公開時にリモートブランチが指しているコミットに解決されるため、再公開すると公開済みのコンテンツが変わる可能性があります。
+
+ref 自体の `docs.yml` がバージョン管理されている場合、Fern はそのデフォルトバージョンをビルドし、残りは無視します。そうでない場合は、ref の最上位の `navigation` をビルドします。ref ベースのバージョンを公開するには、git、リモートへのアクセス、およびその ref の同じパスにある `fern` フォルダーが必要です。[ライブラリリファレンス](/learn/docs/api-references/library-reference)セクションは、生成された MDX がその ref に存在しない場合、警告とともにスキップされるため、ライブラリが追加される前のバージョンでも公開できます。
+
+</Accordion>
+<Accordion title="デフォルトバージョンを設定する" toc={true}>
+
+デフォルトバージョンは、バージョンなしの URL で提供され、正規 URL、サイトマップ、検索、`llms.txt` に使用されます。設定を行わない場合、`versions` リストの最初のバージョンがデフォルトになります。別のバージョンをデフォルトにするには、そのバージョンに `default: true` を設定します。この場合、リストの順序はバージョンドロップダウンの並び順にのみ影響するため、プレビュー版を先頭に置きつつ、安定版がバージョンなしの URL を維持できます。
+
+<CodeBlock title="docs.yml">
+```yaml {6}
+versions:
+  - display-name: Develop
+    ref: develop
+    availability: beta
+  - display-name: v3
+    default: true
+    path: ./versions/v3.yml
+  - display-name: v2
+    path: ./versions/v2.yml
+```
+</CodeBlock>
+
+デフォルトバージョンには、`path` または [`ref`](#git-ref-からバージョンをビルドする) のいずれも使用できます。`versions` リスト内で `default: true` を設定できるバージョンは 1 つだけで、デフォルトバージョンを[非表示](#ナビゲーションからバージョンを非表示にする)にすることはできません。`fern check`、`fern docs dev`、および公開のいずれにおいても、どちらの場合も設定エラーとして報告されます。このフラグは、[プロダクトのバージョン](/learn/docs/configuration/products#add-versioning-to-your-products)でも同様に動作します。
+
+</Accordion>
+<Accordion title="バージョンのスラッグを変更する" toc={true}>
+
+デフォルトでは、Fern は `display-name` を小文字に変換し、スペースをハイフンに置き換えて URL スラッグを生成します。たとえば、`display-name: v3 (Deprecated)` のバージョンは、URL パスでスラッグ `v-3-deprecated` になります。
+
+バージョンの URL スラッグをカスタマイズするには、`slug` プロパティを使用します。
+
+<CodeBlock title="docs.yml">
+```yaml {7,11}
+versions:
+  - display-name: v4 (Latest)
+    path: ./versions/latest.yml
+    availability: stable
+  - display-name: v3 (Deprecated)
+    path: ./versions/v3.yml
+    slug: v3
+    availability: deprecated
+  - display-name: v2
+    path: ./versions/v2.yml
+    slug: v2
+    availability: deprecated
+```
+</CodeBlock>
+
+この例では、`slug: v3` を設定すると、`/docs/v3/getting-started` のような URL になります。
+
+</Accordion>
+<Accordion title="インスタンスのオーディエンスを追加する" toc={true}>
+
+バージョンにオーディエンスをタグ付けすることで、各[ドキュメントインスタンス](/learn/docs/configuration/site-level-settings#instances-configuration)に表示するバージョンを制御できます。これにより、ユーザーグループ(例: 社内開発者、ベータテスター、一般の顧客)ごとに個別のサイトを作成できます。
+
+コンテンツはオーディエンスタグに基づいてフィルタリングされます。
+
+- **一致**: インスタンスのオーディエンスに一致するオーディエンスを持つコンテンツが含まれます
+- **不一致**: 一致しないオーディエンスを持つコンテンツは除外されます
+- **オーディエンスなし**: オーディエンスタグのないコンテンツは、デフォルトで含まれます
+
+`docs.yml` でインスタンスとバージョンのオーディエンスを定義します。
+
+<CodeBlock title="docs.yml">
+
+```yaml maxLines=10
+instances:
+  - url: internal.docs.buildwithfern.com
+    audiences:
+      - internal # Only shows content tagged with 'internal'
+  - url: public.docs.buildwithfern.com
+    audiences:
+      - public # Only shows content tagged with 'public'
+versions:
+  - display-name: v3
+    path: ./versions/v3.yml
+    audiences:
+      - public # This version only appears on the public instance
+  - display-name: v2 (Internal)
+    path: ./versions/v2.yml
+    audiences:
+      - internal # This version only appears on the internal instance
+```
+</CodeBlock>
+
+</Accordion>
+<Accordion title="ナビゲーションからバージョンを非表示にする" toc={true}>
+
+`hidden: true` を設定すると、特定のバージョンをナビゲーション、検索、インデックスから非表示にしつつ、URL を直接指定すればアクセスできる状態を維持できます。これは、以前のバージョンを非推奨にする場合や、社内専用のバージョンを完全に削除せずに維持する場合に便利です。
+
+<CodeBlock title="docs.yml">
+```yaml {8}
+versions:
+  - display-name: v3
+    path: ./versions/v3.yml
+  - display-name: v2
+    path: ./versions/v2.yml
+  - display-name: v1 (Legacy)
+    path: ./versions/v1.yml
+    hidden: true
+```
+</CodeBlock>
+
+<Info>[デフォルトバージョン](#デフォルトバージョンを設定する)は非表示にできません。</Info>
+
+</Accordion>
+<Accordion title="コンテンツを条件付きで表示する">
+現在のバージョンに基づいてページ内のコンテンツを条件付きで表示するには、[`<If>` コンポーネント](/learn/docs/writing-content/components/if#by-version)を使用します。このコンポーネントは、表示名、スラッグ、または ID によってバージョンを照合します。
+
+```jsx Markdown
+<If versions={["v2"]}>
+  This content only appears in version v2.
+</If>
+```
+</Accordion>
+<Accordion title="バージョンで検索を絞り込む" toc={true}>
+検索結果は、`docs.yml` の `settings.search` オブジェクトを通じて、[閲覧中のバージョンに絞り込む](/learn/docs/customization/search#scope-search-by-product-or-version)ことができます。ランキングで優先表示するか、デフォルトでフィルタリングするかを選べます。
+</Accordion>
+</AccordionGroup>
+
+## バージョンのスタイルをカスタマイズする
+
+カスタム CSS を使用して、バージョンセレクターのスタイルをブランドに合わせることができます。
+
+<AccordionGroup>
+<Accordion title="セレクターのスタイル" toc={true}>
+
+`fern-version-selector` CSS クラスを対象にすることで、バージョンセレクターの外観を直接カスタマイズできます。
+
+<Markdown src="/products/docs/snippets/common-selector-styling.mdx" />
+
+```css
+.fern-version-selector {
+  transform: translateY(1px);
+  border-radius: 1000px;
+  border: 1px solid var(--border);
+}
+```
+</Accordion>
+<Accordion title="ドロップダウンのスタイル" toc={true}>
+
+バージョンセレクターのドロップダウンメニューは、`fern-version-selector-radio-group` CSS クラスを使用してカスタマイズできます。
+
+  <Frame>
+    <img src="assets/webflow-version-selector.avif" alt="スタイルを適用したバージョンセレクターの例" />
+  </Frame>
+</Accordion>
+</AccordionGroup>

@@ -1,0 +1,54 @@
+---
+title: SEO と GEO の概要
+description: Fern に組み込まれた検索エンジン最適化（SEO）と生成エンジン最適化（GEO）の機能を理解し、ドキュメントのリーチと発見性を最大化します。
+---
+
+
+Fern は、従来の検索エンジンと AI を活用したツールの両方に向けて、ドキュメントをすぐに使える状態で最適化します。SEO は Google や Bing などの検索エンジンでページが上位に表示されるようにし、GEO（Generative Engine Optimization）は ChatGPT、Claude、Cursor などの AI ツールがコンテンツを効率的に取り込み、参照できるようにします。
+
+## Fern が自動的に処理する内容
+
+設定を一切行わなくても、Fern はインデックス可能なすべてのページに対して、メタタグ、ソーシャルプレビュー、canonical URL、[JSON-LD 構造化データ](/learn/docs/seo/setting-seo-metadata#structured-data-json-ld)、クリーンなスラッグ、および [`llms.txt`](/learn/docs/ai-features/llms-txt) による AI 向けに最適化されたコンテンツを生成します。
+
+また、Fern はドキュメントサイト用に、[Google のサイトマップのベストプラクティス](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)に沿った `sitemap.xml` も生成します。複数の[プロファイル](/learn/docs/configuration/profiles)エディションで公開されたページには、エディションごとに 1 つのエントリが作成されます。各ページのエントリには `<lastmod>` タイムスタンプが含まれ、ページのコンテンツが実際に変更された場合にのみ更新されます。空白や大文字小文字といった軽微な書式の違いは無視されます。これらのタイムスタンプは読者には表示されず、検索エンジンが最近更新されたページを優先的にクロールするためだけに使用されます。
+
+<Info>
+  サイトマップのタイムスタンプは、読者向けにページフッターへ日付を表示する [`last-updated` フロントマターフィールド](/learn/docs/configuration/page-level-settings#last-updated)とは別のものです。
+</Info>
+
+サイトのルートには、すべてのクローラーを許可し、`sitemap.xml` を指し示すデフォルトの `robots.txt` が配信されます。特定の AI クローラーの許可や拒否、機密性の高いセクションの制限、Cloudflare Content Signals Policy によるトレーニングや検索に関する設定を行いたい場合は、代わりに[カスタム `robots.txt` を配信](/learn/docs/seo/robots-txt)してください。
+
+<llms-only>
+### Sitemap implementation details
+
+Fern tracks content changes using two internal tables: one for URL slugs and one for markdown source files. Multiple source files (e.g., changelog entries) can map to a single slug.
+
+On each publish, the system:
+1. Resolves each page to its URL slug from the navigation tree.
+2. Computes a SHA-256 hash of each page's normalized markdown content.
+3. Compares hashes against stored values — only changed or new pages are upserted, and stale entries are cleaned up.
+4. Changelog entries map to their parent changelog page's slug since they render on a single page with hash fragments.
+
+Normalization strips whitespace, copyright symbols, and capitalization before hashing to avoid false-positive change detection from trivial formatting differences.
+
+The sitemap route fetches stored slug data, builds a URL-to-timestamp lookup, and adds the timestamp to each sitemap XML entry. If no data exists for a domain yet, the sitemap omits timestamps gracefully rather than failing.
+</llms-only>
+
+## SEO のカスタマイズ
+
+より細かく制御したい場合は、次の項目を設定できます。
+
+<CardGroup cols={2}>
+  <Card title="SEO メタデータ" icon="/assets/icons/list-filter.svg" href="/learn/docs/seo/setting-seo-metadata">
+    検索エンジン向けのタイトル、説明、ソーシャルプレビューを設定します
+  </Card>
+  <Card title="スラッグ" icon="/assets/icons/link.svg" href="/learn/docs/seo/configuring-slugs">
+    クリーンで分かりやすいページアドレスになるよう、URL パスをカスタマイズします
+  </Card>
+  <Card title="リダイレクト" icon="/assets/icons/arrow-right-left.svg" href="/learn/docs/seo/redirects">
+    ページを移動する際に SEO の評価を維持するため、リダイレクトを設定します
+  </Card>
+  <Card title="カスタム robots.txt" icon="/assets/icons/bot.svg" href="/learn/docs/seo/robots-txt">
+    カスタムの `robots.txt` を配信して、検索エンジンや AI クローラーがコンテンツにアクセスする方法を制御します
+  </Card>
+</CardGroup>

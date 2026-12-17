@@ -1,0 +1,164 @@
+## 3.3.0
+**`(break):`** The SDK and test project are now laid out under `src/`; update build scripts that expect the SDK at the repository root. The test project and its assembly are renamed from `<Sdk>.Tests` to `<Sdk>.Test`.
+
+**`(break):`** In multi-spec SDKs, per-status exceptions now live in their spec's own namespace (e.g. `<Sdk>.<Spec>.ForbiddenError`) instead of one flat set at the root. Single-spec SDKs are unchanged.
+
+**`(break):`** An error status that any endpoint serves with no body, or with a body that is not a single named model, now exposes an untyped `object` body on all of its exceptions.
+
+**`(break):`** A `components.schemas` entry whose key collides with a `components.responses` entry now keeps that key as its type name; only the response component's inline body is renamed after its path.
+
+**`(break):`** SDKs no longer include a `documentation/` folder, and the README no longer includes service and model reference sections.
+
+**`(break):`** SDKs no longer send a generator-specific `User-Agent` header; requests carry the default `User-Agent` supplied by `HttpClientHandler`.
+
+**`(break):`** The README now uses the `<Name> C# Library` layout with the Built with Fern and NuGet badges and Installation, Usage, Exception Handling, Pagination, Advanced and Contributing sections. Every snippet uses the client surface, and `docs.readme` (`apiName`, `introduction`, `apiReferenceLink`, `customSections`, `defaultEndpoint`, `disabledSections`) is honored.
+
+**`(break):`** REST SDKs with multiple environments now select the API host with `ClientOptions.Environment` instead of `BaseUrl`; update direct assignments on `ClientOptions` to use `Environment`.
+
+**`(feat):`** Generated release workflows can read the NuGet API key from a custom secret name via `output.publish.apiKeyEnvironmentVariable` (default `NUGET_API_KEY`).
+
+**`(feat):`** Generated release workflows now support OIDC-based NuGet trusted publishing, exchanging the workflow's OIDC token for a short-lived API key instead of a long-lived secret.
+
+**`(feat):`** The `output-path` generator config is now honored to customize the SDK library and test project paths; repeated separators and backslashes are folded, and an unusable path (absolute, escaping the output root via `..`, or not a string) falls back to the default.
+
+**`(feat):`** SDKs now include a `<Sdk>.slnx` solution file, so `dotnet build` and `dotnet test` work from the repository root. Setting `sln-format: sln` also emits a legacy `<Sdk>.sln` for tooling older than the .NET 9.0.200 SDK.
+
+**`(feat):`** Mock-server tests are now enabled by default when neither `unitTests` nor `wireTests` is configured; `enable-wire-tests: false` still turns them off.
+
+**`(feat):`** Combined OpenAPI + AsyncAPI SDKs now get one environment URL per WebSocket host declared in the AsyncAPI specs, alongside the REST base URL.
+
+**`(feat):`** Configuration environments with a single named URL are now treated as multi-URL environments.
+
+**`(feat):`** Enum components declared in multiple specs now carry the union of their values instead of only the first spec's values.
+
+**`(feat):`** Webhook signature verification helpers are now generated when the API declares a signing scheme, providing a `WebhooksHelper.VerifySignature()` method for incoming webhook requests.
+
+**`(feat):`** Success responses that declare multiple media types now consistently select one media type by importer priority instead of generating multiple variants.
+
+**`(feat):`** WebSocket channels now have `Send(string)` and `Send(byte[])` methods for sending raw text and binary frames (the `byte[]` overload is skipped where a message type already uses that signature).
+
+**`(feat):`** WebSocket channels now expose a `RawMessage` event that fires for every received text frame before parsing.
+
+**`(feat):`** WebSocket channel options now support `ConnectTimeout`, `KeepAliveInterval`, `KeepAliveTimeout` and `LoggerFactory`.
+
+**`(feat):`** WebSocket channel options now accept `AdditionalHeaders` and `AdditionalQueryParameters` to customize each handshake.
+
+**`(feat):`** WebSocket channels for operation-less declarations that specify handshake parameters now instantiate a client automatically.
+
+**`(feat):`** Query-located API keys are now sent in the WebSocket handshake URL instead of as a header.
+
+**`(feat):`** WebSocket channels now support environment selection via `ClientOptions.Environment` when multiple environments are configured, with a nested `Environments` class and `Environment` option.
+
+**`(feat):`** WebSocket handshakes now send OAuth client credentials and OpenID Connect bearer tokens from the root client's token manager, as REST endpoints do.
+
+**`(feat):`** WebSocket channels can now be generated from AsyncAPI specs with `allOf` payloads.
+
+**`(feat):`** API key header schemes now support `x-fern-header` metadata: custom option names (`x-fern-header.name`), environment variable fallbacks (`x-fern-header.env`) and bearer-token configuration (`x-bearer-format`).
+
+**`(feat):`** WebSocket frame dispatching now uses discriminator literals and required properties to select the most specific matching event, rather than declaration order.
+
+**`(fix):`** An `allOf` schema now keeps its own `x-fern-type-name`, so titled `allOf` components keep their authored names.
+
+**`(fix):`** The generated release workflow now installs .NET 8 instead of the out-of-support .NET 6.
+
+**`(fix):`** The generated test workflow now requires at least the expected number of tests rather than an exact count, so tests you add no longer fail the build.
+
+**`(fix):`** The README's Raw Response snippet now uses a non-paginated call, so it compiles when the default endpoint paginates.
+
+**`(fix):`** A header value containing CR or LF is now rejected with `ArgumentException` instead of being sent.
+
+**`(fix):`** Content headers such as `Content-Encoding`, `Content-Type` and `Content-Disposition` are now set on the request content instead of throwing `InvalidOperationException: Misused header name`; values rejected by the .NET parser no longer throw `FormatException`, and explicitly set content headers replace their defaults instead of being duplicated.
+
+**`(fix):`** Request-only client-level headers such as `Authorization` no longer throw "Misused header name" on REST requests with a body.
+
+**`(fix):`** Model references in generated test code are now qualified with `global::`, so models that share a name with a request wrapper or a BCL type no longer break compilation.
+
+**`(fix):`** The root namespace now derives from the configured `namespace` instead of `package-id`.
+
+**`(fix):`** An unset `namespace` now defaults to the organization and API name (prefixed with `_` when it would start with a digit). The NuGet `PackageId` follows it unless `package-id` is set, and the root client, exception and environment names use it as their prefix unless `client-class-name` is set.
+
+**`(fix):`** Spec and override YAML files with duplicate top-level keys now parse, with the last key winning.
+
+**`(fix):`** Discriminated SSE unions whose variants contain only SSE envelope fields (`event`, `data`, `id`, `retry`) now infer a discriminator without `x-fern-discriminator-context: protocol`.
+
+**`(fix):`** A placeholder server (`https://api.example.com`) is no longer added when another spec provides real servers.
+
+**`(fix):`** Undiscriminated `oneOf` unions where several branches resolve to the same literal value now export one type instead of duplicates.
+
+**`(fix):`** APIs using the `group-multi-api-environments` setting now get separate environment URLs for each API group.
+
+**`(fix):`** AsyncAPI components resolved through a property reference are now generated as components rather than nested models.
+
+**`(fix):`** A one-member `anyOf` now collapses to its single member even when a discriminator is declared.
+
+**`(fix):`** Environment URLs now strip trailing slashes.
+
+**`(fix):`** Transport headers (`User-Agent`, `Content-Length`, `Content-Type`, `X-Forwarded-For`, `Cookie`, `Origin`, `Content-Disposition`) are no longer generated as request parameters.
+
+**`(fix):`** In multi-spec SDKs, version headers are now kept when the main spec is not the first source.
+
+**`(fix):`** A property whose `$ref` points into another schema (`#/components/schemas/X/properties/Y`) is now named from the referencing property instead of the pointer path.
+
+**`(fix):`** Properties reached through a `oneOf` nested in an `allOf` are now marked optional, following the `preserve-one-of-in-all-of` setting.
+
+**`(fix):`** An untitled inline object in an AsyncAPI payload is now named from its ancestors (e.g. `SessionStartedPayloadConfig`) instead of its property key alone (`Config`), which collided with the SDK's `Config` namespace and broke the build.
+
+**`(fix):`** SDKs can now be generated from specs with recursive schema definitions (previously a stack overflow).
+
+**`(fix):`** Multi-source SDKs now detect OAuth security requirements declared at the method level, so token management is generated.
+
+**`(fix):`** Retries now apply by default only to idempotent methods (`GET`, `PUT`, `DELETE`, `HEAD`, `OPTIONS`); `POST` and `PATCH` are retried only when an idempotency key is supplied.
+
+**`(fix):`** Models with `additionalProperties: true` now have a writable `AdditionalProperties` bag with value equality, so unknown properties set by the caller are sent on requests.
+
+**`(fix):`** A response body that cannot be deserialized now raises `<Sdk>ApiException` with the status code, raw body, `RawResponse` and original `JsonException`, instead of a raw `JsonException` or bare `System.Exception`.
+
+**`(fix):`** A streamed event that cannot be deserialized now raises `<Sdk>Exception` with the original `JsonException` as its inner exception.
+
+**`(fix):`** The WebSocket receive loop now continues when a subscriber throws, reporting the error on `ExceptionOccurred` instead of dropping the connection.
+
+**`(fix):`** WebSocket `CloseAsync` and `DisposeAsync` no longer throw when the server has already closed the socket.
+
+**`(fix):`** WebSocket sends queued during a reconnection attempt are now delivered once the connection succeeds.
+
+**`(fix):`** WebSocket handshake headers are now resolved on every reconnect instead of only on the initial connection.
+
+**`(fix):`** SDKs with a model named `Type` now compile.
+
+**`(fix):`** Root clients with a templated OAuth URL can now be constructed instead of throwing on unresolved server variables.
+
+**`(fix):`** Bearer-token authentication now works when the API also declares an OAuth token endpoint.
+
+**`(fix):`** In multi-spec SDKs, models from channel payloads are now placed under their spec namespace to avoid type ambiguity.
+
+**`(fix):`** Services with `OneOf` parameters can now receive named-union request properties.
+
+**`(fix):`** Grouped inline request parameters now use group-first naming when `idiomatic-request-names` is disabled.
+
+**`(fix):`** SDKs now import only namespaces that are declared, fixing compile errors from phantom imports.
+
+**`(fix):`** A query parameter whose value is `null` is now omitted instead of being sent as the string `null`.
+
+**`(fix):`** Spec-required collections now default to an empty collection instead of throwing a `JsonException` when the server omits the array.
+
+**`(fix):`** Methods on a grouped client no longer repeat the group name (e.g. `Users.UsersListAsync` is now `Users.ListAsync`), including in multi-spec SDKs.
+
+**`(fix):`** JSON request bodies are now sent as `application/json` instead of `application/json; charset=utf-8`; a spec-declared charset is kept, and bodies rewritten for `RequestOptions.AdditionalBodyProperties` keep their declared encoding.
+
+**`(fix):`** `readOnly` properties are now annotated `[JsonAccess(JsonAccessType.ReadOnly)]` and `writeOnly` ones `[JsonAccess(JsonAccessType.WriteOnly)]`, and the attribute is honored at runtime, so a server-assigned field read from a response is no longer sent back on the next request.
+
+**`(fix):`** SDKs with a union request body named the same as its wrapper class now compile.
+
+**`(fix):`** A streaming response whose item schema is an untyped `type: string` now yields each `data:` payload as raw text instead of JSON-decoding it.
+
+**`(fix):`** Stream framing (SSE vs newline-delimited JSON) now comes from `x-fern-streaming.format`, falling back to the response media type, so `text/event-stream; charset=utf-8` responses are no longer read as plain line streams.
+
+**`(fix):`** OAuth-secured WebSocket connections now resolve `Authorization` in order: per-connect header, static credential (bearer, then basic), minted token, client-level default; header names compare case-insensitively.
+
+**`(fix):`** OAuth-secured WebSocket connections now throw `InvalidOperationException` before the token exchange when client credentials are missing or empty.
+
+**`(fix):`** Empty static access tokens are now treated as missing on OAuth WebSocket handshakes.
+
+**`(fix):`** Client-level default headers now reach OAuth WebSocket handshakes beneath any static credentials.
+
+**`(fix):`** Property declarations now end with a newline, keeping doc comments and attributes on separate lines.

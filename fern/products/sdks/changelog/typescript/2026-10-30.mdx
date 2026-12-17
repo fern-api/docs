@@ -1,0 +1,84 @@
+## 4.11.0
+**`(feat):`** Generated SDKs now produce a `placeholders-snippets.json` alongside `snippets.json`, with simple values wrapped in placeholders such as `{{path.id=2}}` for documentation "Try it" panels.
+
+**`(feat):`** `placeholders-snippets.json` now marks optional arguments, query parameters, headers and nested optional objects (including deprecated fields) as removable sections, and offers client credentials and global API keys as optional sections.
+
+**`(feat):`** Each channel's `ConnectArgs` and `ReconnectingWebSocket.Options` now accept `shouldReconnect?: (event: CloseEvent) => boolean` to override the reconnect policy. It is consulted when the server closes the connection (including after an error on an open socket) and defaults to reconnecting on any close code other than 1000; returning `false` (or throwing) ends the connection.
+
+**`(feat):`** Each resource now has an `exports.ts` (its client, then its nested resources) that the `package.json` subpath exports point to, and `./serialization` is exported when the serialization layer is on.
+
+**`(feat):`** AsyncAPI channels on an `mqtt`, `mqtts` or `secure-mqtt` server now generate an MQTT client: `connect()` returns a `<Channel>Socket` that publishes (`send…` methods with typed payloads, `qos`/`retain` defaulted from the operation's `mqtt` binding), subscribes to the channel topic on every (re)connect, and decodes received messages (JSON, text or binary), with `on`/`off` for `open`, `message`, `close`, `error` and `reconnect`.
+
+**`(feat):`** MQTT topic parameters are `connect()` arguments, and `+`/`#` can be passed to listen on a wildcard (publishing to one throws). Credentials go in the CONNECT packet (API key as user name, bearer token as password), and the server binding supplies defaults for `clientId`, `cleanSession`, `keepAlive` and the last will. The broker URL is `brokerUrl`, else the client's `baseUrl`/`environment`, else the spec's server; an MQTT-only document lists its broker as the environment.
+
+**`(feat):`** SDKs with an MQTT client now declare `mqtt` (`^5.16.1`) in `package.json` `dependencies`.
+
+**`(feat):`** MQTT sockets now document in their JSDoc that the user name and password are sent in clear text over `mqtt://` or `ws://`, and recommend `mqtts://` or `wss://`.
+
+**`(feat):`** READMEs of SDKs with an MQTT channel now have an MQTT section (connect, subscribe, publish, wildcard topics, reconnect and the clear-text credential warning); `docs.readme.disabledSections: [mqtt]` removes it.
+
+**`(feat):`** Snippets now use values from the spec's request example for path, query and header parameters, enums, object-like parameters and request bodies.
+
+**`(feat):`** Method snippets (`snippets.json` and the shipped `examples/` file) now build the client from its options in one line, followed by a single `await client.<resource>.<method>({...})` call, with no async wrapper, per-model `const` declarations or `console.log`. WebSocket, GraphQL and raw-response methods keep the previous layout.
+
+**`(feat):`** Method snippets now build the client with a `token` when the method's only auth is an OAuth flow the SDK cannot run itself (implicit or authorization code).
+
+**`(feat):`** The generated `package.json` now sets `"type": "commonjs"`, includes `reference.md` and `LICENSE` in `files`, and has a `browser` map that stubs `fs`, `os`, `path`, `stream` and `crypto` (a configured `browser` map adds to these). Previously `browser` was the string `./dist/index.js`, which pointed bundlers at the CommonJS build.
+
+**`(feat):`** Without `esmOnly`, SDKs are now built with two `tsc` projects (`tsconfig.cjs.json` and `tsconfig.esm.json`, plus `scripts/rename-to-esm-files.js`) that emit `dist/cjs` and `dist/esm`, instead of a single tsup bundle in `dist/`. `main`, `module`, `types` and every `exports` entry point there, `build` runs `build:cjs` and `build:esm`, and `tsup` and `tsconfig.types.json` are no longer generated. Code that deep-imports `dist/index.*` or relies on a single bundle must switch to the `exports` map.
+
+**`(feat):`** When the REST and AsyncAPI specs both define a schema with the same name, the later (AsyncAPI) definition now replaces the earlier one everywhere, including REST responses that reference that name.
+
+**`(feat):`** README prose is updated: two-space table-of-contents indentation, a full Retries section (`legacy`/`recommended` status codes), the Logging level list and custom logger examples, the `fetcher` option in the Custom Fetcher snippet, a client-level Additional Headers example, and `queryParams` described as a working request option.
+
+**`(feat):`** WebSocket socket handles now have `off(event, callback)`, which detaches the callback currently registered for that event, and `ReconnectingWebSocket.waitForOpen()` now resolves `void`; the socket's own `waitForOpen()` still resolves the underlying socket.
+
+**`(feat):`** The `recommended` retry status-code profile (`retryStatusCodes: recommended`) is now honored: the default retry config retries 408, 429, 502, 503 and 504 instead of 408, 429 and every 5xx. An explicit code list still takes precedence, and `legacy` or no profile is unchanged.
+
+**`(feat):`** Inline type naming changed: a multipart body's enums and unions are scoped to the request, a union nested in a titled union takes the parent's path, a map response's value type is named `…ResponseValue` per resource, a discriminated member from a versioned value fuses its digits (e.g., `Model31` instead of `Model3_1`), and REST and AsyncAPI inline enums with the same title no longer merge. Imports of the previous names must be updated.
+
+**`(feat):`** With the serialization layer, a `<Channel>SocketResponse` serializer (an undiscriminated union of the channel's received messages) is now generated for each WebSocket channel.
+
+**`(feat):`** An `anyOf` whose members are maps (`additionalProperties` without `properties`) now stays a union of those maps instead of being merged into one empty object; anonymous property fragments still merge.
+
+**`(feat):`** A `format: binary` property on a model that is not the body of any operation is now typed as `string` (type, serde schema and `Raw`); models used as operation bodies keep `core.file.Uploadable`.
+
+**`(feat):`** Schemas reachable only from `x-fern-ignore` operations are now generated as plain `api/types` types instead of being dropped; the ignored operation still gets no client method or request wrapper.
+
+**`(feat):`** With `title-as-schema-name: false`, members of a union whose inline objects share a `title` are now named by the property unique to each instead of being numbered (`…1`, `…2`). Imports of the numbered names must be updated.
+
+**`(feat):`** A discriminated union mapping target that is itself a `oneOf`/`anyOf` of objects is now merged into one member whose properties are optional unless every variant requires them.
+
+**`(feat):`** With the serialization layer, serializers whose name is shared by two resources are now also exported under their resource namespace (e.g., `serialization.users.ListResponseValue`); previously only one was reachable from the package.
+
+**`(feat):`** An error's `requestId` now reads `X-Request-Id`, or else the first response header whose name ends in `request-id`/`request_id` (any case), instead of only `x-request-id`.
+
+**`(feat):`** README examples now use the first POST method (else the first method) for the Usage snippet and every section that names a method, and the Request and Response Types example names the first method that takes an inlined request wrapper.
+
+**`(feat):`** Generated unit tests now sample a file property of a non-body model as a string, a date-time union member as its ISO string, and a required self-reference through a union as its first non-recursive member, and assert date-time query parameters as the ISO string the client sends.
+
+**`(feat):`** A discriminated union member whose discriminant value starts with an underscore is now named without it (e.g., `.Other` for `_other`, not `._Other`).
+
+**`(feat):`** A method's positional path arguments now follow the order of the `{placeholders}` in the endpoint path instead of the spec's declared parameter order; callers written against the old order must swap the path values.
+
+**`(feat):`** An optional request body whose schema has only optional properties and is used by a single operation now defaults to `= {}`, so it can be omitted. A body shared by several operations stays `request?:`.
+
+**`(feat):`** An omitted optional request body is no longer run through the request schema; previously the call threw `JsonError: request: Expected object. Received undefined`.
+
+**`(feat):`** A required `anyOf: [$ref, null]` property now keeps its nullability when another schema already uses the same `$ref` as non-null; with `respect-nullable-schemas: false` it collapses to an optional field, so a wire `null` parses to `undefined`.
+
+**`(feat):`** An optional request body written as `anyOf: [$ref, null]` is now kept as its own type under `api/types` and taken as `request?: Body`, instead of being inlined into a request wrapper.
+
+**`(feat):`** With the serialization layer, a `Raw` record is now declared as `Record<string, T>` with the raw value type (`T | null | undefined` for nullable values), and untyped values as `unknown` instead of `any`.
+
+**`(feat):`** A component schema marked `x-fern-ignore` is now skipped: it gets no type, and properties or discriminated union members that reference it are typed `unknown`. An untyped member no longer turns its union into a flat union.
+
+**`(fix):`** Method snippets now include a sample model in array request bodies instead of leaving them empty.
+
+**`(fix):`** The discriminant property is now removed from an object schema that is only used by a discriminated union (including unions whose discriminator is inferred from a shared const/enum property); the union's member interface carries it. Schemas referenced anywhere else, and `[X, null]` unions, keep it.
+
+**`(fix):`** A discriminated union's namespace now includes `Request` and/or `Response` type aliases listing the same members when a member has readOnly or writeOnly properties, and those flags are preserved when properties are copied into union members.
+
+**`(fix):`** README Usage, Streaming Response and File Uploads snippets now build the client from its options (with `apiKey: "YOUR_API_KEY"` for an API key header) and make one call using the spec's `x-fern-examples`, or otherwise the required properties and optional properties that have an example; the file upload example is chosen only among endpoints that have an example.
+
+**`(fix):`** Each `reference.md` example is now the real call with the example's values (e.g., `await client.users.list({ ids: [...] })`) instead of a placeholder request variable.

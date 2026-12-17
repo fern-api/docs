@@ -69,6 +69,44 @@ paths:
 ```
 
 
+## Deprecation details
+
+The `x-fern-deprecation` extension records when a deprecated endpoint or webhook was announced, when it stops working, and which endpoint replaces it. Fern adds these details to the deprecation notice in the endpoint's [Markdown output](/learn/docs/ai-features/markdown), the `.md` version of the page that AI agents and `llms.txt` consumers read. Requires Fern CLI 5.245.0 or later.
+
+```yaml title="openapi.yml" {4-11}
+paths:
+  /v3.1/revenue:
+    get:
+      deprecated: true
+      x-fern-deprecation:
+        announced: "2026-10-29"
+        sunset: "2027-01-15T00:00:00Z"
+        successor:
+          method: GET
+          path: /v3.2/revenue
+          docsUrl: https://docs.example.com/api-reference/revenue/list
+```
+
+| Field | Description |
+| --- | --- |
+| `announced` | Date or datetime the deprecation was announced. |
+| `sunset` | Date or datetime the endpoint stops working. |
+| `successor.method` | HTTP method of the replacement endpoint. |
+| `successor.path` | Path of the replacement endpoint. |
+| `successor.docsUrl` | URL of the replacement endpoint's documentation. `url` is accepted as an alias. |
+
+All fields are optional, and Fern ignores the extension when `announced`, `sunset`, and `successor` are all missing. Dates appear as written in the spec; quoted strings and unquoted YAML dates both work. The extension doesn't change the endpoint's availability, so set `deprecated: true` or `x-fern-availability: deprecated` to show the `Deprecated` tag in the API Reference.
+
+For the `/v3.1/revenue` definition, the endpoint's Markdown output includes this notice between the request line and the endpoint description:
+
+```md title="revenue/list.md"
+> **Deprecated as of 2026-10-29.**
+> **Sunset:** 2027-01-15T00:00:00Z
+> **Successor:** [GET /v3.2/revenue](https://docs.example.com/api-reference/revenue/list)
+```
+
+The sunset and successor lines appear only when their fields are set, and the successor renders as plain text when it has no URL. Without `announced`, the first line reads "**Deprecated:** This endpoint is deprecated.", which is also the notice for deprecated endpoints that don't use `x-fern-deprecation`.
+
 ## Section
 
 <Markdown src="/products/api-def/snippets/availability.mdx" />

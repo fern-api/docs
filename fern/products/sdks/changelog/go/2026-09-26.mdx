@@ -1,0 +1,128 @@
+## 2.1.0
+**`(feat):`** Request parameter models now follow the SDK's standard naming conventions
+
+**`(feat):`** Union variant models are now named from their discriminator values
+
+**`(feat):`** Enum keys now convert leading digits to words
+
+**`(feat):`** Initialism expansion in identifiers is now available as an optional configuration
+
+**`(feat):`** Root service naming is now available as an optional configuration
+
+**`(feat):`** Service-first response model naming is now available as an optional configuration
+
+**`(feat):`** Integer types now map to Go's platform `int` for `int32` and unformatted integers
+
+**`(feat):`** Request parameters now support nested, flattened, free-form, multipart, and inline-path folding
+
+**`(feat):`** Errors are now generated as per-status-code typed error structures, with namespace-scoped `error_codes.go` files for multi-spec configurations
+
+**`(feat):`** Service methods now use hierarchical model placement, resolving response models in their parent container segments
+
+**`(feat):`** Cursor-based and limit-offset pagination is now supported with dedicated pagination caller methods
+
+**`(feat):`** Service methods can now be marked as idempotent, generating `IdempotentRequestOption` instead of basic request options
+
+**`(feat):`** The generated runtime now includes `Page`, `Pager`, and `Query` helper types for pagination and custom pagination iteration
+
+**`(feat):`** Stream and non-stream request structures are now paired with aliasing that distinguishes the streaming variants
+
+**`(feat):`** The `generation.webSockets` flag now gates WebSocket client generation and defaults to off
+
+**`(feat):`** Streaming is now enabled when the success response declares a JSON-like or wildcard media type with a non-binary schema and the operation sets `x-fern-streaming: true` or a `format`; JSON framing is used when no format is specified
+
+**`(feat):`** Paired examples (`x-fern-examples`) are now matched to response statuses by schema shape and used as recorded examples in the generated SDK
+
+**`(feat):`** Per-source `ignoreTags` settings are now preserved when merging multiple specs, so each source independently controls whether its operations group by tags or route to root methods
+
+**`(feat):`** Generation now warns when an AsyncAPI channel references a server that is not emitted in the SDK
+
+**`(feat):`** Empty objects (`type: object` with no properties) now generate a named model instead of `any`
+
+**`(feat):`** API key schemes now respect the `x-fern-header` prefix a spec declares, so SDKs can send headers like `Authorization: Token <key>` instead of the bare key
+
+**`(fix):`** Struct fields with reserved keyword names (e.g. `import`) are now escaped to valid identifiers instead of generating syntax errors
+
+**`(fix):`** Struct field names derived from FastAPI operationIds are now named correctly; short operationIds were previously truncated to bare verbs
+
+**`(fix):`** Model name generation no longer crashes when stripping the `_error` suffix would leave an empty name
+
+**`(fix):`** Model name generation now handles self-referencing unions without infinite loops
+
+**`(fix):`** Pointer and shape conventions are now applied correctly to arrays, maps, primitives, and `any` types in schemas
+
+**`(fix):`** Map value pointer rules, date-as-string handling, and free-form-object array/map rendering are now generated correctly
+
+**`(fix):`** Binary fields using `io.Reader` now include the required `io` import instead of generating uncompilable code
+
+**`(fix):`** SSE streams now use the terminator and event discriminator declared in the OpenAPI spec instead of always terminating on `data: [DONE]`
+
+**`(fix):`** Streams without a declared terminator now terminate on EOF
+
+**`(fix):`** JSON streaming operations are now framed on their declared message delimiter instead of being read as Server-Sent Events, which previously meant the first message never completed
+
+**`(fix):`** Boolean enum constructor variants now use the correct zero value (`false` instead of `0`), fixing compilation errors
+
+**`(fix):`** `time.Time` imports are now detected correctly; package names ending in `time` previously produced unused imports and compilation errors
+
+**`(fix):`** Untyped or malformed properties in OpenAPI specs now generate as `any` instead of `[]byte`
+
+**`(fix):`** Request parameter path-folding is now applied in caller and paginated methods
+
+**`(fix):`** Pagination methods now handle nil pager states instead of panicking on terminal pages
+
+**`(fix):`** Concurrent pagination iterations no longer race on shared pager state
+
+**`(fix):`** Cursor types in pagination methods now use the derived Go type instead of assuming string pointers
+
+**`(fix):`** Pagination now degrades gracefully when a cursor property cannot be resolved
+
+**`(fix):`** Services with only WebSocket channels are no longer emitted as empty client shells when WebSocket clients are disabled; their models are still exported
+
+**`(fix):`** A service's channels are now pruned alongside REST methods when WebSocket clients are disabled
+
+**`(fix):`** 204 and 304 responses are now treated as having no body, so the SDK no longer tries to parse content from them
+
+**`(fix):`** The `coerce-optional-schemas-to-nullable` import setting is now honoured for query and cookie parameters, so a non-required parameter is nullable rather than optional; header parameters are excluded, and multi-spec sources apply each spec's setting independently
+
+**`(fix):`** An operation that an override file injects with only `x-fern-sdk-group-name`/`x-fern-sdk-method-name` and no `responses` is now generated under its declared SDK group instead of being dropped; undeclared `{...}` path-template parameters on it are supplied as required strings
+
+**`(fix):`** Array values under HTTP method keys are now rejected as malformed instead of creating phantom operations
+
+**`(fix):`** A lone server with an `x-fern-server-name` now generates an environment constant with that name instead of `Default_`
+
+**`(fix):`** Schema components are now named from their schema id when their title contains whitespace or otherwise cannot be used as an identifier
+
+**`(fix):`** Services from multiple specs that use different names for the same logical service are now merged, eliminating duplicate service definitions
+
+**`(fix):`** Inline models with the same title but different schemas are now kept distinct across specs instead of being collapsed
+
+**`(fix):`** Service name ties across multiple specs are now broken by the earliest source spec, making output deterministic
+
+**`(fix):`** The `x-fern-streaming` split now respects the declared `format` (defaulting to JSON) instead of always using SSE
+
+**`(fix):`** Paired example resolution now handles schema composition keywords (`oneOf`, `anyOf`, `allOf`, `enum`) instead of skipping them
+
+**`(fix):`** Duplicate paired examples that resolve to the same response status now log a warning and keep the first occurrence instead of silently overwriting
+
+**`(fix):`** Custom README section anchors now handle Unicode characters (e.g. "Café Setup" generates `#café-setup`), trim whitespace, and disambiguate duplicate section titles with `-1`, `-2` suffixes, fixing dead table-of-contents links
+
+**`(fix):`** SSE event discrimination now resolves `$ref`'d discriminators and uses the union's declared `discriminator.propertyName` instead of a hardcoded `event`
+
+**`(fix):`** `x-fern-streaming` paired examples now carry over to both split methods and are matched against the unwrapped response shape
+
+**`(fix):`** AsyncAPI channels now bind to the servers they declare (AsyncAPI 3.x) instead of always using the document default
+
+**`(fix):`** AsyncAPI WebSocket handshake query parameters defined with `allOf`, `anyOf`, or `oneOf` now keep their schema type instead of defaulting to string
+
+**`(fix):`** Schema properties with a `const` value and no explicit `type` are now recognized as named enum types instead of `any`; numeric const values are typed as integer or number based on the value
+
+**`(fix):`** OpenAPI 3.1 schemas using `contentMediaType: "application/octet-stream"` are now recognized as binary
+
+**`(fix):`** In a multi-spec source, a server that shares an earlier spec's server name but not its URL is now kept and renamed instead of being dropped
+
+**`(fix):`** A multi-spec source whose namespace matches one of several root-level services now reuses that service as the namespace root instead of nesting it under an identically named wrapper, fixing a generation crash
+
+**`(fix):`** Sub-services with duplicate names are now merged when sibling services are nested under a namespace root
+
+**`(fix):`** AsyncAPI array schemas without an `items` property no longer abort generation; they default to an unconstrained object element

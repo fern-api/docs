@@ -1,0 +1,168 @@
+---
+title: プレビュー
+description: コンテナまたは静的エクスポートを使用して、セルフホスト版ドキュメントのプレビュー環境をセットアップします。
+availability: beta
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx" />
+
+セルフホスト版ドキュメントのプレビュー環境をセットアップする方法は2つあります。
+
+- **コンテナベース** — 本番環境で使用しているものと同じセルフホスト版 Docker コンテナをデプロイし、検索、API Explorer、認証を含む完全なプレビューを提供します。
+- **静的エクスポート** — ドキュメントを静的な HTML とアセットとしてレンダリングし、任意のオブジェクトストア (S3、GCS、R2) から配信できます。実行中のコンテナは不要です。
+
+どちらの方法でも、コンテンツは本番環境と全く同じようにレンダリングされます。
+
+## アプローチの選び方
+
+ほとんどのチームには、インフラとセットアップが最小限で済む**静的エクスポート**が最適な出発点です。プレビューで検索、API Explorer、認証が必要な場合は、**コンテナベース**を選択してください。
+
+| | コンテナベース | 静的エクスポート <Badge intent="warning" minimal>Beta</Badge> |
+|---|---|---|
+| **コンテンツのレンダリング** | 本番環境と同一 | 本番環境と同一 |
+| **検索** | あり | なし |
+| **API Explorer (Try it)** | あり | なし |
+| **認証** | あり | なし |
+| **インフラ** | コンテナホスティング、ロードバランサー、DNS が必要 | 任意のオブジェクトストア (S3、GCS、R2) から配信 |
+| **スケーリング** | プレビューごとに1つのコンテナ | サーバーなしで数千のプレビューに対応 |
+| **コスト** | 高い | 低い |
+| **クリーンアップ** | コンテナとリソースの削除が必要 | 簡単 — 静的ファイルを削除するだけ |
+
+## GitHub Actions ワークフロー
+
+以下のワークフローをリポジトリに追加すると、プルリクエストごとにプレビュー環境を自動的にビルドしてデプロイできます。
+
+<AccordionGroup>
+<Accordion title="コンテナベースのプレビューワークフロー">
+
+このワークフローは、プルリクエストごとに Docker イメージをビルドし、コンテナホスティングプラットフォームにデプロイします。
+
+```yaml title=".github/workflows/preview-docs-container.yml"
+name: preview-docs-container
+
+on:
+  pull_request:
+
+jobs:
+  preview-docs:
+    runs-on: ubuntu-latest
+    permissions: write-all
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build docs container
+        run: docker build -t self-hosted-docs:${{ github.sha }} .
+
+      - name: Push container to registry
+        run: |
+          docker tag self-hosted-docs:${{ github.sha }} ${{ secrets.REGISTRY }}/self-hosted-docs:${{ github.sha }}
+          docker push ${{ secrets.REGISTRY }}/self-hosted-docs:${{ github.sha }}
+
+      - name: Deploy preview
+        run: |
+          # Deploy the container to your hosting platform
+          # (e.g. ECS, Cloud Run, Kubernetes, etc.)
+          # and retrieve the preview URL
+          echo "Deploy self-hosted-docs:${{ github.sha }} to your platform"
+```
+
+</Accordion>
+<Accordion title="静的エクスポートのプレビューワークフロー">
+
+このワークフローは、コンテナをビルドして静的エクスポートを実行し、出力を S3 にアップロードします。アップロードのステップは、お使いのオブジェクトストアに合わせて調整してください。
+
+```yaml title=".github/workflows/preview-docs-static.yml"
+name: preview-docs-static
+
+on:
+  pull_request:
+
+jobs:
+  preview-docs:
+    runs-on: ubuntu-latest
+    permissions: write-all
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build docs container
+        run: docker build -t self-hosted-docs .
+
+      - name: Start container
+        run: |
+          docker run -d \
+            --name docs-container \
+            self-hosted-docs
+
+      - name: Wait for container to be healthy
+        run: |
+          echo "Waiting for container to be healthy..."
+          MAX_ATTEMPTS=60
+          ATTEMPT=0
+          while [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            if docker exec docs-container sh -c \
+              'curl -f -s --max-time 5 \
+               http://localhost:8081/readiness' > /dev/null 2>&1; then
+              echo "Container is healthy."
+              break
+            fi
+            echo "  Not ready yet... ($ATTEMPT/$MAX_ATTEMPTS)"
+            sleep 5
+          done
+          if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+            echo "Error: container did not become healthy."
+            exit 1
+          fi
+
+      - name: Export static site
+        run: |
+          docker exec docs-container /scripts/export.sh
+          docker cp docs-container:/tmp/fern-static-export.tar.gz ./export.tar.gz
+
+      - name: Extract static files
+        run: |
+          mkdir -p ./site
+          tar -xzf export.tar.gz -C ./site
+
+      - name: Upload to S3
+        uses: jakejarvis/s3-sync-action@v0.5.1
+        with:
+          args: --delete
+        env:
+          SOURCE_DIR: ./site
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          DEST_DIR: pr-${{ github.event.pull_request.number }}
+
+      - name: Comment preview URL on PR
+        if: github.event_name == 'pull_request'
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          message: |
+            Preview: http://${{ secrets.AWS_S3_BUCKET }}.s3-website.${{ secrets.AWS_REGION }}.amazonaws.com/pr-${{ github.event.pull_request.number }}
+          pr-number: ${{ github.event.pull_request.number }}
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f docs-container
+```
+
+</Accordion>
+</AccordionGroup>

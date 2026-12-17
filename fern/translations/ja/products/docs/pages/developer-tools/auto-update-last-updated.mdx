@@ -1,0 +1,130 @@
+---
+title: 最終更新日の自動更新
+description: GitHub Action を使用して、MDX ファイルが変更されたときに last-updated フロントマターのプロパティを自動的に更新します。
+---
+
+
+GitHub Action を使用すると、プルリクエストで MDX ファイルが変更されるたびに、[`last-updated` フロントマターのプロパティ](/learn/docs/configuration/page-level-settings#last-updated)を自動的に更新できます。これにより、手動で更新しなくても、ドキュメントの「最終更新日」のタイムスタンプを正確に保つことができます。
+
+## ワークフローを設定する
+
+プルリクエストが作成または更新されると、ワークフローは変更された MDX ファイルを検出し、それらのフロントマターの `last-updated` フィールドを現在の日付で更新または追加して、変更を PR ブランチにコミットします。このスタンプコミット自体が `synchronize` イベントとなるため、ワークフローは自身のコミットに対して 2 回目の実行を行います。2 回目の実行でも同じ日付が記録されるため差分は発生せず、コミットされずに終了します。
+
+<Steps>
+  <Step title="トークンを作成する">
+    スタンプコミットをプッシュするために、ワークフローにパーソナルアクセストークンを渡します。この方法で認証されたプッシュは、人間によるプッシュと同じように PR の他のワークフローをトリガーするため、`fern check` やプレビューデプロイが自動的に実行されます。
+
+    1. **Settings > Developer settings > Personal access tokens** で、ドキュメントのリポジトリを対象とし、**Contents: Read and write** 権限を持つ fine-grained トークンを作成します。`repo` スコープを持つ classic トークンも使用できます。
+
+    1. **Settings > Secrets and variables > Actions** で、`DOCS_BOT_TOKEN` として追加します。リリースや同期の自動化にすでにリポジトリで使用しているトークンも使用できます。また、[GitHub App のインストールトークン](https://github.com/actions/create-github-app-token)も使用でき、チームで管理しているリポジトリでユーザーごとの有効期限を避けることができます。
+
+    <Note>
+      ドキュメントの PR で他のチェックを実行していない場合は、シークレットの追加を省略し、組み込みの `GITHUB_TOKEN` を代わりに使用できます。ただし、スタンプのプッシュによってトリガーされるすべての `pull_request` の実行は、書き込み権限を持つユーザーが承認するまで **Approve workflows to run** バナーの背後で保留され、この動作を無効にするリポジトリ設定や組織設定はありません。
+    </Note>
+  </Step>
+  <Step title="ワークフローを追加する">
+    このワークフローをドキュメントのリポジトリに追加し、`token` には作成したシークレットを設定します。日付は「Month Day, Year」形式(例: "December 11, 2025")でスタンプされます。別の形式を使用する場合は、`date` コマンドを変更してください。
+
+    ```yml title=".github/workflows/update-last-updated.yml" maxLines=14
+    name: Update last updated date
+
+    # Trigger this workflow when PRs are opened or updated
+    on:
+      pull_request:
+        types: [opened, synchronize]
+        branches:
+          - main  # Adjust to match your main branch name
+
+    jobs:
+      update-last-updated:
+        runs-on: ubuntu-latest
+        # No token can push to a contributor's fork, so the push would fail.
+        # Skip fork PRs instead.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        permissions:
+          contents: write         # Required to commit changes
+          pull-requests: write    # Required to update the PR
+        steps:
+          # Step 1: Check out the PR branch
+          - name: Checkout repository
+            uses: actions/checkout@v4
+            with:
+              ref: ${{ github.head_ref }}  # Check out the PR's source branch
+              fetch-depth: 0
+              token: ${{ secrets.DOCS_BOT_TOKEN }}  # A PAT, not GITHUB_TOKEN
+
+          # Step 2: Identify which MDX files changed in this PR
+          - name: Get changed MDX files
+            id: changed-files
+            uses: tj-actions/changed-files@v45
+            with:
+              files: |
+                **/*.mdx  # Only track changes to .mdx files
+
+          # Step 3: Update the last-updated field in each changed MDX file
+          - name: Update last-updated frontmatter
+            if: steps.changed-files.outputs.any_changed == 'true'
+            run: |
+              # Generate current date in "Month Day, Year" format (e.g., "December 11, 2025")
+              # Modify the date format here if you prefer a different style
+              CURRENT_DATE=$(date +"%B %-d, %Y")
+              echo "Current date: $CURRENT_DATE"
+
+              # Process each changed MDX file
+              for file in ${{ steps.changed-files.outputs.all_changed_files }}; do
+                echo "Processing: $file"
+
+                # Skip if file was deleted or doesn't exist
+                if [ ! -f "$file" ]; then
+                  echo "File not found, skipping: $file"
+                  continue
+                fi
+
+                # Check if file has frontmatter (must start with ---)
+                if ! head -1 "$file" | grep -q "^---"; then
+                  echo "No frontmatter found, skipping: $file"
+                  continue
+                # If file already has a last-updated field, update it
+                elif grep -q "^last-updated:" "$file"; then
+                  echo "Updating existing last-updated field"
+                  sed -i "s/^last-updated:.*$/last-updated: $CURRENT_DATE/" "$file"
+                # If file has frontmatter but no last-updated field, add it
+                else
+                  echo "Adding last-updated field to existing frontmatter"
+                  # This awk command inserts the last-updated field just before the closing ---
+                  awk -v date="$CURRENT_DATE" '
+                    BEGIN { in_frontmatter=0; added=0 }
+                    NR==1 && /^---$/ { in_frontmatter=1; print; next }
+                    in_frontmatter && /^---$/ && !added { print "last-updated: " date; added=1; print; in_frontmatter=0; next }
+                    { print }
+                  ' "$file" > "${file}.tmp" && mv "${file}.tmp" "$file"
+                fi
+              done
+
+          # Step 4: Commit and push the updated files back to the PR
+          - name: Commit changes
+            if: steps.changed-files.outputs.any_changed == 'true'
+            run: |
+              git config --local user.email "github-actions[bot]@users.noreply.github.com"
+              git config --local user.name "github-actions[bot]"
+              git add -A
+              # Only commit if there are actual changes
+              if git diff --staged --quiet; then
+                echo "No changes to commit"
+              else
+                git commit -m "chore: update last-updated date in MDX files"
+                git push
+              fi
+    ```
+  </Step>
+</Steps>
+
+## 特定のプルリクエストをスキップする
+
+変更されたすべてのページにスタンプを付けることは、一括変更には適していません。数百ページに影響するバックフィルや同期の PR では、すべての日付がマージ日に書き換えられてしまいます。ラベルでジョブの実行を制御することで、そのような PR を対象外にできます。
+
+```yml
+jobs:
+  update-last-updated:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-last-updated') && github.event.pull_request.head.repo.full_name == github.repository }}
+```

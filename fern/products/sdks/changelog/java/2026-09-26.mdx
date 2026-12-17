@@ -1,0 +1,196 @@
+## 5.1.0
+**`(break):`** An inline enum on a request parameter is now named for the operation that owns it (`ListRefundsRequestStatus` rather than `Status`, and `<Endpoint>Request<Param>Item` for an array parameter's element), so two operations sharing a parameter name no longer collapse onto one model
+
+**`(break):`** Client methods no longer repeat their resource name: `agents.agentsCreate(...)` is now `agents.create(...)`. Every call through a resource client is renamed
+
+**`(break):`** Streaming responses are now declared as `Iterable<T>` instead of `java.util.stream.Stream<T>`. `Iterable` is not `AutoCloseable`, so a stream can no longer be wrapped in try-with-resources, and `Stream` operations like `.map(...)` need `StreamSupport` or an explicit iterator
+
+**`(break):`** Multipart upload method signatures no longer include `_filename` and `_filenames` parameters; file metadata is now read from the request's `FileStream` properties
+
+**`(feat):`** A staged builder's setter parameter for a required, non-nullable field now carries `@NotNull` (`org.jetbrains.annotations`); primitive parameters are left bare
+
+**`(feat):`** Generated SDKs now emit Gradle build files (`build.gradle` and `settings.gradle`) instead of a Maven `pom.xml`
+
+**`(feat):`** The generated CI workflow (`.github/workflows/ci.yml`) and the example runner (`examples/run.sh`) now use Gradle
+
+**`(feat):`** An operation carrying `x-fern-streaming` now generates a streaming variant method alongside its unary counterpart (e.g. `chatStream` beside `chat`)
+
+**`(feat):`** Core runtime types `FileStream`, `ResponseBodyReader`, `Stream`, `SseEvent` and `SseEventParser` are now emitted to the `core` package
+
+**`(feat):`** The async root client builder (e.g. `AsyncAcmeBuilder`) is now emitted alongside the sync builder
+
+**`(feat):`** Generated SDKs now include per-model round-trip unit tests that check each model survives Jackson serialization and deserialization
+
+**`(feat):`** Generated SDKs now include per-endpoint wire tests that drive the generated client against an `okhttp3.mockwebserver.MockWebServer`, asserting the serialized request and decoded response or error
+
+**`(feat):`** The generated CI workflow now fails the build if the test suite collects no tests
+
+**`(feat):`** WebSocket client credential fields are now initialized from the environment variables their authentication schemes declare
+
+**`(feat):`** An operation whose only parameter is a request with no required properties now also gets no-argument and options-only overloads: `search()` and `search(RequestOptions)` beside `search(request)`
+
+**`(feat):`** Basic auth now emits a composite `credentials(username, password)` builder method so both halves can be set together
+
+**`(feat):`** An API that declares its environments as a named `urls:` map now gets a multi-URL `Environment`: one constant per environment holding every URL it declares, a `get<Name>URL()` accessor for each (`getApiURL()`, `getAuthURL()`), and a no-argument `custom()` returning an `Environment.Builder`. Previously each URL became its own constant (`PRODUCTION_API`, `PRODUCTION_AUTH`). An environment declared as a bare URL keeps the single-URL shape
+
+**`(feat):`** The `generation.webSockets` flag now gates WebSocket client generation and defaults to off
+
+**`(feat):`** Streaming is now activated when the success response declares a JSON-like or wildcard media type and a non-binary schema, triggered by `x-fern-streaming: true` or a declared `format` field, defaulting to JSON framing when no format is specified
+
+**`(feat):`** Paired examples (`x-fern-examples`) are now matched to response statuses by schema shape and used as recorded examples in generated SDKs (previously unused)
+
+**`(feat):`** Per-source `ignore-tags` settings are now preserved in multi-spec builds, so each source independently controls whether its operations are grouped by tag or placed on the root client
+
+**`(feat):`** Generation now warns when an AsyncAPI channel references a server that is not emitted in the SDK
+
+**`(fix):`** SDKs now compile when an OAuth token endpoint is declared but no operation requires OAuth
+
+**`(fix):`** Multi-URL environments now compile when a spec declares a URL named `url`, which previously collided with the class's own member
+
+**`(fix):`** Channel connect-options models are no longer generated when WebSocket clients are disabled
+
+**`(fix):`** In multi-spec sources, synthesized models now stay under their owning resource instead of being hoisted to the namespace-level `types` package
+
+**`(fix):`** The SSE terminal sentinel now comes from the spec's `x-fern-streaming.terminator` and is inlined per operation. A stream with no declared terminator no longer has `[DONE]` removed from its data, and a stream declaring a different sentinel now has that one removed
+
+**`(fix):`** SSE responses are now decoded frame by frame: a `data:` line written without a following space is no longer dropped, and a frame spanning several `data:` lines is no longer split into separate broken events
+
+**`(fix):`** An SSE response is now recognized by media type and subtype, so `text/event-stream; charset=utf-8` decodes as SSE, and a response with no `Content-Type` no longer throws a `NullPointerException`
+
+**`(fix):`** SSE streams now deliver the final frame when the server closes without a trailing blank line
+
+**`(fix):`** The base-URL fallback now references the SDK's actual default environment member instead of a hardcoded `Environment.DEFAULT`, fixing `cannot find symbol: variable DEFAULT` when the lone server is named with `x-fern-server-name`
+
+**`(fix):`** The OAuth token endpoint reference now resolves to the SDK's actual default environment member, preventing `cannot find symbol` errors when no explicit OAuth base URL is provided
+
+**`(fix):`** Numeric-prefixed field names now treat the letter after the leading digits as a word boundary (e.g. `3dSecurePerTransaction` becomes `_3DSecurePerTransaction`), fixing a compile error
+
+**`(fix):`** CommonMark code spans in descriptions are now converted to HTML `<code>` tags in Javadoc
+
+**`(fix):`** The stream condition in split request models is now pinned to the correct value, so servers no longer return unary responses when streaming is expected
+
+**`(fix):`** A split streaming operation whose request body is a `$ref` to a shared schema now pins the stream condition per method, so the unary method sends `false` instead of `true`
+
+**`(fix):`** The generated `build.gradle` now escapes dependency coordinates from hook configuration, so special characters no longer break the build
+
+**`(fix):`** Root client models are now placed at the package root instead of under `resources/fernroot/`, fixing imports for APIs with root-level operations
+
+**`(fix):`** A failed SSE parse no longer prints the response body to the console; the reason is logged without the payload
+
+**`(fix):`** Multipart form-data parts now preserve the spec's declared order
+
+**`(fix):`** A service method's Javadoc now documents the operation's `description` rather than its `summary`, so an operation with both no longer loses its description
+
+**`(fix):`** A declared `x-fern-streaming.format` now wins over the response `Content-Type` when the two disagree, so `format: json` on a `text/event-stream` response is read as JSON messages
+
+**`(fix):`** End-of-stream sentinel markers are now filtered from both SSE and newline-delimited JSON streams, preventing null deserialization errors
+
+**`(fix):`** Generated SDKs now build with Gradle 9 by using the `java` extension block for compatibility settings instead of deprecated project properties
+
+**`(fix):`** A paginated method now carries the page body onto the pager, so `getResponse()` returns the page's own fields (total counts, the raw cursor) instead of always being empty
+
+**`(fix):`** Pagination runtime classes now live in the `core` package instead of a `core.pagination` sub-package
+
+**`(fix):`** AsyncAPI channel payloads declared with `allOf` are now merged into a flat schema, so WebSocket endpoints using them generate
+
+**`(fix):`** Service accessor names that collide with inherited `java.lang.Object` methods now get a trailing underscore (e.g. a channel named `notify` generates `notify_()` instead of an uncompilable `notify()`)
+
+**`(fix):`** Method parameters on client-surface types no longer carry Lombok `@NonNull`, so passing `null` to mean "no parameters" no longer throws `NullPointerException`
+
+**`(fix):`** The `ResponseBodyInputStream` constructor now declares `throws IOException`, restoring compatibility with code that uses it in try-with-resources
+
+**`(fix):`** SDKs generated with `generateTests` enabled now include the JUnit 5 dependencies and Gradle test configuration, so tests compile without editing the build file
+
+**`(fix):`** Required query parameters on WebSocket handshakes are now emitted without `Optional` access, fixing compilation errors
+
+**`(fix):`** WebSocket channels now send binary payloads as `ByteString` and dispatch inbound binary frames to the binary message handler instead of the text handler
+
+**`(fix):`** WebSocket connections now resolve API key credentials declared in the SDK config, fixing handshake authentication for API keys not documented in the spec
+
+**`(fix):`** API key, bearer and basic auth credentials now use standard names (`apiKey`, `token`, `username`/`password`), so the documented credential setters work
+
+**`(fix):`** Authentication credentials are now seeded from the environment variables declared in the spec's security schemes
+
+**`(fix):`** API key authentication now respects the `x-fern-header` prefix declared on an apiKey scheme, sending headers like `Authorization: Token <key>` instead of the bare key on both REST requests and WebSocket handshakes
+
+**`(fix):`** WebSocket connections now refuse to open when a required credential is missing, with a clear error message
+
+**`(fix):`** The root builder now formats credential and global-header field blocks on separate lines instead of concatenating them
+
+**`(fix):`** Environment variable names and API key header names in WebSocket credential configuration are now escaped, preventing compilation errors when they contain quotes or backslashes
+
+**`(fix):`** WebSocket channels now connect to their declared server instead of the document default
+
+**`(fix):`** Channels bound to the document default server now reuse the client environment instead of creating a redundant one
+
+**`(fix):`** Native Java enums are now generated correctly when `enable-forward-compatible-enums` is disabled, fixing compilation errors with `switch`, `EnumSet` and `.values()`
+
+**`(fix):`** Async methods now wrap void responses correctly, preventing `NullPointerException` on 204 and 304 responses
+
+**`(fix):`** An undiscriminated union with a variant named `None` now compiles; the variant conversions moved out of the nested deserializer, where the inherited `JsonDeserializer.None` shadowed the generated model
+
+**`(fix):`** A binary request body carried on a request wrapper is now adapted to a stream instead of failing to compile with `byte[] cannot be converted to InputStream`
+
+**`(fix):`** `RetryInterceptor` gains a four-argument constructor taking initial delay, max delay and a jitter factor, and now applies symmetric jitter to its exponential backoff. Delay values are saturated to prevent integer overflow. A server-sent `Retry-After` is still obeyed exactly; jitter is applied after the delay cap, so the wait can exceed the max delay by up to half the jitter factor
+
+**`(fix):`** Raw-response clients now get the same no-argument and options-only overloads as the plain clients when an operation's only parameter is a request with no required properties
+
+**`(fix):`** Generated union types now implement value equality, fixing `HashSet`, `List.contains()` and `assertEquals()` behavior
+
+**`(fix):`** Models inheriting from `allOf` bases now generate their `implements` clause
+
+**`(fix):`** Discriminated union members with a single-value discriminator now omit it from the builder and no longer serialize it twice
+
+**`(fix):`** Discriminated union members whose discriminator was inferred rather than declared now keep it as a settable field
+
+**`(fix):`** Services with only WebSocket channels are no longer emitted as empty client shells when WebSocket clients are disabled; their models are still exported
+
+**`(fix):`** A service's channels are now pruned alongside its REST methods when WebSocket clients are disabled
+
+**`(fix):`** 204 and 304 responses are now treated as having no body (RFC 9110 §15.3.5/§15.3.6), so generated SDKs no longer try to parse content from them
+
+**`(fix):`** The `coerce-optional-schemas-to-nullable` import setting is now honored for query and cookie parameters: a non-required parameter is nullable rather than optional. Header parameters are excluded, since an HTTP header has no null on the wire. Multi-spec sources now apply each spec's setting independently instead of using the first spec's value
+
+**`(fix):`** An operation injected by an override file with only `x-fern-sdk-group-name`/`x-fern-sdk-method-name` and no `responses` is now generated instead of silently dropped, nested under its declared SDK group; undeclared `{...}` path-template parameters on it are supplied as required strings
+
+**`(fix):`** Array values under HTTP method keys are now rejected as malformed instead of creating phantom operations
+
+**`(fix):`** A lone server named with `x-fern-server-name` now generates an environment constant with that name instead of `Default_`
+
+**`(fix):`** Schema components whose `title` contains whitespace or otherwise can't be used as an identifier are now named from their schema id
+
+**`(fix):`** Services from multiple specs that use different names for the same logical service are now merged, removing duplicate service definitions
+
+**`(fix):`** Inline models with the same title but different schemas in different specs are now kept distinct instead of collapsed
+
+**`(fix):`** When several specs contribute equally to a merged service, its name now comes from the earliest spec, so ordering is deterministic
+
+**`(fix):`** The `x-fern-streaming` split now respects the declared `format` field (defaulting to JSON) instead of always using SSE
+
+**`(fix):`** `x-fern-examples` resolution now handles schema composition keywords (`oneOf`, `anyOf`, `allOf`, `enum`) instead of skipping them
+
+**`(fix):`** Duplicate `x-fern-examples` entries that resolve to the same response status now log a warning and keep the first instead of silently overwriting
+
+**`(fix):`** Custom README section anchors now handle Unicode characters ("Café Setup" becomes `#café-setup`, not `#caf-setup`), trim leading/trailing hyphens, and number duplicate titles (`-1`, `-2`), fixing dead table-of-contents links
+
+**`(fix):`** SSE event discrimination now resolves `$ref`'d discriminators (e.g. a union defined in `components.schemas`) and uses the union's declared `discriminator.propertyName` instead of a hardcoded `event`
+
+**`(fix):`** `x-fern-streaming` paired examples now carry to both split methods, and the response wrapper is unwrapped for shape matching, so examples are no longer lost or mismatched
+
+**`(fix):`** AsyncAPI 3.x channels now bind to the servers they declare instead of always using the document default
+
+**`(fix):`** Generated wire test samples for union variants now resolve discriminators regardless of variant structure, fixing test failures
+
+**`(fix):`** AsyncAPI WebSocket handshake query parameters defined with `allOf`, `anyOf` or `oneOf` now keep their schema type instead of defaulting to string
+
+**`(fix):`** Schema properties with a `const` value and no explicit `type` are now generated as named enums instead of `any`; numeric const values are typed as integer or number based on the value
+
+**`(fix):`** OpenAPI 3.1 schemas using `contentMediaType: "application/octet-stream"` are now recognized as binary, fixing file-part field types
+
+**`(fix):`** In multi-spec sources, a server that shares an earlier spec's server name but not its URL (e.g. a REST spec and a WebSocket spec with same-named servers on different hosts) is now kept and renamed instead of silently dropped
+
+**`(fix):`** A multi-spec source whose namespace matches one of several root-level services now reuses that service as the namespace root instead of nesting it under a second wrapper of the same name, fixing a generation crash
+
+**`(fix):`** Sub-services with duplicate names are now merged when sibling services are nested under a namespace root, preventing duplicate service definitions
+
+**`(fix):`** AsyncAPI array schemas without an `items` property no longer abort generation; their elements default to an unconstrained object, as in OpenAPI

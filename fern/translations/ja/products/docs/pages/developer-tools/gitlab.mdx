@@ -1,0 +1,144 @@
+---
+title: GitLab でのホスティング
+description: main ブランチに変更がマージされたときに Fern ドキュメントを自動的に公開するよう、GitLab CI/CD を設定します。
+---
+
+
+GitLab CI/CD を使用すると、マージリクエストでプレビューリンクを自動生成し、変更が `main` にマージされたときに Fern ドキュメントを公開し、マージ後にプレビューリンクを削除できます。パイプラインはお客様自身が管理するシークレットを使用してプロジェクト内で完結して実行されるため、Fern がリポジトリへのアクセス権を必要とすることはありません。Fern Editor を使用する場合にのみ、[リポジトリ接続](/learn/dashboard/configuration/github-repo#gitlab)が必要です。
+
+<Info title="前提条件">
+- Node.js バージョン 22 以上
+- [Fern CLI](/learn/cli-api-reference/cli-reference/overview#installation) がローカルにインストールされていること
+- `fern` フォルダーを含む Fern プロジェクト（[クイックスタート](/learn/docs/getting-started/quickstart)）
+</Info>
+
+## GitLab に Fern API キーを追加する
+
+<Steps>
+### Fern API キーを生成する
+
+`fern` フォルダーを含むディレクトリで、ターミナルから [`fern token`](/learn/cli-api-reference/cli-reference/general-commands#fern-token) を実行します。これにより、CI/CD で Fern CLI を認証するための組織スコープの API キーが生成されます。
+
+```bash
+fern token
+```
+
+出力された API キーをコピーします。次のステップで GitLab に追加します。
+
+### Fern API キーを CI/CD 変数として追加する
+
+1. [GitLab](https://gitlab.com/users/sign_in) にログインし、Fern ドキュメントのリポジトリに移動します。
+2. **Settings** > **CI/CD** に移動します。
+3. **Variables** セクションまでスクロールし、**Expand** を選択して、**Add variable** をクリックします。
+4. キーに `FERN_TOKEN` を設定し、値には前のステップで生成した API キーを貼り付けます。**Protect variable** の選択を_解除_して、**Save changes** をクリックします。
+
+</Steps>
+
+## GitLab にプロジェクトアクセストークンを追加する
+
+マージリクエストにプレビューリンクを投稿するには、GitLab のプロジェクトアクセストークンが必要です。
+
+<Steps>
+### プロジェクトアクセストークンを作成する
+
+1. GitLab リポジトリで、**Settings** > **Access Tokens** に移動します。
+2. **Add new token** をクリックし、次のように設定します。
+   - **Token name**: わかりやすい名前（例: `fern-preview`）
+   - **Expiration date**: 必要に応じて設定します（有効期限が切れた場合は再生成が必要です）
+   - **Role**: Reporter
+   - **Scopes**: api
+3. **Create project access token** をクリックして、トークンをコピーします。
+
+<Note title='トークンを保存してください'>
+生成されたトークンはすぐに保存してください。ページを離れると再表示されません。
+</Note>
+
+### プロジェクトアクセストークンを CI/CD 変数として追加する
+
+1. **Settings** > **CI/CD** に移動します。
+2. **Variables** セクションまでスクロールし、**Expand** を選択して、**Add variable** をクリックします。
+3. キーに `REPO_TOKEN` を設定し、値にはプロジェクトアクセストークンを貼り付けます。**Protect variable** の選択を_解除_して、**Save changes** をクリックします。
+
+</Steps>
+
+## CI/CD パイプラインを追加する
+
+リポジトリのルートに `.gitlab-ci.yml` ファイルを作成します。このパイプラインは、API 定義の検証、マージリクエストごとのブランチ単位のプレビューリンクの投稿、`main` に変更がマージされたときのドキュメントの公開、およびマージ済みブランチのプレビューデプロイの削除を行います。
+
+```yaml .gitlab-ci.yml
+stages:
+  - check
+  - preview_docs
+  - publish_docs
+  - cleanup_preview
+
+before_script:
+  - apt-get update -y
+  - apt-get install -y curl jq
+  - curl -sL https://deb.nodesource.com/setup_current.x | bash -
+  - apt-get install -y nodejs
+  - npm install -g fern-api
+
+check:
+  stage: check
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - echo "Checking API is valid"
+    - fern check
+
+preview_docs:
+  stage: preview_docs
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - echo "Generating preview for branch $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME..."
+    - |
+      OUTPUT=$(fern generate --docs --preview --id "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" --force 2>&1) || true
+      echo "$OUTPUT"
+      DEMO_URL=$(echo "$OUTPUT" | grep -oE -m1 '(https://[^[:space:]]+-preview-[^[:space:]]+) ' | tr -d ' ')
+      echo "Preview URL: $DEMO_URL"
+    - |
+      if [ -z "$DEMO_URL" ]; then
+        echo "No preview URL found"
+        exit 1
+      fi
+      curl --location --request POST \
+        --header "PRIVATE-TOKEN: $REPO_TOKEN" \
+        --header "Content-Type: application/json" \
+        --url "https://gitlab.com/api/v4/projects/$CI_MERGE_REQUEST_PROJECT_ID/merge_requests/$CI_MERGE_REQUEST_IID/notes" \
+        --data-raw "{ \"body\": \"Preview your docs [here]($DEMO_URL)\" }"
+
+publish_docs:
+  stage: publish_docs
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - echo "Publishing Docs"
+    - fern generate --docs
+
+cleanup_preview:
+  stage: cleanup_preview
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - echo "Looking up merged MR for commit $CI_COMMIT_SHA..."
+    - |
+      MR_INFO=$(curl -sf --header "PRIVATE-TOKEN: $REPO_TOKEN" \
+        "https://gitlab.com/api/v4/projects/$CI_PROJECT_ID/repository/commits/$CI_COMMIT_SHA/merge_requests") || {
+        echo "Failed to query MRs for commit — skipping cleanup"
+        exit 0
+      }
+      SOURCE_BRANCH=$(echo "$MR_INFO" | jq -r 'map(select(.state == "merged")) | .[0].source_branch // empty')
+
+      if [ -z "$SOURCE_BRANCH" ]; then
+        echo "No merged MR found for this commit (likely a direct push to main) — skipping cleanup"
+        exit 0
+      fi
+
+      echo "Deleting preview for branch: $SOURCE_BRANCH"
+      fern docs preview delete --id "$SOURCE_BRANCH" || echo "Preview deletion returned non-zero — it may already be gone"
+```
+
+`.gitlab-ci.yml` ファイルをコミットしてリポジトリにプッシュします。パイプラインは、マージリクエストが作成されたとき、およびデフォルトブランチに変更がマージされたときに自動的に実行されます。

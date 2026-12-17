@@ -1,0 +1,121 @@
+---
+title: REST API リファレンスの生成
+description: Fern Docs を使用して、OpenAPI 仕様から REST API リファレンスのドキュメントを生成します。
+---
+
+
+Fern は [OpenAPI 仕様](/learn/api-definitions/openapi/overview)から REST API リファレンスのドキュメントを生成します。API 定義を設定すれば、ドキュメントへの追加は設定ファイルの 1 行で完了します。
+
+<Tip>
+  Fern は [gRPC](/learn/docs/api-references/generate-grpc-ref)、[WebSocket](/learn/docs/api-references/generate-websocket-ref)、[OpenRPC](/learn/docs/api-references/generate-openrpc-ref)、[Webhook](/learn/docs/api-references/generate-webhook-ref) のリファレンスにも対応しています。
+</Tip>
+
+## 設定
+
+<Steps>
+<Step title="プロジェクト構成をセットアップする">
+
+仕様ファイルを `/fern` ディレクトリに追加します。
+
+</Step>
+<Step title="API リファレンスをナビゲーションに追加する">
+
+`docs.yml` のナビゲーションに `api` アイテムを追加し、`specs` に仕様を指定します。
+
+```yml docs.yml
+navigation:
+  - api: API Reference
+    specs:
+      - type: openapi
+        path: ./openapi.yml
+```
+
+または、`generators.yml` の `api.specs` セクションで仕様を参照し、`specs` なしで `- api: API Reference` を追加します。
+
+```yaml generators.yml
+api:
+  specs:
+    - openapi: "./openapi.yml"
+```
+
+Fern は API 定義から、エンドポイント、型、コードスニペット、リクエストおよびレスポンスの例を自動的に生成します。よりリアルなデータを表示するには、OpenAPI の `example` フィールドまたは [`x-fern-examples`](/learn/api-definitions/openapi/extensions/request-response-examples) を使用して仕様に例を追加してください。
+</Step>
+<Step title="レイアウトをカスタマイズする">
+
+設定オプションとレイアウトのカスタマイズの一覧については、[API リファレンスのレイアウトのカスタマイズ](/learn/docs/api-references/customize-api-reference-layout)を参照してください。
+
+</Step>
+</Steps>
+
+### docs.yml から仕様を直接参照する
+
+`api` ナビゲーションアイテムの `specs` リストは、API リファレンスの作成に使用するファイルを Fern に指示します。`specs` が設定されている場合、その API リファレンスでは Fern は `generators.yml` を無視します。パスは、そのパスを含む設定ファイル(`docs.yml`、またはバージョンやプロダクトの設定ファイル)からの相対パスです。
+
+```yaml docs.yml
+navigation:
+  - api: API Reference
+    specs:
+      - type: openapi
+        path: ./openapi.yml
+        overrides:
+          - ./openapi-overrides.yml
+```
+
+各エントリには `type`(`openapi`、`asyncapi`、`graphql`)と `path` を指定します。任意のフィールドとして、`overrides`([Fern オーバーライドファイル](/learn/api-definitions/openapi/overrides)のリスト)、`overlays`([OpenAPI Overlay](/learn/api-definitions/openapi/overlays)ファイル)、`namespace` があります。複数の仕様を参照するには、ファイルごとに `specs` エントリを 1 つずつ記述するか、API ごとに個別の `api` アイテムを追加します。
+
+### 複数の API リファレンスを含める
+
+複数の異なる API 定義をドキュメントに含めるには、`api-name` プロパティを使用します。`api-name` は、API 定義を含むフォルダ名に対応します。例:
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="fern.config.json" />
+    <File name="docs.yml" />
+    <Folder name="plant-api" defaultOpen>
+      <File name="openapi.yml" comment="OpenAPI spec" />
+      <File name="generators.yml" comment="References the OpenAPI spec" />
+    </Folder>
+    <Folder name="garden-api" defaultOpen>
+      <File name="openapi.yml" comment="OpenAPI spec" />
+      <File name="generators.yml" comment="References the OpenAPI spec" />
+    </Folder>
+  </Folder>
+</Files>
+
+<Tabs>
+<Tab title="フラットレイアウト">
+タブを使用しないシンプルな構成では、ナビゲーションに複数の API リファレンスを直接含めることができます。
+
+```yaml title="docs.yml"
+navigation:
+  - api: Plant Store
+    api-name: plant-api   # Matches folder name containing your API definition
+  - api: Garden
+    api-name: garden-api  # Matches folder name containing your API definition
+```
+</Tab>
+<Tab title="タブレイアウト">
+タブを使用する場合、各 API リファレンスはタブの `layout` 内に配置する必要があります。
+
+```yaml title="docs.yml" {12, 17}
+tabs:
+  plant-api:
+    display-name: Plant Store API
+    icon: leaf
+  garden-api:
+    display-name: Garden API
+    icon: tree
+navigation:
+  - tab: plant-api  # References the tab defined above
+    layout:
+      - api: Plant Store API
+        api-name: plant-api  # Matches folder name containing your API definition
+        skip-slug: true
+  - tab: garden-api  # References the tab defined above
+    layout:
+      - api: Garden API
+        api-name: garden-api  # Matches folder name containing your API definition
+        skip-slug: true
+```
+</Tab>
+</Tabs>

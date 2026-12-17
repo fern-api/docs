@@ -1,0 +1,213 @@
+---
+title: ローカライズ
+subtitle: 1 つのソースから複数言語のドキュメントを公開
+---
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+Fern では、1 組のソースファイルから複数の言語でドキュメントを公開できます。読者はヘッダーのドロップダウンから言語を切り替えることができ、[検索](/learn/docs/customization/search)は現在選択されている言語に限定されます。また、各ロケールには独自の URL が割り当てられるため、検索エンジンがそれぞれを個別にインデックスできます。
+
+翻訳はお客様が用意し、それ以外は Fern が処理します。具体的には、ヘッダーへの言語切り替えの表示、各ロケールを専用の URL パスにスコープすること、まだ翻訳していないページをデフォルト言語にフォールバックすることです。
+
+<Frame caption="[i18n のサンプルサイト](https://i18n.docs.buildwithfern.com/)で実際の動作をご覧ください([ソース](https://github.com/fern-api/docs-examples/tree/main/i18n/fern))。">
+  <video
+    src="assets/i18n.mp4"
+    autoPlay
+    loop
+    playsInline
+    muted
+  >
+  </video>
+</Frame>
+
+<Note>
+  ローカライズ機能は現在開発中です。Ask Fern、`fern check` のエラー、API Reference ページについては、まだ対応中です。
+
+  ドキュメントにローカライズを導入することにご興味がある場合は、[お問い合わせください](mailto:support@buildwithfern.com)。
+</Note>
+
+## アーリーアクセスのセットアップ
+
+以下の手動セットアップは現時点でご利用いただけます。ローカライズが一般提供されると、これらの手順の多くは自動的に処理されるようになります。
+
+<Steps>
+
+<Step title="Fern CLI をアップグレードする">
+
+ローカライズには最新バージョンの CLI が必要です。
+
+```bash
+fern upgrade
+```
+
+</Step>
+
+<Step title="`docs.yml` で言語を宣言する">
+
+`docs.yml` に `translations` キーを追加し、サポートする各言語を列挙します。そのうち 1 つの言語をデフォルトに指定してください。
+
+```yaml docs.yml
+translations:
+  - lang: en
+    default: true
+  - lang: ja
+  - lang: zh
+```
+
+Fern は、2 文字の [ISO 639-1](https://en.wikipedia.org/wiki/List_of_ISO_639-1_codes) コード(例: `en`、`ja`、`zh`)と、完全な [BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) ロケールタグ(例: `ja-JP`、`pt-BR`、`zh-Hans-CN`)の両方に対応しています。
+
+</Step>
+
+<Step title="translations フォルダを追加する">
+
+`fern` ディレクトリ内に `translations` フォルダを作成します。`docs.yml` で宣言した各言語について、ロケールコードに一致するサブフォルダが必要です。このフォルダには、翻訳済みのコンテンツとナビゲーションの上書き設定が含まれます。
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="fern.config.json" />
+    <File name="docs.yml" />
+    <Folder name="products" defaultOpen>
+      <Folder name="docs">
+        <File name="docs.yml" />
+      </Folder>
+    </Folder>
+    <Folder name="translations" defaultOpen highlighted>
+      <Folder name="ja" defaultOpen>
+        <Folder name="fern" defaultOpen>
+          <File name="docs.yml" />
+          <Folder name="products">
+            <Folder name="docs">
+              <File name="docs.yml" />
+            </Folder>
+          </Folder>
+        </Folder>
+        <Folder name="products">
+          <Folder name="docs">
+            <Folder name="pages">
+              <File name="introduction.mdx" />
+            </Folder>
+          </Folder>
+        </Folder>
+      </Folder>
+    </Folder>
+  </Folder>
+</Files>
+
+</Step>
+
+<Step title="ナビゲーションを翻訳する">
+
+`docs.yml`、プロダクトファイル、バージョンファイルなど、お持ちの各[ベース設定 YAML](/learn/docs/configuration/overview)ごとに、`fern/translations/{locale}/` 配下の同じ相対パスに対応するファイルを作成し、その構造をそのまま再現します。
+
+各エントリには、翻訳したいフィールド(`display-name`、`subtitle`、`section`、`page`、`link`、`api`)のみを含めてください。省略したフィールドはベースファイルの値にフォールバックします。ページ名が `markdown` や `api-catalog` のような英語の用語である場合は、`slug:` を追加してベースの URL を固定します。slug は最後のセグメントで照合されるため、`customization/voice` のような指定も機能します。slug のないエントリは、ベース側の対応するエントリと順番に照合されます。[PR の例](https://github.com/fern-api/docs/pull/5203/files)
+
+<Tabs>
+<Tab title="プロダクトスイッチャー">
+```yaml fern/translations/ja/fern/docs.yml
+products:
+  - display-name: ホーム
+    path: ./products/home/home.yml
+    subtitle: 開発者体験を向上させる製品
+
+  - slug: sdks
+    display-name: SDK
+    path: ./products/sdks/sdks.yml
+    subtitle: 複数の言語でクライアントライブラリを生成
+
+  - slug: docs
+    display-name: ドキュメント
+    path: ./products/docs/docs.yml
+    subtitle: 美しいインタラクティブなドキュメントサイトを生成
+```
+</Tab>
+<Tab title="サイドバーナビゲーション">
+```yaml fern/translations/ja/fern/products/docs/docs.yml
+navigation:
+  - section: はじめに
+    contents:
+      - page: 概要
+      - page: クイックスタート
+        slug: quickstart
+  - section: AI 機能
+    contents:
+      - page: 概要
+      - page: Markdown アクセス
+        slug: markdown
+      - page: API カタログ検出
+        slug: api-catalog
+      - section: llms-txt
+        contents:
+          - page: 概要
+            slug: llms-txt
+          - page: Agent 指示
+```
+</Tab>
+<Tab title="タブと API Reference">
+変更履歴タブを含むタブ名は、タブ ID をキーとして `tabs` の下に記述します。`api` レイアウト内では、パッケージのエントリにはパッケージキーと `title`、`contents` を使用し、エンドポイントのエントリには `endpoint: "METHOD /path"` と `title` を使用します。エンドポイントのエントリは `slug` で照合されます。同じ階層のエンドポイント内で HTTP メソッドが 1 回しか登場しない場合は、そのメソッドでも照合されます。それ以外の場合は順番に照合されます。`api` レイアウト内の `section` エントリは、対応する API セクションを翻訳します。
+
+```yaml fern/translations/ja/fern/products/docs/docs.yml
+tabs:
+  changelog:
+    display-name: 変更履歴
+navigation:
+  - tab: api-reference
+    layout:
+      - api: API リファレンス
+        layout:
+          - agents:
+              title: エージェント
+              contents:
+                - endpoint: POST /agents
+                  title: エージェントを作成
+      - link: ステータスページ
+```
+
+これらのエントリで翻訳されるのはサイドバーのラベルのみです。ロケール用に翻訳済みの API 定義がない限り、API Reference ページはデフォルト言語のコンテンツで表示されます。
+</Tab>
+<Tab title="検索バー">
+ロケールのルートの `docs.yml` では、`settings.search-text` でそのロケールの検索バーのプレースホルダーを設定します。ロケールで上書きできる `settings` のキーはこれだけです。このキーを省略したロケールでは、ベースの [`settings.search-text`](/learn/docs/configuration/site-level-settings#settingssearch-text) が使用されます。デフォルトは `Search` です。
+
+```yaml fern/translations/ja/fern/docs.yml
+settings:
+  search-text: ドキュメントを検索
+```
+</Tab>
+</Tabs>
+
+<Warning>
+  フィールド単位のフォールバックは、エントリ内でのみ適用されます。ページがベースのナビゲーションにあるのにローカライズ済み YAML にない場合は、翻訳済みの `.mdx` が存在していても、ローカライズされた URL ではデフォルト言語のページが表示されます。[翻訳する](#ページコンテンツを翻訳する)すべてのページを、こちらにも登録してください。
+</Warning>
+
+</Step>
+
+<Step title="ページコンテンツを翻訳する">
+
+翻訳した `.mdx` ファイルを、元のファイル構造を再現する形で `fern/translations/{locale}/products/` に配置します。言語ごとにサイドバーのエントリを上書きするには、`sidebar-title` フロントマターフィールドを使用します。
+
+```mdx fern/translations/ja/products/docs/pages/getting-started/overview.mdx
+---
+sidebar-title: 概要
+---
+
+Fernドキュメントへようこそ。
+```
+
+<Tip>
+  ローカライズしたいファイルだけを翻訳すれば問題ありません。ローカライズ済みナビゲーションに登録されていても、対応する `.mdx` がないページは、自動的にデフォルト言語のファイルにフォールバックします。
+
+  翻訳済みの `.mdx` を追加するだけでは、ページはローカライズされません。ページには、[ローカライズ済みナビゲーション YAML](#ナビゲーションを翻訳する) のエントリも必要です。ローカライズ済みのナビゲーションエントリがない場合、翻訳ファイルが存在していても、ページはデフォルト言語にフォールバックします。
+</Tip>
+
+</Step>
+
+<Step title="ドキュメントを生成する">
+
+```bash
+fern generate --docs
+```
+
+Fern は翻訳を読み込み、ヘッダーに言語切り替えを表示し、ロケールごとにサイトマップと [`llms.txt`](/learn/docs/ai-features/llms-txt#localized-sites) を出力します。デフォルト言語のコンテンツにフォールバックするページ(翻訳済み定義のない API の API Reference ページを含む)は、ローカライズされた URL でアクセスできますが、[`noindex`](/learn/docs/seo/setting-seo-metadata#indexing) が設定され、そのロケールのサイトマップと `llms.txt` からは除外されます。`fern docs dev` を使って、ローカルで翻訳をプレビューすることもできます。
+
+</Step>
+
+</Steps>

@@ -1,6 +1,6 @@
 ---
 title: Publishing to RubyGems
-description: Publish Ruby SDKs to RubyGems with Fern. Complete setup guide for package configuration, API key authentication, and versioned releases.
+description: Publish Ruby SDKs to RubyGems with Fern. Complete setup guide for package configuration, OIDC or API key authentication, and versioned releases.
 ---
 
 <Markdown src="/snippets/enterprise-plan.mdx"/>
@@ -19,6 +19,8 @@ internally instead, generate to the local file system (optionally
 </Info>
 
 ## Configure `sdk-config.yml`
+
+<Markdown src="/products/sdks/snippets/validate-before-publishing.mdx"/>
 
 Update the Ruby target in `sdk-config.yml` to configure the gem name, client name, and publishing destination. Your `sdk-config.yml` [should live in your source repository](/learn/sdks/overview/project-structure) (or on your local machine), not the repository that contains your Ruby SDK code.
 
@@ -79,6 +81,66 @@ targets:
 
 ## Set up RubyGems publishing authentication
 
+The generated GitHub Actions workflow publishes with [trusted publishing](https://guides.rubygems.org/trusted-publishing/) (OIDC) unless [`output.publish.apiKey`](/learn/sdks/reference/sdk-config#publish) names a repository secret. **OIDC is recommended** because it removes the need to manage a long-lived API key.
+
+<AccordionGroup>
+<Accordion title="OIDC authentication (Recommended)" defaultOpen={true}>
+
+<Steps>
+
+	<Step title="Configure OIDC">
+
+	Set `output.publish.trustedPublishing` to `true`:
+
+```yaml title="sdk-config.yml" {9}
+targets:
+  - language: ruby
+    output:
+      delivery: github
+      github:
+        repository: your-org/company-ruby
+      publish:
+        registry: rubygems
+        trustedPublishing: true
+```
+
+	</Step>
+
+	<Step title="Generate your SDK">
+
+	Generate your SDK to create the GitHub Actions workflow with OIDC configuration:
+
+	```bash
+	fern generate --target ruby
+	```
+
+	This creates a `.github/workflows/ci.yml` file configured to use OIDC for RubyGems publishing. The `publish` job runs on version tags and includes:
+
+	- `permissions: { id-token: write, contents: write }`
+	- The [`rubygems/configure-rubygems-credentials`](https://github.com/rubygems/configure-rubygems-credentials) action, which authenticates to RubyGems with a GitHub OIDC token
+	- `gem push` to publish the built gem
+
+	</Step>
+
+	<Step title="Authorize your repository on RubyGems">
+
+	RubyGems must trust the generated workflow:
+
+    1. Log into [RubyGems](https://rubygems.org/).
+    1. For a gem that isn't on RubyGems yet, open [pending trusted publishers](https://rubygems.org/profile/oidc/pending_trusted_publishers) and click **Create**. For an existing gem, open the gem, select **Trusted publishers** in the sidebar, and click **Create**.
+    1. Enter the owner and name of your SDK's GitHub repository, and `ci.yml` as the workflow filename (without the `.github/workflows/` prefix). A pending trusted publisher also takes the gem name.
+    1. Leave the environment empty. The generated workflow doesn't use a GitHub environment.
+
+	After the first successful release, a pending trusted publisher becomes a regular trusted publisher.
+
+	</Step>
+
+</Steps>
+
+</Accordion>
+
+<Accordion title="API key authentication">
+
 <Steps>
 
 	<Step title="Log into RubyGems">
@@ -115,8 +177,36 @@ targets:
 
 	</Step>
 
+	<Step title="Add the key as a GitHub Actions secret">
+
+	In your SDK's GitHub repository, go to **Settings** > **Secrets and variables** > **Actions**, click **New repository secret**, name it `RUBYGEMS_API_KEY`, and paste the key.
+
+	</Step>
+
+	<Step title="Reference the secret in sdk-config.yml">
+
+	Set `output.publish.apiKey` to the secret's name as an environment expression. The value is the name of the secret, never the key itself:
+
+```yaml title="sdk-config.yml" {9}
+targets:
+  - language: ruby
+    output:
+      delivery: github
+      github:
+        repository: your-org/company-ruby
+      publish:
+        registry: rubygems
+        apiKey: ${RUBYGEMS_API_KEY}
+```
+
+	The generated workflow passes the secret to `gem push` as `GEM_HOST_API_KEY`.
+
+	</Step>
 
 </Steps>
+
+</Accordion>
+</AccordionGroup>
 
 ## Release your SDK to RubyGems
 
@@ -124,26 +214,21 @@ targets:
 
 <Steps>
 
-	<Step title="Set RubyGems environment variable">
-
-	On your local machine, set the `RUBYGEMS_API_KEY` environment variable to the new API key you generated earlier:
-
-	```bash
-	export RUBYGEMS_API_KEY=your-actual-rubygems-token
-	```
-
-	</Step>
-
 	<Step title="Generate your release">
 
-	Regenerate your SDK and publish it on RubyGems:
+	Regenerate your SDK with a version:
 
 	```bash
 	fern generate --target ruby --version <version>
 	```
     Local machine output will verify that the release is pushed to your
-    repository and tagged with the version you specified. Log back into RubyGems and
+    repository and tagged with the version you specified. The tag triggers the
+    `publish` job in the generated workflow. Log back into RubyGems and
     navigate to **Releases** to see your new release. 
     </Step>
 
 </Steps>
+
+## Migrating from API key to OIDC publishing
+
+In `sdk-config.yml`, replace `output.publish.apiKey` with `trustedPublishing: true`. Setting both is a configuration error. Regenerate your SDK, add the trusted publisher on RubyGems as described in [Set up RubyGems publishing authentication](#set-up-rubygems-publishing-authentication), then delete the `RUBYGEMS_API_KEY` secret from your repository.

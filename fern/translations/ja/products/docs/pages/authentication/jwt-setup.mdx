@@ -1,0 +1,204 @@
+---
+title: JWTのセットアップ
+subtitle: ログインシステムと統合する、自己管理型の認証
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+JWTでは、認証フロー全体を自分で管理します。具体的には、ドキュメントを既存のログインシステムと統合する [`fern_token`](/learn/docs/authentication/overview#how-authentication-works) Cookieを作成して署名します。[OAuth](/learn/docs/authentication/setup/oauth)と同様に、JWTでは次のことが可能です。
+
+- **ログインのみ** — 認証を必須にしてドキュメントを保護します
+- **[RBAC](/learn/docs/authentication/features/rbac)** — ユーザーのロールに応じてコンテンツを制限します
+- **[APIキーの挿入](/learn/docs/authentication/features/api-key-injection)** — [API Explorer](/learn/docs/api-references/api-explorer)にAPIキーをあらかじめ入力します
+
+## 仕組み
+
+1. ユーザーがドキュメントサイトで**Login**をクリックすると、認証ページにリダイレクトされます。
+2. 認証後、お客様のシステムがFernから提供されたシークレットキーで[JWT](https://jwt.io)に署名し、`fern_token` Cookieとして設定します。
+3. Fernはトークンを読み取り、ユーザーのアクセス権と認証情報を判断します。
+
+<Accordion title="アーキテクチャ図">
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant F as Fern Docs
+    participant R as Redirect URL
+    participant A as Auth System
+
+    U->>F: Visit restricted page
+    F->>F: Check fern_token cookie
+    
+    alt Cookie exists
+        F->>F: Decode JWT with secret key
+        F->>F: Extract roles from JWT
+        F->>F: Check if user has required role
+        
+        alt User has required role
+            F->>U: Show restricted content
+        else User lacks required role
+            F->>U: User is shown a 404 page
+        end
+    else No cookie
+        F->>R: Redirect to login page
+        R->>A: Authenticate user
+    end
+    
+    Note over A: User logs in
+    
+    A->>A: Generate JWT with roles
+    A->>F: Set fern_token cookie
+    F->>F: Validate JWT and roles
+    F->>U: Show restricted content
+```
+</Accordion>
+
+## 設定
+
+<Steps>
+<Step title="シークレットキーを取得する">
+Fernに連絡してシークレットキーを取得し、認証ページのURLを送付してください。このURLは、ユーザーが**Login**をクリックした後にリダイレクトされる先です。
+</Step>
+
+<Step title="`fern`クレームを作成する">
+JWTのペイロードには`fern`クレームを含める必要があります。トークンの`fern`クレームに含める内容によって、ログインのみ、RBAC、APIキーの挿入のうち、どの機能が有効になるかが決まります。
+
+<CodeBlocks>
+```json Login only
+{
+  "fern": {}
+}
+```
+
+```json RBAC
+{
+  "fern": {
+    "roles": ["partners"]
+  }
+}
+```
+
+```json API key injection
+{
+  "fern": {
+    "playground": {
+      "initial_state": {
+        "auth": { "bearer_token": "eyJhbGciOiJIUzI1c" }
+      }
+    }
+  }
+}
+```
+
+```json API key injection + RBAC
+{
+  "fern": {
+    "roles": ["partners"],
+    "playground": {
+      "initial_state": {
+        "auth": { "bearer_token": "eyJhbGciOiJIUzI1c" }
+      }
+    }
+  }
+}
+```
+</CodeBlocks>
+</Step>
+
+<Step title="`fern_token` Cookieを設定する">
+ユーザーのログイン時に、JWTに署名して`fern_token` Cookieとして設定するロジックをサービスに追加します。
+
+<Accordion title="例: 完全なコールバックエンドポイント">
+このNext.jsエンドポイントは、認証ページからのコールバックを処理します。`state`パラメータを読み取ってユーザーのリダイレクト先を決定し、[jose](https://github.com/panva/jose)を使用して`fern_token` JWTを生成し、Cookieとして設定したうえで、ユーザーをドキュメントにリダイレクトします。
+
+```typescript title="app/api/fern-token/route.ts"
+import { SignJWT } from "jose";
+import { cookies } from "next/headers";
+import { type NextRequest, NextResponse } from "next/server";
+
+export async function GET(req: NextRequest): Promise<NextResponse> {
+  const domain = getDomain(req); // your logic to determine the docs domain
+
+  // use the state param to determine redirect location
+  const returnTo = req.nextUrl.searchParams.get("state");
+  const redirectLocation = returnTo ?? `https://${domain}`;
+
+  // fetch the user's API key, roles, and secret (from your config or database)
+  const apiKey = await getApiKeyForUser();
+  const roles = await getRolesForUser();
+  const secret = await getSecretForDomain(domain);
+
+  if (!secret) {
+    // redirect with an error if credentials are missing
+    const url = new URL(redirectLocation);
+    url.searchParams.set("error", "missing_credentials");
+    return NextResponse.redirect(url);
+  }
+
+  // mint the JWT using the secret key
+  const fernToken = await mintFernToken({ secret, apiKey, roles });
+
+  if (!fernToken) {
+    const url = new URL(redirectLocation);
+    url.searchParams.set("error", "token_creation_failed");
+    return NextResponse.redirect(url);
+  }
+
+  // set the fern_token as a cookie on the docs domain
+  const cookieJar = await cookies();
+  cookieJar.set("fern_token", fernToken, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    domain,
+  });
+
+  // redirect the user back to the docs
+  return NextResponse.redirect(redirectLocation);
+}
+
+const encoder = new TextEncoder();
+
+async function mintFernToken({
+  secret,
+  apiKey,
+  roles,
+}: {
+  secret: string;
+  apiKey?: string;
+  roles?: string[];
+}): Promise<string> {
+  const fern: Record<string, unknown> = {};
+
+  if (roles) {
+    fern.roles = roles;
+  }
+
+  if (apiKey) {
+    fern.playground = {
+      initial_state: {
+        auth: {
+          bearer_token: apiKey,
+        },
+      },
+    };
+  }
+
+  return await new SignJWT({ fern })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setIssuedAt()
+    .setExpirationTime("1d") // set to any value
+    .setIssuer("https://buildwithfern.com")
+    .sign(encoder.encode(secret)); // sign using the secret provided by Fern
+}
+```
+</Accordion>
+</Step>
+
+<Step title="RBACまたはAPIキーの挿入を有効にする（任意）">
+`fern_token`が動作するようになったら、必要な機能を設定します。
+
+- **[ロールベースのアクセス制御](/learn/docs/authentication/features/rbac)** — `docs.yml`でロールを定義し、ロールに応じてナビゲーション項目やページコンテンツを制限します。
+- **[APIキーの挿入](/learn/docs/authentication/features/api-key-injection)** — カスタムヘッダー、複数のAPIキー、環境ごとの認証情報など、`playground`ペイロードを設定します。
+</Step>
+</Steps>

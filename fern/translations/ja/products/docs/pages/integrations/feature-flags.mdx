@@ -1,0 +1,117 @@
+---
+title: フィーチャーフラグ
+subtitle: LaunchDarklyでドキュメントの表示を制御する
+description: Fernドキュメントでフィーチャーフラグを使用する方法を学びます
+---
+
+
+Fernは、[LaunchDarkly](https://app.launchdarkly.com/signup)との連携により、フィーチャーフラグを使用したドキュメントコンテンツの条件付きレンダリングをサポートしています。リリース段階やユーザーセグメントに応じて、フィーチャーフラグの状態に基づきドキュメントのセクションの表示を制御できます。
+
+## ユースケース
+
+ドキュメントにおけるフィーチャーフラグは、特に次のような場合に便利です。
+
+- **地域別コンテンツ**: 地域に応じてコンテンツを表示します（例: EUと米国のエンドポイント）
+- **製品ティア**: サブスクリプションのレベルに応じて機能を表示します
+- **ベータ機能**: 特定のユーザーにベータ版のドキュメントを表示します
+- **段階的ロールアウト**: 新機能のドキュメントを段階的に公開します
+- **A/Bテスト**: ユーザーセグメントごとに異なるドキュメントのアプローチをテストします
+
+## 設定
+
+`docs.yml`でフィーチャーフラグを設定します。
+
+```yaml
+navigation:
+  # Simple boolean flag
+  - page: Beta Features
+    feature-flag: beta-features
+
+  # Multiple flags (if any flag is true, the content will be shown)
+  - page: Advanced Features
+    feature:
+      - flag: feature-a
+      - flag: feature-b
+
+  # Configurable match 
+  - section: Enterprise Features
+    feature-flag:
+      flag: release-stage
+      fallback-value: ga
+      match: beta
+```
+
+`fallbackValue`と`match`の詳細については、[LaunchDarklyのドキュメント](https://launchdarkly.com/docs/guides/flags/testing-code#fallback-values)をご覧ください。
+
+## MDXでのフィーチャーフラグの使用
+
+`<Feature>`コンポーネントを使用して、コンテンツを条件付きでレンダリングします。
+
+```mdx
+<Feature flag="deployment-region" match="commercial" fallbackValue="commercial">
+  <table class="fern-table">
+    <tr>
+      <th>Service</th>
+      <th>Endpoint</th>
+    </tr>
+    <tr>
+      <td>API Gateway</td>
+      <td><code>https://api.example.com</code></td>
+    </tr>
+  </table>
+</Feature>
+```
+
+### コンポーネントのプロパティ
+
+<ParamField path="flag" type="string" required={true}>
+  確認対象のフィーチャーフラグの名前
+</ParamField>
+
+<ParamField path="match" type="boolean | string" required={true}>
+  フィーチャーフラグの値と照合する値
+</ParamField>
+
+<ParamField path="fallbackValue" type="boolean | string" required={false}>
+  フィーチャーフラグが定義されていない場合のデフォルト値  
+</ParamField>
+
+## 例: 完全な設定
+
+```yaml
+# docs.yml
+title: API Documentation
+navigation:
+  - section: Features
+    feature-flag: features-enabled
+    layout:
+      - page: Basic Features
+      - page: Advanced Features
+        feature-flag: advanced-features
+      - page: Beta Features
+        feature:
+          - flag: beta-access
+          - flag: beta-opted-in
+
+  - section: Enterprise
+    feature-flag:
+      flag: customer-tier
+      match: enterprise
+      fallbackValue: standard
+```
+
+## リアルタイム評価
+
+フィーチャーフラグはクライアントサイドのみで動作します。フィーチャーフラグがfalseと評価された場合、情報は視覚的に非表示になるだけです。
+
+LaunchDarklyのダッシュボードでフィーチャーフラグをオンに切り替えると、コンテンツはすぐに表示されます。
+
+逆に、LaunchDarklyのダッシュボードでフィーチャーフラグをオフに切り替えると、コンテンツはすぐに非表示になります。
+
+## サーバーサイド評価
+
+フィーチャーフラグはクライアントサイドのみで動作します。サーバーサイド評価をご希望ですか？機能リクエストを作成して、[ぜひお知らせください](https://github.com/fern-api/fern/issues)。
+
+## その他のフィーチャーフラグプロバイダー
+
+新しいフィーチャーフラグプロバイダーをご希望ですか？機能リクエストを作成して、[ぜひお知らせください](https://github.com/fern-api/fern/issues)。

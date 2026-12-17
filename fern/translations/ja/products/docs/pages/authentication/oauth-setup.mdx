@@ -1,0 +1,161 @@
+---
+title: OAuthのセットアップ
+subtitle: ログインシステムと統合された、Fernが管理する認証
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+OAuthを使用すると、Fernが認証フローを管理します。OAuthプロバイダーへのアクセス権をFernに付与すると、Fernが [`fern_token`](/learn/docs/authentication/overview#how-authentication-works) Cookieを処理し、ドキュメントを既存のログインシステムと統合します。[JWT](/learn/docs/authentication/setup/jwt)と同様に、OAuthでは次の機能を利用できます。
+
+- **[RBAC](/learn/docs/authentication/features/rbac)** — ユーザーのロールに基づいてコンテンツを制限
+- **[APIキーの挿入](/learn/docs/authentication/features/api-key-injection)** — [API Explorer](/learn/docs/api-references/api-explorer)でAPIキーを自動入力
+
+<Note>
+このページでは、**ドキュメントサイトの認証**（ドキュメントページへのアクセス制限）におけるOAuthについて説明します。APIがOAuthクライアントクレデンシャルを使用していて、[API Explorer](/learn/docs/api-references/api-explorer)でトークン交換を自動的に処理したい場合は、[API ExplorerでのOAuthクライアントクレデンシャル](/learn/docs/api-references/api-explorer#authentication)を参照してください。
+</Note>
+
+## 仕組み
+
+1. ユーザーがドキュメントサイトで**Login**をクリックすると、FernがOAuthプロバイダーとのOAuthフローを開始します。
+1. ユーザーはOAuthプロバイダーのログインページで認証を行います。
+1. プロバイダーが認可コードを付けてFernにリダイレクトし、Fernはそれをアクセストークンと交換します。
+1. Fernは、ユーザーのアクセス情報と認証情報を含む `fern_token` Cookieを設定します。
+1. ユーザーが**Logout**をクリックすると、FernはセッションCookieを削除します。ログアウトURLが設定されている場合、ユーザーはOAuthプロバイダーのログアウトエンドポイントにリダイレクトされ、プロバイダー側のセッションも終了します。
+
+<Accordion title="アーキテクチャ図">
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant F as Fern Docs
+    participant A as OAuth2 Provider
+    U->>F: Visit restricted page
+    F->>F: Check fern_token cookie
+    
+    alt Cookie exists
+        F->>F: Decode cookie
+        F->>F: Verify authentication credentials
+        Note over F: Attempt to refresh the token, if expired
+        
+        alt User is properly authenticated
+            F->>U: Show restricted content
+        else User is not properly authenticated
+            F->>U: User is shown a 404 page
+        end
+    else No cookie
+        F->>A: Redirect to `/authenticate` endpoint
+        A->>U: User authenticates
+        U->>F: Authorization code is returned
+        F->>A: Redirect to `/token` endpoint
+        A->>A: Validate token request
+        A->>F: Send authenticated access token
+        F->>F: Set fern_token cookie
+        F->>F: Verify authentication credentials
+        F->>U: Show restricted content
+    end
+```
+</Accordion>
+
+## 設定
+
+<Steps>
+<Step title="OAuthクライアントを作成する">
+OAuthプロバイダーのダッシュボードにアクセスし、新しい**Webアプリケーション**クライアントを作成します。
+</Step>
+
+<Step title="Fernのコールバックを許可リストに追加する">
+OAuthプロバイダーで、次のコールバックを許可リストに追加します。
+`https://<your-domain>/api/fern-docs/oauth2/callback`
+
+`<your-domain>`は、お使いのFern Docsのドメインに置き換えてください。`.docs.buildwithfern.com`ドメインとカスタムドメインの両方を使用している場合は、両方を許可リストに追加してください。
+</Step>
+
+<Step title="OAuthクライアントの詳細をFernに送信する">
+次の情報を support@buildwithfern.com または専用のSlackチャンネルに送信してください。
+
+- [ ] ドキュメントのドメイン
+- [ ] クライアントID
+- [ ] クライアントシークレット
+- [ ] 認可URL（例：`https://<your-oauth-tenant>/oauth2/authorize`）
+- [ ] トークンURL（例：`https://<your-oauth-tenant>/oauth2/token`）
+- [ ] スコープ（例：`openid`、`profile`、`email`）
+- [ ] 発行者URL（例：`https://<your-domain>`）
+- [ ] ログアウトURL（任意、例：`https://<your-oauth-tenant>/oauth2/logout`）
+
+<Note title="オーディエンスの指定">
+クライアントがAPIに接続されている場合は、認証リクエストでオーディエンスを指定する必要があることがあります。
+
+更新後の認可URLは次のようになります：`https://<your-oauth-tenant>/oauth2/authorize?audience=<your-api-identifier>`
+</Note>
+</Step>
+
+<Step title="FernによるOAuthの設定を待つ">
+FernがサイトにOAuthを設定します。認証の準備が整うと通知が届きます。
+</Step>
+
+<Step title="RBACまたはAPIキーの挿入を有効にする（任意）">
+OAuthが動作したら、必要な機能を設定します。
+
+<AccordionGroup>
+<Accordion title="RBAC">
+<Steps>
+<Step title="カスタムクレームを追加する">
+Fernが各ユーザーのロールを判別できるように、OAuthプロバイダーのトークンレスポンスにカスタムクレームを追加します。結果のトークンレスポンスは次のようになります。
+
+```json {12-15} maxLines=7 startLine=10
+{
+  "iss": "https://your-tenant.us.auth0.com/",
+  "sub": "auth0|507f1f77bcf86cd799439011",
+  "aud": "your_client_id_here",
+  "iat": 1728388800,
+  "exp": 1728475200,
+  "email": "user@example.com",
+  "email_verified": true,
+  "name": "John Doe",
+  "nickname": "johndoe",
+  "picture": "https://s.gravatar.com/avatar/...",
+  "roles": [
+    "custom-role",
+    "user-specific-role"
+  ]
+}
+```
+
+<Warning title="`roles`以外のクレームを使用する場合">
+OAuthプロバイダーによっては、カスタムクレームに厳しい要件があります。`roles`以外のクレームを使用する必要がある場合は、Fernに連絡し、ユーザーのロールとして解析するクレームを指定してください。
+</Warning>
+
+<Accordion title="Auth0を使用する場合">
+Auth0にカスタムクレームを追加するには、**カスタムアクション**を作成する必要があります。このアクションを使用して、トークンレスポンスにカスタムクレームを追加します。
+
+1. Auth0ダッシュボードの**Actions**タブに移動します。
+2. **Custom Action**を作成します。
+3. **Login/Post Login**を選択します。
+4. ロールを設定するロジックを追加します。
+    ```js Example Action
+    exports.onExecutePostLogin = async (event, api) => {
+      const roles = event.user.app_metadata?.roles; // or however you store user roles
+
+      if (roles) {
+        const namespace: "https://<your-domain>.com"; // important: custom claims must be namespaced
+        api.accessToken.setCustomClaim(`${namespace}/roles`, roles);
+      }
+    };
+    ```
+5. **Create**をクリックします。
+6. アクションを**Post Login Flow**に追加します。
+</Accordion>
+</Step>
+<Step title="RBACを設定する">
+トークンレスポンスにロールが含まれるようになったら、`docs.yml`でそれらのロールを定義し、ナビゲーション項目やページコンテンツに割り当てます。詳しいセットアップ方法については、[ロールベースアクセス制御](/learn/docs/authentication/features/rbac)を参照してください。
+</Step>
+</Steps>
+
+</Accordion>
+<Accordion title="APIキーの挿入">
+Fernがユーザーに代わって認可できるように、Fern用の認証済みアカウントを設定し、FernがトークンをリクエストしたときにユーザーのAPIキーを返すようOAuthアプリケーションを構成します。この設定の調整については、support@buildwithfern.com までお問い合わせください。
+</Accordion>
+</AccordionGroup>
+</Step>
+
+</Steps>

@@ -1,0 +1,292 @@
+---
+title: SEO メタデータの設定
+description: Fern のドキュメントで、ページレベルの frontmatter とサイト全体の設定を使って SEO メタデータを設定します。タイトル、説明、ソーシャルメディアのプレビュー、サイトマップのタイムスタンプを制御できます。
+max-toc-depth: 4
+---
+
+Fern は、ドキュメントサイトのすべてのページに対して、SEO メタデータを自動的に生成します。設定を行わなくても、検索エンジンやソーシャルメディアのプレビューがそのまま動作します。
+
+SEO 設定をカスタマイズしたい場合は、サイトレベルでデフォルト値を設定するか、frontmatter を使って個々のページで上書きできます。最適に表示させるために、タイトルは 50〜60 文字、説明は 150〜160 文字に収めてください。
+
+<Note>
+    このページで説明するメタデータの設定は、ユーザーには表示されない SEO タグおよびソーシャルタグ向けのものです。表示されるフッターリンクについては、[フッターリンクの設定](/learn/docs/configuration/site-level-settings#footer-links-configuration)を参照してください。
+</Note>
+
+## 仕組み
+
+Fern は、次の順序でメタデータの値を探します。
+
+1. **ページの frontmatter** — 特定のページ向けのカスタム SEO 値
+2. **サイトレベルの `docs.yml`** — すべてのページに適用されるデフォルトの SEO 値
+3. **自動デフォルト** — ページに既存の `title`、`description`、`subtitle`、`excerpt` フィールドから生成されます
+
+<Info title="例">
+    `og:image` は、ソーシャルメディアのプレビューに表示される画像です。ページの frontmatter で `og:image` を設定しない場合、Fern は `docs.yml` のサイト全体の `og:image` を使用します。どちらも設定されていない場合、このタグは完全に省略されます。
+</Info>
+
+## サイト全体のデフォルト
+
+`docs.yml` で、サイト全体のデフォルト SEO メタデータを設定します。ページ固有のメタデータで上書きされない限り、すべてのページに適用されます。
+
+```yaml docs.yml
+metadata:
+  # Core metadata
+  og:site_name: "Square Developer Documentation"
+  og:title: "Square Developer Platform | Payments, Commerce & Banking APIs"
+  og:description: "Build with Square's suite of APIs and SDKs. Accept payments, manage inventory, create loyalty programs, and access financial services."
+  og:url: "https://developer.squareup.com/docs"
+  og:locale: "en_US"
+  canonical-host: "developer.squareup.com"
+
+  # Social image
+  og:image: "https://developer.squareup.com/images/docs-social-card.png"
+  og:image:width: 1200
+  og:image:height: 630
+  og:logo: "https://developer.squareup.com/images/square-logo.png"
+
+  # Twitter / X
+  twitter:title: "Square Developer Platform Documentation"
+  twitter:description: "Integrate payments, point-of-sale, inventory, and financial services into your applications with Square's developer platform."
+  twitter:handle: "@SquareDev"
+  twitter:image: "https://developer.squareup.com/images/twitter-card.png"
+  twitter:site: "@Square"
+  twitter:card: "summary_large_image"
+```
+
+### コアメタデータ
+
+検索エンジンが使用し、ソーシャルプラットフォーム間で共有される、識別情報と説明用のフィールドです。最適に表示させるために、タイトルは 50〜60 文字、説明は 150〜160 文字に収めてください。ドキュメントが複数の URL（例：カスタムドメインと `buildwithfern.com` サブドメイン）でアクセス可能な場合は、`canonical-host` を設定して、どの URL が正規のものかを検索エンジンに伝えてください。
+
+<ParamField path="metadata.og:site_name" type="string" required={false} toc={true}>
+  Open Graph タグで使用するウェブサイトの名前です。
+</ParamField>
+
+<ParamField path="metadata.og:title" type="string" required={false} default="Page title" toc={true}>
+  ソーシャルメディアのプレビューに表示されるタイトルです。未設定の場合は、ページの `title` が使用されます。
+</ParamField>
+
+<ParamField path="metadata.og:description" type="string" required={false} default="Page description" toc={true}>
+  ソーシャルメディアのプレビューに表示される説明です。未設定の場合は、ページの `description`、`subtitle`、または `excerpt` が使用されます。
+</ParamField>
+
+<ParamField path="metadata.og:url" type="string" required={false} default="Page URL" toc={true}>
+  ドキュメントの正規 URL です。未設定の場合は、ページの解決済み URL が使用されます。
+</ParamField>
+
+<ParamField path="metadata.og:locale" type="string" required={false} toc={true}>
+  コンテンツのロケールです（例：`en_US`）。デフォルトはなく、未設定の場合はタグが省略されます。
+</ParamField>
+
+<ParamField path="metadata.canonical-host" type="string" required={false} default="Instance URL" toc={true}>
+  ドキュメントウェブサイトのホストです。メタデータタグやサイトマップなどのドキュメントで、正規 URL を設定するために使用されます。デフォルトは `instances` で定義された URL です。
+</ParamField>
+
+### ソーシャル画像
+
+LinkedIn、Slack、Discord などのプラットフォームでドキュメントが共有されたときに表示される画像です。すべてのページに適用される単一の画像を設定することも、Fern にページごとの固有の画像を動的に生成させることもできます。
+
+#### 手動
+
+`og:image` で、すべてのページに適用される静的な画像を 1 つ設定します。プラットフォーム全体で最適に表示させるには、1200x630px の画像を使用してください。これは Open Graph の標準サイズで、ほとんどのプレビューで正しくレンダリングされます。プラットフォームによっては切り取られる可能性があるため、画像内にテキストを埋め込むことは避けてください。
+
+<ParamField path="metadata.og:image" type="string" required={false} toc={true}>
+  ソーシャルメディアのプレビューに表示される画像です。推奨サイズは 1200x630 ピクセルです。デフォルトはなく、未設定の場合はタグが省略されます。
+</ParamField>
+
+<ParamField path="metadata.og:image:width" type="number" required={false} toc={true}>
+  Open Graph 画像の幅（ピクセル単位）です。`og:image` が設定されている場合にのみ適用されます。
+</ParamField>
+
+<ParamField path="metadata.og:image:height" type="number" required={false} toc={true}>
+  Open Graph 画像の高さ（ピクセル単位）です。`og:image` が設定されている場合にのみ適用されます。
+</ParamField>
+
+<ParamField path="metadata.og:logo" type="string" required={false} toc={true}>
+  会社のロゴの URL です。デフォルトはなく、未設定の場合はタグが省略されます。
+</ParamField>
+
+#### 動的 <Availability type="beta" /> [#dynamic-og-images]
+
+すべてのページで単一の静的画像を使用する代わりに、[frontmatter で設定](#open-graph)されていない各ページに対して、Fern が固有の `og:image` を生成できます。サイト全体の `og:image` や `twitter:image` を設定していないサイトでは、動的 OG 画像がデフォルトでオンになります。サイト全体の画像と併用して動的 OG 画像をオンにするには `og:dynamic: true` を設定し、オフにするには `og:dynamic: false` を設定します。以下の `og:dynamic:*` サブ設定は、動的 OG 画像がオンの場合にのみ読み取られます。`fern check` は、競合する設定に対する警告を表示するため、ローカルで解決できます。
+
+動的に生成される OG 画像に、カスタム背景画像（`og:dynamic:background-image`）を任意で指定することもできます。
+
+```yaml docs.yml
+metadata:
+  og:dynamic: true
+  og:dynamic:background-image: ./images/og-background.png
+  og:dynamic:text-color: "#1a1a1a"
+  og:dynamic:background-color: "#ffffff"
+  og:dynamic:logo-color: dark
+  og:dynamic:show-logo: true
+  og:dynamic:show-section: true
+  og:dynamic:show-description: true
+  og:dynamic:show-url: true
+  og:dynamic:show-gradient: true
+```
+
+<ParamField path="metadata.og:dynamic" type="boolean" required={false} default="true when no site-wide og:image or twitter:image is set" toc={true}>
+  `true` の場合、カスタムの `og:image` が設定されていないページに対して、動的 OG 画像の生成が有効になります。`false` の場合、動的画像は生成されません。サイト全体の `og:image` と `twitter:image` は引き続きホームページに適用され、それ以外のすべてのページでは動的に生成された画像が使用されます。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:background-image" type="string" required={false} toc={true}>
+  動的に生成される OG 画像のカスタム背景画像です。URL または相対ファイルパスを指定できます。相対パスは、このプロパティが設定されている YAML ファイル（例：`docs.yml`）を基準に解決されます。設定すると、単色の代わりにこの画像が背景として使用されます。デフォルトはなく、未設定の場合、動的 OG 画像は背景画像なしでレンダリングされます。
+
+  重要なビジュアルコンテンツは、セーフゾーン（四方に 80px の余白を取った中央の領域）内に収めてください。ページのタイトル、説明、ロゴ、URL は背景の上にレンダリングされるため、セーフゾーン外のアートワークは、プラットフォームによっては覆われたり切り取られたりする場合があります。
+
+  <Frame caption="動的 OG 背景画像のセーフゾーン（四方に 80px の余白）" background="subtle">
+    <img src="./images/og-dynamic-safe-zone.png" alt="動的 OG 画像のセーフゾーンを示す図。上、右、下、左の端に 80px の余白がある" />
+  </Frame>
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:text-color" type="string" required={false} default="#ffffff (dark) / #1a1a1a (light)" toc={true}>
+  動的に生成される OG 画像のテキストカラーを上書きします。有効な CSS カラー値（例：`"#1a1a1a"`）を指定できます。デフォルトでは、Fern はテーマ（`grayScale[11]`）からテキストカラーを読み取ります。テーマのカラーが利用できない場合は、ダークモードでは `#ffffff`、ライトモードでは `#1a1a1a` にフォールバックします。テキストが読めるように、`og:dynamic:background-color` とは異なる色にする必要があります。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:background-color" type="string" required={false} default="#0A0A0A (dark) / theme background (light)" toc={true}>
+  動的に生成される OG 画像の背景色を上書きします。有効な CSS カラー値（例：`"#ffffff"`）を指定できます。デフォルトでは、Fern はテーマから背景色を読み取ります。テーマのカラーが利用できない場合は、`#0A0A0A` にフォールバックします。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:logo-color" type="enum" required={false} default="dark" toc={true}>
+  動的に生成される OG 画像でレンダリングするロゴのバリアントを選択します。`dark` または `light` を指定でき、`docs.yml` のトップレベルの [`logo:` 設定](/learn/docs/getting-started/global-configuration#logo-configuration)にある対応するエントリーに一致します。`docs.yml` で 1 つのロゴバリアントしか定義されていない場合は、この設定に関係なくそのバリアントが使用されます。`og:dynamic:show-logo: false` の場合は効果がありません。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:show-logo" type="boolean" required={false} default={true} toc={true}>
+  動的に生成される OG 画像でのロゴの表示を切り替えます。`og:dynamic` が有効な場合、デフォルトは `true` です。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:show-section" type="boolean" required={false} default={true} toc={true}>
+  動的に生成される OG 画像でのセクションタイトルの表示を切り替えます。セクションタイトルは、ページのナビゲーションのパンくずリストから取得されます。`og:dynamic` が有効な場合、デフォルトは `true` です。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:show-description" type="boolean" required={false} default={true} toc={true}>
+  動的に生成される OG 画像でのページ説明の表示を切り替えます。説明は、ページの frontmatter（`description`、`subtitle`、または `excerpt`）から取得されます。`og:dynamic` が有効な場合、デフォルトは `true` です。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:show-url" type="boolean" required={false} default={true} toc={true}>
+  動的に生成される OG 画像でのページ URL の表示を切り替えます。`og:dynamic` が有効な場合、デフォルトは `true` です。
+</ParamField>
+
+<ParamField path="metadata.og:dynamic:show-gradient" type="boolean" required={false} default={true} toc={true}>
+  動的に生成される OG 画像でのアクセントグラデーションオーバーレイの表示を切り替えます。グラデーションにはアクセントカラーが使用されます。`og:dynamic` が有効な場合、デフォルトは `true` です。
+</ParamField>
+
+### Twitter / X
+
+X で共有されたときの Twitter Card プレビューでのドキュメントの表示方法を制御します。
+
+<ParamField path="metadata.twitter:title" type="string" required={false} default="og:title" toc={true}>
+  Twitter Card プレビューに表示されるタイトルです。未設定の場合は `og:title`（さらにその次はページタイトル）にフォールバックします。
+</ParamField>
+
+<ParamField path="metadata.twitter:description" type="string" required={false} default="og:description" toc={true}>
+  Twitter Card プレビューに表示される説明です。未設定の場合は `og:description`（さらにその次はページの説明）にフォールバックします。
+</ParamField>
+
+<ParamField path="metadata.twitter:handle" type="string" required={false} toc={true}>
+  会社の Twitter ハンドルです。デフォルトはなく、未設定の場合はタグが省略されます。
+</ParamField>
+
+<ParamField path="metadata.twitter:image" type="string" required={false} default="og:image" toc={true}>
+  Twitter Card プレビューに表示される画像です。未設定の場合は `og:image` にフォールバックします。
+</ParamField>
+
+<ParamField path="metadata.twitter:site" type="string" required={false} toc={true}>
+  ウェブサイトの Twitter ハンドルです。デフォルトはなく、未設定の場合はタグが省略されます。
+</ParamField>
+
+<ParamField path="metadata.twitter:card" type="string" required={false} default="summary_large_image" toc={true}>
+  Twitter Card のタイプです。`summary`、`summary_large_image`、`app`、`player` から選択できます。
+</ParamField>
+
+## ページレベルの上書き
+
+ページの frontmatter で SEO メタデータを設定すると、個々のページが検索結果やソーシャル共有でどのように表示されるかを制御できます。これらの設定は、サイト全体のデフォルトを上書きします。
+
+<Info>
+  ドキュメント化されている SEO フィールドのみが、メタタグとして HTML の `<head>` に追加されます。カスタムの frontmatter フィールドは、ページのメタデータに自動的には反映されません。カスタムメタデータを追加するには、[カスタム JavaScript](/learn/docs/customization/custom-css-js#custom-javascript) を使用してください。
+</Info>
+
+<CodeBlock title="plantstore-quickstart.mdx">
+```mdx
+---
+title: PlantStore API Quick Start
+headline: "Get Started with PlantStore API | Developer Documentation"
+keywords: plants, garden, nursery
+canonical-url: https://docs.plantstore.dev/welcome
+og:image: https://plantstore.dev/images/api-docs-banner.png
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: "@PlantStoreAPI"
+noindex: false
+nofollow: false
+---
+```
+</CodeBlock>
+
+### 基本メタデータ
+
+検索エンジンが使用する、ページタイトル、URL、キーワードのフィールドです。検索エンジン向けに、表示されるページの見出しとは異なるタイトルが必要な場合は、`headline` を使用してください。
+
+<Markdown src="/products/docs/snippets/seo-fields-basic.mdx" />
+
+### Open Graph
+
+LinkedIn、Slack、Discord、およびその他の Open Graph をサポートするプラットフォームで共有されたときの、このページの表示方法を制御します。最適に表示させるために、タイトルは 50〜60 文字、説明は 150〜160 文字に収めてください。
+
+<Markdown src="/products/docs/snippets/seo-fields-open-graph.mdx" />
+
+### Twitter / X
+
+X で共有されたときの Twitter Card プレビューでの、このページの表示方法を制御します。
+
+<Markdown src="/products/docs/snippets/seo-fields-twitter.mdx" />
+
+### インデックス設定
+
+検索エンジンがこのページをインデックスするかどうか、またそのリンクをたどるかどうかを制御します。この 2 つは別のものです。`noindex` はページを検索結果から完全に除外しますが、`nofollow` はページを結果に残したまま、そのリンクを通じてランキング評価を渡さないよう検索エンジンに指示します。
+
+サイドバーには表示したいが検索結果からは除外したいページ（例：アーリーアクセスのドキュメント）には、`noindex` を使用してください。サイドバーと検索結果の両方からページを非表示にするには、代わりに `docs.yml` で `hidden: true` を使用します。これにより両方が自動的に処理されます。詳細は[コンテンツの非表示](/learn/docs/customization/hiding-content)を参照してください。`nofollow` はドキュメントではほとんど必要ないため、使用は控えめにしてください。
+
+<Markdown src="/products/docs/snippets/seo-fields-indexing.mdx" />
+
+### 構造化データ（JSON-LD）
+
+構造化データとは、検索結果の下に表示されるパンくずリストのようなリッチリザルトを表示するために、検索エンジンや AI ツールが使用する、ページの機械可読な要約です。Fern は、[schema.org](https://schema.org) の語彙を使用し、[JSON-LD](https://json-ld.org) 形式で、インデックス可能なすべてのページに自動的に追加します。
+
+- ページのタイトル、説明、正規 URL、言語、サイト名を含む**記事**エントリ（`TechArticle`）。値は `title`、`headline`、`description`、`canonical-url` フィールドから取得され、専用の上書きフィールドはありません。このエントリには、ページのコンテンツが最後に変更された日時を示す `dateModified` タイムスタンプも含まれ、[サイトマップ](/learn/docs/seo/overview#what-fern-handles-automatically)の `<lastmod>` の値と一致します。`last-updated` frontmatter フィールドからは読み取られません。
+- ナビゲーション内のページの位置を反映する**パンくず**エントリ（`BreadcrumbList`）。トップレベルのページには付与されません。
+
+[`noindex`](#インデックス設定) が設定されたページには、構造化データは付与されません。ページの frontmatter で `jsonld: false` を設定すると、そのページのすべての組み込み JSON-LD も無効になります。これは、カスタムコンポーネントが独自の構造化データを挿入する場合に便利です。
+
+```yaml page.mdx
+---
+title: Generate a summary
+jsonld: false
+---
+```
+
+公開済みページの出力は、[Schema Markup Validator](https://validator.schema.org) で検証できます。
+
+生成されるパンくずリストを置き換えるには、ページの frontmatter で `jsonld:breadcrumb` に完全な `BreadcrumbList` を設定します。
+
+```yaml page.mdx
+---
+title: Authentication
+jsonld:breadcrumb:
+  "@context": https://schema.org
+  "@type": BreadcrumbList
+  itemListElement:
+    - "@type": ListItem
+      position: 1
+      name: Guides
+      item: https://docs.example.com/guides
+    - "@type": ListItem
+      position: 2
+      name: Authentication
+      item: https://docs.example.com/guides/authentication
+---
+```
+
+<Markdown src="/products/docs/snippets/seo-fields-structured-data.mdx" />

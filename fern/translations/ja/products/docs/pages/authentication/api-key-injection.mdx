@@ -1,0 +1,104 @@
+---
+title: API キーの挿入
+subtitle: ログイン済みユーザーの API Explorer に API キーを自動で入力します。
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+API キーの挿入は、[JWT](/learn/docs/authentication/setup/jwt) 認証および [OAuth](/learn/docs/authentication/setup/oauth) 認証の機能です。ユーザーがログインすると、ブラウザに [`fern_token`](/learn/docs/authentication/overview#how-authentication-works) Cookie が設定されます。この Cookie には `fern.playground` クレームが含まれており、[API Explorer](/learn/docs/api-references/api-explorer) に事前入力する値(API キー、ヘッダー、その他の認証情報)を指定します。1 つのトークンで [RBAC](/learn/docs/authentication/features/rbac) と組み合わせて使用することもできます。
+
+<div style="position: relative; padding-bottom: 66.38846737481032%; height: 0;"><iframe src="https://www.loom.com/embed/790eb5849f1c4622aae09527908fdc7a?sid=d77062f8-35c3-41ab-8669-4c28b62e233b?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe></div>
+
+<Note>
+ユーザーの認証情報はブラウザの Cookie にのみ保存され、Fern のサーバーに送信されることはありません。詳細は[セキュリティ概要](/learn/docs/security/overview)をご覧ください。
+</Note>
+
+## セットアップ
+
+API キーの挿入を有効にするには、[JWT](/learn/docs/authentication/setup/jwt) または [OAuth](/learn/docs/authentication/setup/oauth) のセットアップガイドに従ってください。
+
+### 高度なペイロード設定
+
+[JWT のセットアップ](/learn/docs/authentication/setup/jwt)では、`fern.playground` ペイロードを自由に制御できます。これらのオプションを使用すると、単一のベアラートークンにとどまらず、カスタムヘッダーの事前入力、複数の API キーのサポート、環境ごとの認証情報の切り替えが可能になります。これらのオプションは、Fern がトークンを管理する OAuth では利用できません。
+
+<AccordionGroup>
+<Accordion title="カスタムヘッダー、パスパラメータ、クエリパラメータ">
+認証情報と合わせて、ヘッダー、パスパラメータ、クエリパラメータを事前入力できます。
+
+```json maxLines=10 startLine=5
+{
+  "fern": {
+    "playground": {
+      "initial_state": {
+        "auth": {
+          "bearer_token": "eyJhbGciOiJIUzI1c"
+        },
+        "headers": {
+          "API-Version": "2024-02-02"
+        },
+        "path_parameters": {
+          "plantId": "plant_1234"
+        },
+        "query_parameters": {
+          "sort": "DESCENDING"
+        }
+      }
+    }
+  }
+}
+```
+</Accordion>
+
+<Accordion title="複数の API キー">
+複数の API キー(たとえばアプリケーションごとに 1 つ)を提供するには、`bearer_token` にキーと値のオブジェクトを JSON エンコードした配列を設定します。各オブジェクトは、アプリケーション名とそのキーを対応付けます。
+
+```json maxLines=5 startLine=2
+{
+  "fern": {
+    "playground": {
+      "initial_state": {
+        "auth": {
+          "bearer_token": "[{\"Greenhouse app\": \"sk-greenhouse-abc123\"}, {\"Garden app\": \"sk-garden-def456\"}]"
+        }
+      }
+    }
+  }
+}
+```
+
+API Explorer にはドロップダウンが表示され、ユーザーはリクエストに使用するアプリケーションのキーを選択できます。
+</Accordion>
+
+<Accordion title="環境ごとのキー">
+`env_state` を使用すると、環境ごと(たとえば本番とステージング)に異なる認証情報を提供できます。`env_state` の各キーは、選択された環境の URL に対して部分文字列一致で照合されます。
+
+```json maxLines=10 startLine=2
+{
+  "fern": {
+    "playground": {
+      "initial_state": {
+        "auth": {
+          "bearer_token": "default-token"
+        }
+      },
+      "env_state": {
+        "prod": {
+          "auth": {
+            "bearer_token": "prod-token-abc123"
+          }
+        },
+        "staging": {
+          "auth": {
+            "bearer_token": "staging-token-def456"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+ユーザーが `prod` を含む環境(`https://api.prod.example.com` など)を選択すると、API Explorer は `prod-token-abc123` を使用します。`env_state` の値は `initial_state` の上にマージされます。認証情報は完全に置き換えられ、ヘッダー、パスパラメータ、クエリパラメータはシャローマージされます。
+</Accordion>
+</AccordionGroup>

@@ -1,0 +1,68 @@
+---
+title: リモートパス
+description: Fern docs ドメイン上のパスプレフィックスを、お客様が運用する別の HTTPS サービスから提供し、サイトの残りの部分は Fern が提供します。
+---
+
+リモートパスを使用すると、Fern がホストする docs ドメインの URL 空間の一部を別のアプリケーションから提供できます。Fern は docs サイトを提供し、設定された各パスプレフィックスを、お客様が運用する HTTPS サービスへリバースプロキシします。たとえば、`developer.example.com` では docs を Fern から提供し、`developer.example.com/ui` の開発者ポータルをお客様自身のアプリから提供できます。
+
+リモートパスは、[リバースプロキシのセットアップ](/learn/docs/preview-publish/reverse-proxy)の逆の構成です。リバースプロキシのセットアップでは、お客様のインフラストラクチャがドメインを所有し、サブパスを Fern に転送します。リモートパスでは、Fern がドメインを所有し、サブパスをお客様に転送するため、お客様側でプロキシルールを設定する必要はありません。
+
+## リモートパスの設定
+
+`docs.yml` に `remote-paths` リストを追加します。各エントリーは、docs ドメイン上の `path` を `destination` URL にマッピングします。
+
+<CodeBlock title="docs.yml">
+  ```yml
+  remote-paths:
+    - path: /ui
+      destination: https://portal.example.com/ui
+  ```
+</CodeBlock>
+
+リモートパスは、[docs を公開](/learn/docs/preview-publish/publishing-your-docs)すると有効になり、プレビュービルドにも含まれます。以前のデプロイメントにロールバックすると、そのリモートパスもロールバックされます。1 つのサイトには最大 20 個のリモートパスを設定できます。
+
+<ParamField path="path" type="string" required={true} toc={true}>
+  プロキシするパスプレフィックスです。`/` で始まる必要があり、`/` で終えることはできず、`/` のみにすることもできません。docs が[サブパス](/learn/docs/preview-publish/setting-up-your-domain)でホストされている場合、`path` はそのサブパスからの相対パスになります。たとえば、`example.com/docs` にあるサイトで `/ui` を指定すると、`example.com/docs/ui` がプロキシされます。
+</ParamField>
+
+<ParamField path="destination" type="string" required={true} toc={true}>
+  転送先の絶対 `https` URL です。リクエストパスのうち `path` より後ろの部分とクエリ文字列が、この URL に追加されます。
+</ParamField>
+
+## マッチング
+
+リモートパスは、パスセグメント単位で、自身の URL とその配下のすべてにマッチします。`path: /ui` の場合は次のとおりです。
+
+| リクエスト | プロキシ先 |
+|---|---|
+| `/ui` | `https://portal.example.com/ui` |
+| `/ui/applications?tab=keys` | `https://portal.example.com/ui/applications?tab=keys` |
+| `/uix` | プロキシされません。Fern が提供します。 |
+
+destination のパスは `path` と一致している必要はありません。`destination: https://portal.example.com` の場合、`/ui/applications` へのリクエストは `https://portal.example.com/applications` に転送されます。
+
+リモートパスは[リダイレクト](/learn/docs/seo/redirects)や docs ページよりも優先されるため、リモートパス配下のページが提供されることはありません。`/_fern-files`、`/api/fern-docs`、`/.well-known`、`/robots.txt`、`/sitemap.xml`、`/llms.txt` など、Fern 独自のエンドポイントは常に Fern が処理し、`fern check` はこれらと重複する `path` を拒否します。また、2 つのリモートパスが互いに重複することはできません。
+
+## 許可される destination
+
+`fern check` は、パブリックな HTTPS ホストではない `destination` を拒否します。
+
+- `https` ではない、ポート、認証情報、クエリ文字列、またはフラグメントが含まれている。
+- IP アドレス、`localhost`、単一ラベルのホスト名、または `.local` や `.internal` などのプライベートサフィックスである。
+- `*.buildwithfern.com`、`*.ferndocs.com`、お客様自身の docs ドメインなど、Fern が提供するホストである。
+
+destination は、自身のホスト名で有効な TLS 証明書を使って応答する必要があります。Fern は destination のホスト名を `Host` として送信し、お客様の docs ドメインを `X-Forwarded-Host` で渡します。
+
+## リクエストとレスポンスの処理
+
+Fern はすべての HTTP メソッド、リクエストボディ、WebSocket アップグレードを転送します。Server-Sent Events などのストリーミングレスポンスを含むレスポンスは、バッファリングされずにそのまま通過します。
+
+- **ヘッダー:** Fern は `X-Forwarded-Host`、`X-Forwarded-Proto`、`X-Forwarded-For`、`Forwarded` を追加します。
+- **リダイレクト:** Fern はリダイレクトを追跡せず、ブラウザーに返します。destination を指す `Location` は、docs ドメイン上の対応するパスに書き換えられます。たとえば、`https://portal.example.com/ui/logout` は `/ui/logout` になります。
+- **Cookie:** お客様のアプリが設定する Cookie は、docs ドメインとリモートパスにスコープされます。destination 外のアップストリームパスにスコープされた Cookie は破棄されます。`__Host-` Cookie は、プレフィックスの要件により `Path=/` が維持されます。
+- **キャッシュ:** Fern はプロキシされたレスポンスをキャッシュしません。お客様のアプリの `Cache-Control` ヘッダーは、変更されずにブラウザーへ届きます。
+- **エラー:** お客様のアプリのエラーレスポンスはそのまま通過します。Fern が destination に到達できない場合は、`502 Bad Gateway` を返します。
+
+## 認証
+
+リモートパスは [docs の認証](/learn/docs/authentication/overview)の対象外です。Fern はプロキシ前に訪問者の docs ログインを確認せず、Fern のログイン Cookie も転送しないため、認証はお客様のアプリで処理する必要があります。

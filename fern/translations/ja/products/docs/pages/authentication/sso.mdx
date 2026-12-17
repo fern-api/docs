@@ -1,0 +1,65 @@
+---
+title: シングルサインオン
+subtitle: 組織のログインでドキュメントを保護します
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+SSO を使用すると、SAML 2.0 または OIDC を通じて、組織のアイデンティティプロバイダー経由でチームがドキュメントにアクセスできるようになります。[RBAC](/learn/docs/authentication/features/rbac) や [API キーインジェクション](/learn/docs/authentication/features/api-key-injection)と同様に、SSO は [`fern_token`](/learn/docs/authentication/overview#how-authentication-works) Cookie を使用して認証済みユーザーを識別します。SSO により、ブラウザーベースの編集を行う [Fern Editor](/learn/docs/writing-content/fern-editor) や、[認証付きプレビューリンク](/learn/docs/preview-publish/preview-changes#preview-links)を利用できるようになります。
+
+<Note>SSO は、ロールで制限されたコンテンツ向けの [RBAC](/learn/docs/authentication/features/rbac) をサポートしていますが、[API キーインジェクション](/learn/docs/authentication/features/api-key-injection)はサポートしていません。API キーを事前入力する場合は、[JWT](/learn/docs/authentication/setup/jwt) または [OAuth](/learn/docs/authentication/setup/oauth) を使用してください。</Note>
+
+## 仕組み
+
+ユーザーが **Login** をクリックすると、Fern はそのユーザーをアイデンティティプロバイダーにリダイレクトします。ユーザーが企業の認証情報で認証を行うと、アイデンティティプロバイダーは `fern_token` を付けて Fern にリダイレクトし、ドキュメントへのアクセスが許可されます。
+
+<Accordion title="アーキテクチャ図">
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User
+    participant F as Fern Docs
+    participant I as Identity Provider
+
+    U->>F: Click "Login"
+    F->>I: Redirect to SSO login
+
+    Note over I: User authenticates with corporate credentials
+
+    I->>I: Validate user credentials
+    I->>F: Redirect back with fern_token
+    F->>F: Grant access to organizational features
+    F->>U: Show docs site
+```
+</Accordion>
+
+## セットアップ
+
+Fern は、SAML 2.0 または OIDC に対応するあらゆるプロバイダー(Okta、Google Workspace、Auth0、Azure AD、OneLogin など)をサポートしています。[Fern にお問い合わせ](https://buildwithfern.com/book-demo)いただくか、Slack でご連絡ください。Fern がセキュリティチームと連携し、アイデンティティプロバイダーとの接続を行います。
+
+## ロールベースのアクセス制御
+
+SSO では、ロールに基づいてコンテンツを制限できます。Fern は、ログイン時に発行される WorkOS トークンから各ユーザーのロールを読み取り、`docs.yml` 内の [`roles`](/learn/docs/authentication/features/rbac#setup) と [`viewers`](/learn/docs/authentication/features/rbac#in-navigation) のルールを適用します。
+
+Fern の SSO は [WorkOS](/learn/docs/getting-started/how-it-works) 上で動作しているため、ロールは WorkOS の組織を通じて割り当てられます。このセットアップは Fern がお客様と協力して行います。
+
+<Steps>
+<Step title="WorkOS で Organization Roles を有効にする">
+組織の Organization Roles(RBAC)を有効にし、コンテンツを制限する対象ごとにロールを定義します(例: `admins` や `partners`)。各ロールのスラッグが、Fern がトークンから読み取る値になります。
+</Step>
+
+<Step title="ユーザーにロールを割り当てる">
+次のいずれかの方法で、各ユーザーにロールを付与します。
+
+- 組織のメンバーに直接ロールを割り当てます。
+- アイデンティティプロバイダーの SSO グループまたはディレクトリグループを WorkOS のロールにマッピングし、メンバーがグループ所属からロールを継承するようにします。グループマッピングには、ディレクトリ同期(SCIM)が必要です。
+</Step>
+
+<Step title="`docs.yml` で同じロールを宣言する">
+WorkOS のロールスラッグを `docs.yml` の `roles` に列挙し、`viewers` と `<If />` コンポーネントを使ってナビゲーションやページコンテンツを制限します。完全なセットアップについては、[ロールベースのアクセス制御](/learn/docs/authentication/features/rbac)を参照してください。
+</Step>
+</Steps>
+
+Fern はデフォルトで組織ロールを読み取ります。代わりに別のトークンクレーム(たとえば、ディレクトリグループのクレーム)からロールを読み取る場合は、解析対象のクレームを Fern にお伝えください。

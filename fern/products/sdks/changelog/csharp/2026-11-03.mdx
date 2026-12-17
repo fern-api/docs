@@ -1,0 +1,12 @@
+## 3.7.0
+**`(feat):`** Generated SDKs now support the .NET 8 SDK.
+
+**`(feat):`** Projects now target `net9.0` only when the .NET 9 SDK or newer is detected, so .NET 8 consumers can use a plain `ProjectReference` without restore errors; with .NET 8 the targets are `net462`, `net8.0` and `netstandard2.0`.
+
+**`(feat):`** Binary downloads (audio, video, images, `application/octet-stream`) now stream: the returned `Stream` is the live response body, so the first bytes arrive before the server finishes. The per-call `Timeout` and `HttpClient.Timeout` now bound only the wait for response headers, and the stream disposes the response at the end of the body or on `Dispose`, so callers that stop early must dispose it. Hooks see a download's success response with its body unread.
+
+**`(feat):`** The `Stream` returned by binary downloads is no longer seekable and has no `Length` or `Position` (previously a `MemoryStream`); copy it to a `MemoryStream` first if you need to rewind it or pass it to an API that requires seeking.
+
+**`(feat):`** If a hook replaces the request in `BeforeRequestAsync` with a new `HttpRequestMessage`, that binary download is buffered again: the whole body is read before the `Stream` is returned and `HttpClient.Timeout` bounds it.
+
+**`(fix):`** Undiscriminated unions whose members pin a literal (e.g. `message_type`) now deserialize a payload as the member whose literal it carries, instead of the first member that deserializes. A payload with a known literal that its member cannot deserialize now throws `JsonException`; payloads with no or an unknown literal still try members in declaration order. Non-finite numeric literals in union member tags no longer produce code that fails to compile.

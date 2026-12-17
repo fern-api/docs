@@ -1,0 +1,124 @@
+---
+title: GraphQL リファレンスの生成
+description: Fern Docs を使用して、GraphQL スキーマから GraphQL API リファレンスドキュメントを生成します。
+---
+
+import { DotField } from "@/components/DotField";
+
+Fern は [GraphQL スキーマ](https://graphql.org/learn/schema/)から API リファレンスドキュメントを生成します。スキーマファイルを Fern プロジェクトに追加すると、Fern がクエリ、ミューテーション、サブスクリプション、型をインタラクティブなリファレンスとしてレンダリングします。
+
+<llms-ignore>
+<a className="fern-card interactive not-prose rounded-3 relative block border p-6 text-base fe-action-button" href="https://docs.bigcommerce.com/developer/api-reference/graphql/overview">
+  <DotField />
+  ## ライブ例を見る
+  <Button intent="primary" rightIcon="arrow-right">
+    開く
+  </Button>
+</a>
+</llms-ignore>
+
+## 設定
+
+<Steps>
+<Step title="プロジェクト構造を設定する">
+
+GraphQL スキーマファイルを `/fern` ディレクトリに追加します。
+
+</Step>
+<Step title="GraphQL リファレンスをナビゲーションに追加する">
+
+`docs.yml` のナビゲーションに `api` 項目を追加し、[`specs` の下にスキーマを一覧表示](/learn/docs/api-references/generate-api-ref#reference-a-spec-directly-from-docsyml)して `type: graphql` を指定します。
+
+```yml docs.yml
+navigation:
+  - api: API Reference
+    specs:
+      - type: graphql
+        path: ./plants.schema.graphql
+```
+
+または、`generators.yml` でスキーマを参照し、`specs` なしで `- api: API Reference` を追加します。
+
+```yaml generators.yml
+api:
+  specs:
+    - graphql: plants.schema.graphql
+      name: Plants
+      origin: https://api.example.com/plants/graphql
+```
+
+</Step>
+<Step title="レイアウトをカスタマイズする">
+
+設定オプションとレイアウトのカスタマイズの一覧については、[API リファレンスのレイアウトをカスタマイズする](/learn/docs/api-references/customize-api-reference-layout)を参照してください。
+
+</Step>
+</Steps>
+
+### 複数の GraphQL リファレンスを含める
+
+ドキュメントに複数の GraphQL 定義を含めるには、`api-name` プロパティを使用します。`api-name` は、GraphQL スキーマを含むフォルダ名に対応します。
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="fern.config.json" />
+    <File name="docs.yml" />
+    <Folder name="plant-graphql" defaultOpen>
+      <File name="schema.graphql" comment="Plant GraphQL スキーマ" />
+      <File name="generators.yml" />
+    </Folder>
+    <Folder name="garden-graphql" defaultOpen>
+      <File name="schema.graphql" comment="Garden GraphQL スキーマ" />
+      <File name="generators.yml" />
+    </Folder>
+  </Folder>
+</Files>
+
+```yaml title="docs.yml"
+navigation:
+  - api: Plant GraphQL API
+    api-name: plant-graphql
+  - api: Garden GraphQL API
+    api-name: garden-graphql
+```
+
+### 複数ファイルに分割されたスキーマをコンパイルする
+
+複数の SDL ファイルに分割されたスキーマ(典型的には [Apollo Federation](https://www.apollographql.com/docs/federation/) のサブグラフ)は、1 つのスキーマにコンパイルされます。各ファイルを個別の spec として一覧表示し、同じ `name` を指定します。
+
+```yaml generators.yml
+api:
+  specs:
+    - graphql: plants.graphql
+      name: Plants
+    - graphql: gardens.graphql
+      name: Plants
+```
+
+同じ `name` を共有する spec、または `name` を省略した spec はまとめて解析されます。そのため、あるファイルから同じ階層の別ファイルで定義された型を参照でき、各ファイルで `extend type Query` や `extend type Mutation` を使用できます。異なる `name` 値を持つ spec や、異なる API ワークスペースの spec は、互いに独立したままです。
+
+リファレンスにはクライアント向けのスキーマが表示されます。federation ディレクティブは除去され、`@inaccessible` の型とメンバーは省略されます。2 つのファイルで同じメンバーが異なる形で宣言されている場合は、最初の宣言が優先され、Fern は警告をログに出力します。
+
+<Warning>
+  以前は、同じ名前空間を共有する spec で衝突が発生した場合、警告なしに後の定義が優先されていました。以前の出力を維持するには、spec の順序を入れ替えるか、それぞれに異なる `name` 値を指定してください。
+</Warning>
+
+### 設定プロパティ
+
+<ParamField path="api.specs[].graphql" required>
+  GraphQL スキーマファイルへのパスです。プロジェクトが複数の GraphQL API を公開している場合、または 1 つのスキーマが複数のファイルに分割されている場合は、複数の GraphQL spec を含めます。
+</ParamField>
+
+<ParamField path="api.specs[].name">
+  この spec のオペレーションが API リファレンスのサイドバーで表示されるフォルダの名前です。関連する GraphQL オペレーションをグループ化するために使用します。同じ `name` を共有する spec は 1 つのスキーマにコンパイルされます。
+</ParamField>
+
+<ParamField path="api.specs[].origin">
+  GraphQL API エンドポイントの URL です。Fern はこのエンドポイントに対して[イントロスペクション](https://graphql.org/learn/introspection/)を実行し、スキーマを取得します。設定すると、[`fern api update` を実行](/learn/cli-api-reference/cli-reference/general-commands#fern-api-update)したときに、このエンドポイントからローカルのスキーマが更新されます。
+</ParamField>
+
+## 型
+
+Fern は、スキーマ内のすべての名前付き型に対してページを生成します。ページは API リファレンスのルートにある `Types` セクションの下に配置されます。ページは種類ごとにグループ化されます(Objects、Inputs、Enums、Scalars、Interfaces、Unions)。スキーマで宣言されていない種類のグループは作成されず、API セクション内のすべての GraphQL スキーマは 1 つの `Types` セクションを共有します。
+
+型ページは `<api-reference>/types/<kind>/<type-name>` に配置されます(例: `/api-reference/types/objects/plant`)。インターフェースのページには、そのインターフェースを実装する型も一覧表示されます。`Mutation.plants: PlantMutations` のような名前空間型など、オペレーションをグループ化するだけの型にはページは作成されません。同じ API リファレンスで、GraphQL 以外のスキーマに対して [`types: true`](/learn/docs/api-references/customize-api-reference-layout#documenting-standalone-types) も設定している場合、それらのスキーマページは別の `Schemas` セクションに配置されます。

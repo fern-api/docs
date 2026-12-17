@@ -1,0 +1,166 @@
+---
+title: Ask Fern Slack アプリ
+description: Ask Fern の AI 搭載ドキュメントボットを使って、お客様が Slack 上で製品に関する質問への回答をすぐに得られるようにします。
+---
+
+
+Ask Fern Slack アプリを使用すると、お客様は Slack チャンネル内で製品に関する質問を直接行い、ドキュメントデータベースに基づいて AI が生成した回答を受け取ることができます。
+
+Fern は、Slack でのやり取りにおけるすべての質問と回答を[分析目的](/learn/docs/ai-features/ask-fern/overview#analytics)で保存します。
+
+## セットアップ
+
+Ask Fern アプリをワークスペースにインストールし、お客様のチャンネルにボットを追加します。
+
+<Note>
+  Ask Fern を組織の Slack ワークスペースにインストールするには、Slack 管理者である必要があります。
+</Note>
+
+<Steps>
+<Step title="固有のインストールリンクを取得する">
+
+[API Explorer](/learn/docs/ai-features/ask-fern/api-reference/slack-ask-fern/get-slack-install-link) を使用して、組織固有の Slack インストールリンクを取得します。次の情報を指定してください。
+- Fern API キー
+- プロトコルやパスを含まないドメイン(例: `https://website.com/docs` ではなく `website.com`)
+
+代わりに、次の cURL リクエストを使用することもできます。
+```bash
+curl -G https://fai.buildwithfern.com/slack/get-install \
+     -H "Authorization: Bearer <YOUR_FERN_TOKEN>" \
+     --data-urlencode domain=<YOUR_DOMAIN>
+```
+
+レスポンスの `install_url` フィールドに返された URL にアクセスしてください。
+
+</Step>
+<Step title="ワークスペースに追加する">
+Slack にリダイレクトされ、Ask Fern アプリの認可を求められます。Ask Fern を追加するワークスペースを選択し、**許可する** をクリックします。
+
+<Frame>
+  <img src="assets/allow-slack.png" alt="Slack ワークスペースに Ask Fern を許可する" />
+</Frame>
+
+</Step>
+<Step title="お客様のチャンネルに追加する">
+
+ワークスペースにインストールしたら、お客様の Slack チャンネルにボットを追加してアクセスを許可します。お客様には `@Ask Fern was added to the channel` と表示され、すぐに質問を始めることができます。
+
+</Step>
+</Steps>
+
+## 設定
+
+ワークフローのニーズに合わせて、ボットの動作をカスタマイズできます。
+
+### チャンネルごとのボット設定
+
+任意のチャンネルで `/fern` スラッシュコマンドを使用して、設定を調整します。
+
+| コマンド | 説明 | 例 |
+|---------|-------------|---------|
+| **respond_to** | Ask Fern ボットがすべてのメッセージに応答するか(`all`)、`@Ask Fern` で直接メンションされた場合のみ応答するか(`mentions_only`)、コンテキストに応じて応答するタイミングを判断するか(`auto`)を制御します。デフォルトは `auto` です。 | `/fern respond_to all` |
+| **roles** | Ask Fern の回答をフィルタリングするために使用する RBAC ロール(カンマ区切り)を指定します([ロールベースアクセス制御](/learn/docs/authentication/features/rbac)を設定している場合)。 | `/fern roles developer,admin` |
+| **show** | 現在の設定を表示します | `/fern show` |
+| **help** | Ask Fern スラッシュコマンドのヘルプを表示します | `/fern help` |
+
+<Frame caption="respond_to を all に設定すると、直接メンションされていなくてもボットがメッセージに応答します">
+  <img src="assets/respond-all-slack.png" alt="Slack での respond all 設定" />
+</Frame>
+
+### ボット名をカスタマイズする
+
+ブランドに合わせてボットの名前を変更できます(例: 「YourCompanyName Support」)。
+
+1. Slack のサイドバーで **アプリ** に移動し、**Ask Fern** をクリックします
+2. **概要** タブをクリックし、続けて **設定** をクリックします
+3. **ボットユーザー** セクションまでスクロールし、**編集** をクリックします
+4. 希望するボット名を入力し、変更を保存します
+
+<Frame>
+  <img src="assets/update-name-slack.png" alt="Slack ボットの名前を更新する" />
+</Frame>
+
+これで、お客様にはデフォルトの `@Ask Fern` ではなく、`@YourCompanyName Support was added to the channel` と表示されます。
+
+### 共同での FAQ 生成
+
+実際のお客様とのやり取りからボットに学習させることで、Slack ボットのナレッジベースを改善できます。ボットが Slack で回答を提供した際に、その回答を改善し、今後の参照用に保存できます。
+
+仕組みは次のとおりです。
+
+1. **ユーザーが質問する** - ボットがチャンネルで応答します
+2. **回答を確認する** - 回答に改善が必要な場合は、ボットのメッセージのスレッドで返信します
+3. **修正を提供する** - 不足しているコンテキストを追加したり、不正確な点を修正したり、回答を明確にしたりします
+4. **インデックス化をリクエストする** - 改善した回答をインデックス化するようボットに依頼します(例: 「Index this response」や「Please save this」)
+5. **必要に応じて繰り返す** - ボットが改善された回答を生成します。満足のいく内容になるまで改善を続けます
+6. **インデックス化を確定する** - 回答が良好であれば、保存するようボットに伝えます。ボットが Q&A ペアのインデックス化が完了したことを確認します
+
+インデックス化されると、Ask Fern はこのキュレーションされた質問と回答のペアを、類似の質問への今後の回答に活用し、時間の経過とともにより正確な回答を提供します。
+
+
+<Accordion title="インデックス化の会話例">
+
+**User –** *@PlantSupport* what's the best way to care for succulents
+indoors?
+
+**Plant Support bot –** Succulents need bright, indirect light and should be watered every 2-3 weeks. Make sure the soil dries out completely between waterings.
+
+**Support Lead –** *@PlantSupport* This is good but you should mention drainage holes and the
+risk of root rot. Also, watering frequency depends on the season - less in
+winter. Let's index this thread.
+
+**Plant Support bot:** I'd be happy to help you index this thread! Let me work
+with you to create a clear Q&A pair for your knowledge base. Based on the
+conversation, the main question is about caring for indoor succulents. Let me
+draft an improved Q&A pair:
+
+Question: "What's the best way to care for succulents indoors?"
+
+Ideal Response:
+
+Succulents thrive indoors with the following care:*
+
+- Light: Provide bright, indirect sunlight (6+ hours daily near a south or east-facing window)
+- Watering: Water thoroughly every 2-3 weeks during spring and summer,
+reducing to once a month in winter. Always wait until the soil is
+completely dry between waterings
+- Drainage: Use pots with drainage holes and well-draining soil
+(cactus/succulent mix) to prevent root rot
+- Warning: Overwatering is the most common cause of succulent death. Root rot
+develops quickly in waterlogged soil
+
+Does this capture the question and response accurately? Would you like me to adjust anything before saving it to your knowledge base?
+
+**Support Lead:** *@PlantSupport* Perfect! Please save this.
+
+**Plant Support bot –** Successfully indexed! This Q&A pair has been added to your knowledge base and will be used to inform future responses about indoor succulent care.
+
+</Accordion>
+
+
+## アーキテクチャ
+
+ユーザーが Slack で Ask Fern に質問すると、Webhook が Fern のサーバーを起動し、ドキュメントデータベースを検索して関連するコンテキストを取得します。Ask Fern はそのコンテキストを使用して回答を生成します。
+
+<Accordion title="図">
+```mermaid
+sequenceDiagram
+  autonumber
+    participant U as User (Slack)
+    participant S as Slack Webhook
+    participant F as Fern Servers
+    participant V as Documentation Database
+    participant A as Ask Fern
+
+    U->>S: Ask question to @Ask Fern
+    S->>F: Webhook fires to Fern servers
+    F->>F: Convert query to vector
+    F->>F: Check user roles (if RBAC enabled)
+    F->>V: Search for relevant chunks
+    V->>F: Return matching documents user can access
+    F->>A: Send query + context
+    A->>A: Generate response
+    A->>U: Return answer in Slack thread
+    F->>F: Store question and answer for analytics
+```
+</Accordion>

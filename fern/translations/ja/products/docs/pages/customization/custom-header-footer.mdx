@@ -1,0 +1,279 @@
+---
+title: ヘッダーとフッター
+description: Fern のデフォルトのヘッダーまたはフッターを、サーバーサイドレンダリングされる独自の React コンポーネントに置き換えて、SEO とパフォーマンスを向上させます。
+---
+
+
+<Markdown src="/snippets/enterprise-plan.mdx"/>
+
+Fern のデフォルトのヘッダーまたはフッターを、独自の React コンポーネントに置き換えることができます。コンポーネントはサーバーサイドでレンダリングされるため、SEO とパフォーマンスが向上し、レイアウトシフトも発生しません。
+
+<Frame>
+<img src="./assets/custom-header-and-footer.png" />
+</Frame>
+
+## ヘッダーまたはフッターを置き換える
+
+<Steps>
+  ### コンポーネントを作成する
+
+  コンポーネントファイルには、React コンポーネントを返すデフォルトエクスポートが必要です。Tailwind CSS のクラスを使用でき、ダークモード用スタイルの `dark:` プレフィックスも利用できます。
+
+  ```tsx components/CustomHeader.tsx
+  export default function CustomHeader() {
+      return (
+          <header className="w-full py-4 px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+              <div className="max-w-7xl mx-auto flex items-center justify-between">
+                  <span className="font-semibold text-lg">Plant Store</span>
+                  <nav className="flex gap-4">
+                      <a href="/products">Products</a>
+                      <a href="/solutions">Solutions</a>
+                      <a href="/enterprise">Enterprise</a>
+                  </nav>
+              </div>
+          </header>
+      );
+  }
+  ```
+
+  ```tsx components/CustomFooter.tsx
+  export default function CustomFooter() {
+      return (
+          <footer className="w-full py-8 px-6 bg-gray-100 dark:bg-gray-900">
+              <div className="max-w-7xl mx-auto text-sm text-gray-500">
+                  © 2026 Plant Store. All rights reserved.
+              </div>
+          </footer>
+      );
+  }
+  ```
+
+  ### コンポーネントのパスを `docs.yml` に追加する
+
+  ```yaml docs.yml
+  header: ./components/CustomHeader.tsx
+  footer: ./components/CustomFooter.tsx
+  ```
+
+  ### コンポーネントのディレクトリを `docs.yml` に指定する
+
+  Fern CLI がコンポーネントのディレクトリをスキャンしてサーバーにアップロードできるように、`docs.yml` にコンポーネントのディレクトリを追加します。
+
+  ```yml docs.yml
+  experimental:
+    mdx-components:
+      - ./components
+  ```
+</Steps>
+
+## コンポーネントを拡張する
+
+カスタムコンポーネントでは、Fern の組み込み UI プリミティブや React フックを、単独でも組み合わせても使用できます。
+
+<AccordionGroup>
+<Accordion title="Fern の組み込みコンポーネントを再利用する">
+
+すべての要素をゼロから作成する代わりに、検索、ナビゲーション、テーマ切り替えといった Fern の組み込みプリミティブを再利用できます。カスタムのヘッダーおよびフッターコンポーネントは、これらの組み込み UI コンポーネントを含む `Fern` プロパティを受け取ります。
+
+```tsx components/CustomHeader.tsx
+export default function CustomHeader({ Fern }) {
+    return (
+        <header className="w-full py-4 px-6 flex items-center justify-between">
+            <Fern.Logo />
+            <Fern.Search />
+            <nav className="flex items-center gap-4">
+                <Fern.NavbarLinks />
+                <Fern.ThemeSwitch />
+            </nav>
+        </header>
+    );
+}
+```
+
+`Fern` プロパティでは、次のコンポーネントを利用できます。
+
+| コンポーネント | 説明 |
+| --- | --- |
+| `<Fern.Logo />` | `docs.yml` で設定したサイトの[ロゴ](/learn/docs/configuration/site-level-settings#logo-configuration)です。ホームページへのリンクになります。`document.querySelector('#fern-header [data-fern-logo]')` でこのコンポーネントを指定できます。 |
+| `<Fern.Search />` | [検索](/learn/docs/customization/search)バーです。有効にしている場合は、AI 検索のトリガーも含まれます。 |
+| `<Fern.ProductSwitcher />` | [プロダクト](/learn/docs/configuration/products)を切り替えるドロップダウンです。 |
+| `<Fern.VersionSwitcher />` | [バージョン](/learn/docs/configuration/versions)を切り替えるドロップダウンです。 |
+| `<Fern.LanguageSwitcher />` | アクティブな [SDK 言語](/learn/docs/configuration/site-level-settings#default-language)を切り替えるドロップダウンです。 |
+| `<Fern.NavbarLinks />` | `docs.yml` の `navbar-links` で設定した[ナビゲーションリンク](/learn/docs/configuration/site-level-settings#navbar-links-configuration)です。 |
+| `<Fern.LoginButton />` | [認証付きドキュメント](/learn/docs/authentication/overview)用のログイン/サインアップボタンです。 |
+| `<Fern.ThemeSwitch />` | [ライトモードとダークモード](/learn/docs/configuration/site-level-settings#theme-configuration)を切り替えるトグルです。 |
+| `<Fern.HamburgerMenu />` | Fern 組み込みのモバイル用サイドバー切り替えボタンです。ハンバーガー/閉じるアイコンを表示し、閉じることができるサイドバーを開きます。モバイルのビューポートでのみ表示されます。 |
+</Accordion>
+<Accordion title="React フックを使用する">
+
+ゼロから作成する場合でも、Fern の組み込みコンポーネントを使用する場合でも、カスタムのヘッダーおよびフッターコンポーネントでは標準の React フックを使用できます。たとえば、`useState` を使用して、クリックで開くドロップダウンメニューを作成できます。
+
+```tsx components/CustomHeader.tsx
+import { useState } from "react";
+
+export default function CustomHeader() {
+    const [isOpen, setIsOpen] = useState(false);
+
+    return (
+        <header className="w-full py-4 px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+            <div className="max-w-7xl mx-auto flex items-center justify-between">
+                <span className="font-semibold text-lg">Plant Store</span>
+                <nav className="flex items-center gap-6">
+                    <div className="relative">
+                        <button
+                            onClick={() => setIsOpen(!isOpen)}
+                            className="flex items-center gap-1 hover:text-green-600 dark:hover:text-green-400"
+                        >
+                            Products
+                            <svg
+                                className={`w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                            >
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        {isOpen && (
+                            <div className="absolute top-full left-0 mt-2 w-48 rounded-md shadow-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                                <a href="/products/indoor" className="block px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700">
+                                    Indoor Plants
+                                </a>
+                                <a href="/products/outdoor" className="block px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700">
+                                    Outdoor Plants
+                                </a>
+                                <a href="/products/succulents" className="block px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700">
+                                    Succulents
+                                </a>
+                            </div>
+                        )}
+                    </div>
+                    <a href="/solutions" className="hover:text-green-600 dark:hover:text-green-400">Solutions</a>
+                    <a href="/enterprise" className="hover:text-green-600 dark:hover:text-green-400">Enterprise</a>
+                </nav>
+            </div>
+        </header>
+    );
+}
+```
+</Accordion>
+<Accordion title="モバイル用サイドバーの切り替え">
+
+カスタムヘッダーで Fern 組み込みのモバイル用サイドバー切り替えボタンを表示するには、`<Fern.HamburgerMenu />` を使用します。これにより、デフォルトのヘッダーが使用するものと同じ閉じることができるサイドバーが開きます。ナビゲーションリンク、バージョン/プロダクトの切り替え、検索も含まれます。
+
+```tsx components/CustomHeader.tsx
+export default function CustomHeader({ Fern }) {
+    return (
+        <header className="w-full py-4 px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+            <div className="max-w-7xl mx-auto flex items-center justify-between">
+                <Fern.Logo />
+
+                {/* Desktop navigation */}
+                <nav className="hidden lg:flex items-center gap-6">
+                    <Fern.NavbarLinks />
+                    <Fern.ThemeSwitch />
+                </nav>
+
+                {/* Mobile: Fern's built-in hamburger menu toggle */}
+                <Fern.HamburgerMenu />
+            </div>
+        </header>
+    );
+}
+```
+
+このボタンは、サイドバーが閉じているときは自動的にハンバーガーアイコンを表示し、開いているときは閉じるアイコンを表示します。モバイルのビューポート(`< 1024px`)でのみ表示されます。
+
+</Accordion>
+<Accordion title="カスタムのモバイルメニュー">
+
+Fern 組み込みのサイドバーではなく、完全にカスタムのモバイルナビゲーションが必要な場合は、デフォルトのモバイル用サイドバーを無効にし、React の state と Tailwind クラスを使用して独自のパネルを作成できます。
+
+以下の例では、次の方法を示します。
+
+1. `useEffect` フックを使用して、Fern のデフォルトのモバイル用スワイプパネルを非表示にするスタイルを挿入する
+2. カスタムのサイドパネルを切り替えるハンバーガーボタン(モバイルでのみ表示)を表示する
+
+```tsx components/CustomHeader.tsx
+import { useEffect, useState } from "react";
+
+export default function CustomHeader({ Fern }) {
+    const [menuOpen, setMenuOpen] = useState(false);
+
+    // Hide Fern's default mobile swipe panel
+    useEffect(() => {
+        const style = document.createElement("style");
+        style.textContent = `
+            #fern-sidebar[data-viewport="mobile"],
+            #fern-sidebar-overlay {
+                display: none !important;
+            }
+        `;
+        document.head.appendChild(style);
+        return () => {
+            style.remove();
+        };
+    }, []);
+
+    return (
+        <header className="relative w-full py-4 px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+            <div className="max-w-7xl mx-auto flex items-center justify-between">
+                <Fern.Logo />
+
+                {/* Desktop navigation */}
+                <nav className="hidden lg:flex items-center gap-6">
+                    <Fern.NavbarLinks />
+                    <Fern.ThemeSwitch />
+                </nav>
+
+                {/* Mobile menu button - visible only on small screens */}
+                <button
+                    className="lg:hidden p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800"
+                    onClick={() => setMenuOpen(!menuOpen)}
+                    aria-label="Toggle menu"
+                >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        {menuOpen ? (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        ) : (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                        )}
+                    </svg>
+                </button>
+            </div>
+
+            {/* Custom mobile side panel */}
+            <div
+                className={`
+                    fixed top-[var(--header-height)] right-0 bottom-0 w-72
+                    bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800
+                    transform transition-transform duration-300 ease-in-out z-50
+                    ${menuOpen ? "translate-x-0" : "translate-x-full"}
+                    lg:hidden
+                `}
+            >
+                <nav className="flex flex-col p-6 gap-4">
+                    <Fern.NavbarLinks />
+                    <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+                        <Fern.ThemeSwitch />
+                    </div>
+                </nav>
+            </div>
+
+            {/* Overlay when mobile menu is open */}
+            {menuOpen && (
+                <div
+                    className="fixed inset-0 top-[var(--header-height)] bg-black/40 z-40 lg:hidden"
+                    onClick={() => setMenuOpen(false)}
+                />
+            )}
+        </header>
+    );
+}
+```
+
+<Note>
+`useEffect` フックは、`#fern-sidebar[data-viewport="mobile"]` と `#fern-sidebar-overlay` を対象とする CSS ルールを挿入し、Fern のデフォルトのモバイル用サイドバーを非表示にします。これにより、組み込みのスワイプで開くジェスチャーによって Fern のサイドバーが表示されることを防ぎ、カスタムパネルだけがモバイルナビゲーションになります。
+</Note>
+</Accordion>
+</AccordionGroup>

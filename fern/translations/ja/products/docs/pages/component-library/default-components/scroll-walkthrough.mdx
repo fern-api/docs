@@ -1,0 +1,306 @@
+---
+title: スクロールウォークスルー
+description: Fern Docs の ScrollWalkthrough コンポーネントを使用して、読者のスクロール位置に追従するコードパネルと文章のステップを組み合わせる方法を学びます。
+layout: reference
+---
+
+
+`<ScrollWalkthrough>` コンポーネントは、文章によるステップの列と、その横に固定されるコードパネルを組み合わせます。各ステップまたはサブステップにはファイル名と行範囲を指定します。ステップが表示領域にスクロールされると、パネルにそのファイルが表示され、それ以外の行は薄く表示されます。クイックスタートや、連続するステップが同じいくつかのファイルに追記していくような連携ガイドに適しています。
+
+## 使い方
+
+ウォークスルーには、1 つまたは複数のファイルを含められます。各ファイルをコンポーネント内のフェンス付きコードブロックとして 1 回だけ宣言し、ステップやサブステップから `file` と、`focus` または `highlight` の行範囲で参照します。`file` を省略したステップまたはサブステップは、直前に対象としたファイルを引き続き使用します。
+
+<Tip>
+ウォークスルーを中心に構成するページでは、[`reference` レイアウト](/learn/docs/configuration/page-level-settings#layout)を設定してください。文章とコードパネルがコンテンツ幅いっぱいに表示されます。
+</Tip>
+
+<ScrollWalkthrough>
+  <Step title="SDK をインストールする" file="Terminal" focus="1">
+    Plant Store SDK をプロジェクトに追加します。
+  </Step>
+  <Step title="クライアントを作成する" file="garden.ts" focus="1-5">
+    API キーを使って、クライアントがご自身の庭を参照するように設定します。
+    <Substep file="garden.ts" focus="1">クライアントをインポートします。</Substep>
+    <Substep file="garden.ts" focus="3-5">API キーを指定してクライアントを構築します。</Substep>
+  </Step>
+  <Step title="植物を追加する" file="garden.ts" focus="7-11">
+    最初の植物レコードを作成します。`wateringDays` の間隔によってお世話のリマインダーが決まります。
+  </Step>
+
+  ```bash Terminal
+  npm install @plantstore/sdk
+  ```
+
+  ```ts garden.ts
+  import { PlantStore } from "@plantstore/sdk";
+
+  const client = new PlantStore({
+    apiKey: process.env.PLANT_API_KEY,
+  });
+
+  await client.plants.create({
+    name: "Monstera deliciosa",
+    light: "bright-indirect",
+    wateringDays: 7,
+  });
+  ```
+</ScrollWalkthrough>
+
+````jsx Markdown
+<ScrollWalkthrough>
+  <Step title="Install the SDK" file="Terminal" focus="1">
+    Add the Plant Store SDK to your project.
+  </Step>
+  <Step title="Create the client" file="garden.ts" focus="1-5">
+    Point the client at your garden with an API key.
+    <Substep file="garden.ts" focus="1">Import the client.</Substep>
+    <Substep file="garden.ts" focus="3-5">Construct it with your API key.</Substep>
+  </Step>
+  <Step title="Add a plant" file="garden.ts" focus="7-11">
+    Create your first plant record. The `wateringDays` interval drives care reminders.
+  </Step>
+
+  ```bash Terminal
+  npm install @plantstore/sdk
+  ```
+
+  ```ts garden.ts
+  import { PlantStore } from "@plantstore/sdk";
+
+  const client = new PlantStore({
+    apiKey: process.env.PLANT_API_KEY,
+  });
+
+  await client.plants.create({
+    name: "Monstera deliciosa",
+    light: "bright-indirect",
+    wateringDays: 7,
+  });
+  ```
+</ScrollWalkthrough>
+````
+
+画面幅が狭い場合、パネルはビューポートの上部に固定され、ステップの見出しは固定されなくなり、各サブステップのコードはその下にインラインで表示されます。
+
+## バリエーション
+
+### ワイドレイアウト
+
+`layout="wide"` を設定すると、文章の列が狭くなり、コードパネルにより多くのスペースが割り当てられます。`panelHeight` と組み合わせて、パネルの高さを指定します。
+
+<ScrollWalkthrough layout="wide" panelHeight="20rem">
+  <Step title="植物を取得する" file="garden.ts" focus="1-3">
+    ID を指定して 1 つの植物を取得します。
+  </Step>
+  <Step title="水やりを記録する" file="garden.ts" focus="5-8">
+    お世話のイベントを記録して、植物のスケジュールを正確に保ちます。
+  </Step>
+
+  ```ts garden.ts
+  const plant = await client.plants.get("monstera-1", {
+    includeCareHistory: true,
+  });
+
+  await client.plants.logWatering("monstera-1", {
+    wateredAt: new Date().toISOString(),
+    amountMl: 250,
+  });
+  ```
+</ScrollWalkthrough>
+
+````jsx Markdown
+<ScrollWalkthrough layout="wide" panelHeight="20rem">
+  <Step title="Fetch a plant" file="garden.ts" focus="1-3">
+    Read a single plant by ID.
+  </Step>
+  <Step title="Log a watering" file="garden.ts" focus="5-8">
+    Record care events to keep the plant's schedule accurate.
+  </Step>
+
+  ```ts garden.ts
+  const plant = await client.plants.get("monstera-1", {
+    includeCareHistory: true,
+  });
+
+  await client.plants.logWatering("monstera-1", {
+    wateredAt: new Date().toISOString(),
+    amountMl: 250,
+  });
+  ```
+</ScrollWalkthrough>
+````
+
+### 箇条書きのサブステップ
+
+`substepStyle="bullet"` を設定すると、サブステップの印が番号ではなくドットになります。ステップ配下のサブステップに順序がない場合に使用してください。
+
+<ScrollWalkthrough substepStyle="bullet">
+  <Step title="お世話のデフォルト設定を行う" file="garden.ts">
+    各フィールドは 1 つのリマインダーを制御します。
+    <Substep file="garden.ts" focus="2">水やりの間隔を日数で設定します。</Substep>
+    <Substep file="garden.ts" focus="3">肥料やりの間隔を週数で設定します。</Substep>
+    <Substep file="garden.ts" focus="4">リマインダーの配信先を選択します。</Substep>
+  </Step>
+
+  ```ts garden.ts
+  await client.gardens.updateDefaults({
+    wateringDays: 7,
+    fertilizingWeeks: 6,
+    remindVia: "email",
+  });
+  ```
+</ScrollWalkthrough>
+
+````jsx Markdown
+<ScrollWalkthrough substepStyle="bullet">
+  <Step title="Configure care defaults" file="garden.ts">
+    Each field controls one reminder.
+    <Substep file="garden.ts" focus="2">Set the watering interval in days.</Substep>
+    <Substep file="garden.ts" focus="3">Set the fertilizing interval in weeks.</Substep>
+    <Substep file="garden.ts" focus="4">Choose where reminders are delivered.</Substep>
+  </Step>
+
+  ```ts garden.ts
+  await client.gardens.updateDefaults({
+    wateringDays: 7,
+    fertilizingWeeks: 6,
+    remindVia: "email",
+  });
+  ```
+</ScrollWalkthrough>
+````
+
+### 行のハイライト
+
+`focus` は、範囲外のすべての行を薄く表示します。`highlight` は、範囲をアクセントカラーの背景で強調し、ファイルのその他の部分は通常のコントラストのまま表示します。周囲のコードも重要なステップでは `highlight` を使用してください。
+
+<ScrollWalkthrough>
+  <Step title="クライアントを設定する" file="garden.ts" focus="1-4">
+    API キーとリクエストのタイムアウトを設定します。
+  </Step>
+  <Step title="水やりの間隔を短くする" file="garden.ts" highlight="8">
+    夏は成長が早く、より頻繁な水やりが必要なため、間隔を 5 日に短縮します。
+  </Step>
+
+  ```ts garden.ts
+  const client = new PlantStore({
+    apiKey: process.env.PLANT_API_KEY,
+    timeoutMs: 10000,
+  });
+
+  await client.plants.update("monstera-1", {
+    light: "bright-indirect",
+    wateringDays: 5,
+  });
+  ```
+</ScrollWalkthrough>
+
+````jsx Markdown
+<ScrollWalkthrough>
+  <Step title="Configure the client" file="garden.ts" focus="1-4">
+    Set your API key and a request timeout.
+  </Step>
+  <Step title="Shorten the watering interval" file="garden.ts" highlight="8">
+    Summer growth needs more frequent watering, so drop the interval to five days.
+  </Step>
+
+  ```ts garden.ts
+  const client = new PlantStore({
+    apiKey: process.env.PLANT_API_KEY,
+    timeoutMs: 10000,
+  });
+
+  await client.plants.update("monstera-1", {
+    light: "bright-indirect",
+    wateringDays: 5,
+  });
+  ```
+</ScrollWalkthrough>
+````
+
+## プロパティ
+
+### `<ScrollWalkthrough>` のプロパティ
+
+<ParamField path="layout" type="'default' | 'wide'" required={false} default="default">
+  列の分割方法です。`wide` は文章の列を狭くし、コードパネルにより多くのスペースを与えます。
+</ParamField>
+
+<ParamField path="panelHeight" type="string" required={false}>
+  コードパネルの高さを `32rem` のような CSS の長さで指定します。デフォルトはビューポートに基づく高さです。
+</ParamField>
+
+<ParamField path="stickyHeaders" type="boolean" required={false} default="true">
+  サブステップのスクロール中に、各ステップの見出しを固定したままにするかどうかを指定します。
+</ParamField>
+
+<ParamField path="dim" type="boolean" required={false} default="true">
+  アクティブでないステップとサブステップをフェードアウトさせるかどうかを指定します。
+</ParamField>
+
+<ParamField path="substepStyle" type="'bullet' | 'step'" required={false} default="step">
+  サブステップの印を番号(`step`)にするか、ドット(`bullet`)にするかを指定します。
+</ParamField>
+
+<ParamField path="className" type="string" required={false}>
+  ウォークスルーに適用する追加の CSS クラス
+</ParamField>
+
+### `<Step>` のプロパティ
+
+ウォークスルー内では、[`<Step>`](/learn/docs/writing-content/components/steps) で次のプロパティを使用できます。
+
+<ParamField path="title" type="string" required={false}>
+  ステップの見出し
+</ParamField>
+
+<ParamField path="description" type="string" required={false}>
+  タイトルの下に表示される短い概要
+</ParamField>
+
+<ParamField path="file" type="string | number" required={false}>
+  このステップが対象とするファイルです。コードブロックのタイトル、またはウォークスルー内のコードブロックにおける 0 始まりのインデックスで指定します。省略した場合、ステップは直前に対象としたファイルを引き続き使用します。
+</ParamField>
+
+<ParamField path="focus" type="string | number | number[]" required={false}>
+  対象ファイル内でフォーカスする行です。それ以外の行は薄く表示されます。`1-5,8` のような範囲文字列、単一の行番号、または行番号の配列を指定できます。
+</ParamField>
+
+<ParamField path="highlight" type="string | number | number[]" required={false}>
+  対象ファイル内でハイライトする行です。`focus` と同じ形式を使用できます。
+</ParamField>
+
+<ParamField path="startLine" type="number" required={false}>
+  ステップがアクティブになったときにパネルがスクロールする、1 始まりの行番号です。デフォルトは、最初のフォーカスまたはハイライトされた行です。
+</ParamField>
+
+<ParamField path="id" type="string" required={false}>
+  リンクに使用される、ステップの一意の ID です。未設定の場合は自動的に生成されます。
+</ParamField>
+
+### `<Substep>` のプロパティ
+
+<ParamField path="title" type="string" required={false}>
+  サブステップの文章の上に表示される短い見出し
+</ParamField>
+
+<ParamField path="file" type="string | number" required={false}>
+  このサブステップが対象とするファイルです。コードブロックのタイトル、または 0 始まりのインデックスで指定します。省略した場合、サブステップは親ステップのファイルを引き継ぎます。
+</ParamField>
+
+<ParamField path="focus" type="string | number | number[]" required={false}>
+  対象ファイル内でフォーカスする行です。それ以外の行は薄く表示されます。`1-5,8` のような範囲文字列、単一の行番号、または行番号の配列を指定できます。
+</ParamField>
+
+<ParamField path="highlight" type="string | number | number[]" required={false}>
+  対象ファイル内でハイライトする行です。`focus` と同じ形式を使用できます。
+</ParamField>
+
+<ParamField path="startLine" type="number" required={false}>
+  サブステップがアクティブになったときにパネルがスクロールする、1 始まりの行番号です。デフォルトは、最初のフォーカスまたはハイライトされた行です。
+</ParamField>
+
+<ParamField path="id" type="string" required={false}>
+  リンクに使用される、サブステップの一意の ID です。未設定の場合は親ステップから生成されます。
+</ParamField>

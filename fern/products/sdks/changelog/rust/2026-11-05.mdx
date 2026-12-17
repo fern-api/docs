@@ -1,0 +1,16 @@
+## 1.10.1
+**`(fix):`** Method snippets with named scalar parameters now wrap values in their newtype and borrow path parameters (e.g. `&Entry("...".to_string())`, `&Orgid(1)`, `Some(Force(false))`)
+
+**`(fix):`** Method snippets now write `std::collections::HashMap::new()` for a map query parameter instead of a `serde_json::Value`, which does not convert to the declared `HashMap<String, T>`
+
+**`(fix):`** A spec example that the snippet layout cannot write into the request body no longer drops the whole method back to the older layout; the body is written from its schema instead, and models that do not derive `Default` are built from their schema rather than with `Model::default()`
+
+**`(fix):`** An API whose only credential is an `x-fern-global-headers` entry that looks like an API key (with no security scheme) now sends the API credential held by the client under that header name on every call; the per-call argument every operation took is gone, `with_api_key` overrides it for one call, and the entry's `env` variable is used when the client is built without one
+
+**`(fix):`** WebSocket clients for APIs whose only credential is a header API key now send that credential under the key's own header instead of `Authorization`, for both the standalone client (`api_key` parameter, previously `authorization`) and hand-built connectors; bearer, basic, OAuth, query-string and unauthenticated APIs still use `Authorization`
+
+**`(fix):`** An AsyncAPI message property whose example (the message's own `examples`, or an `x-fern-examples` entry naming it by `messageId`) shows `null` while its schema is not nullable is now treated as nullable (e.g. `Option<String>` with `#[serde(default)]`), so server messages that send `null` there decode instead of failing
+
+**`(fix):`** A failed response whose JSON body the declared error model cannot hold (e.g. a 400 whose body has none of the model's fields) now reaches the caller as `ApiError::Http` with the raw body, instead of a typed variant with empty fields; a body that shares at least one field with the model still parses into the typed variant
+
+**`(fix):`** An AsyncAPI channel that names no servers, in a document with both a ws/wss and an mqtt server, is no longer generated as a WebSocket client when the channel or one of its operations carries an `mqtt` binding

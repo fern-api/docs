@@ -1,0 +1,46 @@
+## 2.8.0
+**`(feat):`** SDKs can generate unit tests, wire tests, and a CI workflow when `generateTests` is enabled: per-model and per-enum JSON round-trip tests, per-endpoint wire tests that drive the real client against `httptest.Server` and assert the serialized method, path, query, headers, auth header, and body, and a `.github/workflows/test.yml` that fails when fewer generated tests pass than were generated
+
+**`(feat):`** Generated wire tests also cover each endpoint's first declared error status (asserting the typed error and its status code) and paginated endpoints (asserting the first page and the next-page request), and use the spec's recorded response example as the fixture when it conforms to the response schema
+
+**`(feat):`** Generated tests also cover typed errors: each status maps to its typed error through `ErrorCodes`, and an error body decodes into the typed error with its status code and re-encodes
+
+**`(fix):`** Methods whose only argument is a raw (binary or text) request body now pass that argument instead of an undefined `request`, which stopped the SDK compiling
+
+**`(fix):`** Query parameters folded onto a request body model are now sent
+
+**`(fix):`** Request models with required path, query, or header fields that are not part of the JSON can now be decoded from JSON
+
+**`(fix):`** Methods now send their declared header parameters; header fields on the request struct were previously never applied
+
+**`(fix):`** Unions whose variants declare their own discriminant property can now be marshaled after being unmarshaled
+
+**`(fix):`** Generated unit tests that reference enum constants now compile
+
+**`(fix):`** `date` and `date-time` fields now round-trip through generated models, including optional, array, map, and nullable dates, instead of failing to parse date-only values
+
+**`(fix):`** Path parameters are now substituted in the order they appear in the URL template; previously a differing declaration order sent values to the wrong segments
+
+**`(fix):`** Stream-variant request wrappers now keep the nested request body when marshaling and decoding, adding only the `stream` flag
+
+**`(fix):`** Union discriminator keys now keep the casing declared in the spec instead of being lowercased
+
+**`(fix):`** Models with an unexported field no longer panic while unmarshaling nullable values
+
+**`(fix):`** Models no longer panic when an optional primitive field (such as a last page's `next_page_url`) is `null`; the field stays nil
+
+**`(fix):`** Generated wire tests now compile for date-time parameters declared through a named alias, required enum query parameters held by pointer, and single-value enums emitted as string aliases; methods whose folded path parameter collides with a body property are skipped
+
+**`(fix):`** Namespaced SDKs now qualify request structs correctly when the namespace root's client lives in a nested `client` package, instead of referencing a nonexistent `api` package
+
+**`(fix):`** Clients now import the root package for path parameters typed with a named alias and for path-plus-body methods whose body is a named alias, fixing `undefined` package errors
+
+**`(fix):`** OAuth token getters now dereference a nullable `expires_in` emitted as a plain pointer
+
+**`(fix):`** Stream request body variants named under a nested group (e.g. `ChatCreateStreamRequest`) now declare the type names their fields reference
+
+**`(fix):`** Methods whose only argument is a raw body no longer import the root package for an unused request struct
+
+**`(fix):`** Generated wire tests now cover endpoints whose identifiers use multi-part patterns (e.g. `^AC[0-9a-f]{32}$`, `^(A|B)$`), which were skipped before
+
+**`(fix):`** An `allOf` schema now keeps its own `x-fern-type-name`, so titled `allOf` components keep their authored names

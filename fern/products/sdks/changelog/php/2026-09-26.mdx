@@ -1,0 +1,64 @@
+## 3.1.0
+**`(break):`** A boolean or number enum no longer generates an enum class. `\Types\BooleanEnum` and `\Types\DoubleEnum` are removed, and properties, parameters and union branches that referenced them are now typed `?bool` and `?float`. These classes could never be constructed from a value the API sends, because PHP backs enums with `int` or `string` only. Replace any type hint or `::class` reference to them with the primitive. String and integer enums are unchanged; note that `{type: number, enum: [1, 2, 3]}` is a number enum and also loses its class.
+
+**`(feat):`** AsyncAPI channels now generate WebSocket socket clients when `shouldGenerateWebSocketClients` is enabled, with a `connect()` method returning a typed, iterable socket for blocking message consumption and type-safe sends via `$client->resource->connect()`.
+
+**`(feat):`** SDKs with `generateTests` enabled now include a `.github/workflows/test.yml` workflow that runs the generated test suites on pull requests and pushes to the release branch, and fails if PHPUnit collects fewer test methods than were generated (catching tests silently skipped due to autoload or `phpunit.xml` misconfiguration). Tests you add yourself do not fail the check.
+
+**`(feat):`** Generated wire tests now stub the response with the example declared in the spec, when there is one, instead of always synthesizing a value from the schema.
+
+**`(feat):`** `php-http/mock-client` is no longer declared in the generated `composer.json`; it was never used by the generated SDK or its tests.
+
+**`(feat):`** `validateResponses` now defaults to `false`. A response body that violates its spec's constraints is returned as the object rather than raising a validation exception. Set `validateResponses: true` to opt in.
+
+**`(fix):`** With `title-as-schema-name`, a component whose `title` is claimed by another component now falls back to its own schema key instead of a numbered name.
+
+**`(fix):`** Generated test suites now load for SDKs with a nested client tree. Two services sharing a leaf name under different parents previously resolved to the same test file, causing a fatal redeclaration that prevented the whole suite from loading.
+
+**`(fix):`** Round-trip tests are no longer generated for request models carrying folded query or header parameters, which could not be reconstructed from JSON and always failed.
+
+**`(fix):`** Generated snippets now construct a `DateTime` for `format: date` and `format: date-time` properties instead of passing a string literal, which raised a `TypeError`.
+
+**`(fix):`** A model's boolean or number enum property now reads the wire scalar in `fromArray()`, and methods returning a boolean or number enum decode the response into `bool`/`float`.
+
+**`(fix):`** Documentation snippets pass a boolean or number enum argument as its scalar (e.g. `$flag = true;`) instead of referencing the removed enum class.
+
+**`(fix):`** Arrays of boolean or number enums now deserialize; the generated `#[ArrayType]` now declares `'bool'` or `'float'` instead of `'string'`.
+
+**`(fix):`** OAuth client-credentials SDKs no longer throw a `TypeError` when acquiring a token on the first API call.
+
+**`(fix):`** Generated documentation snippets are now valid PHP for endpoints with a cookie parameter or an enum parameter folded into the request model.
+
+**`(fix):`** Cookie values nested inside arrays or objects are no longer sent as the literal string `Array`; every component of the `Cookie` header is now serialized properly, and boolean cookies are sent as `true`/`false`.
+
+**`(fix):`** Array bodies and `oneOf`/`anyOf` bodies are now wrapped in an `<Operation>Request` alongside the endpoint's parameters, as object bodies already were, instead of taking the body as an untyped `?array`. A union component used as a body stays in `Types\`.
+
+**`(fix):`** A request-body component that another schema also references as a property is now treated as shared: it stays in `Types\` and its endpoint gets a `$body` wrapper.
+
+**`(fix):`** A shared request body that omits `requestBody.required` is now wrapped in its `<Operation>Request`, whether or not its model requires a field (e.g. `updateUser(string $username, UpdateUserRequest $request)`). A body marked `required: false` keeps its positional shape, and a default-constructible body on an endpoint with no parameters keeps `= new T()`.
+
+**`(fix):`** A schema that declares its own `x-fern-sdk-group-name` is now emitted under that group's namespace together with its inline schemas (e.g. `Attachments\Types\Attachment` rather than `Types\Attachment`).
+
+**`(fix):`** With `title-as-schema-name: false`, children of an inline schema are named from its structural path rather than its `title`, so they no longer collide with a component's children.
+
+**`(fix):`** An `enum` of strings that declares no `type` is now emitted as a string enum instead of `mixed`, and a component that is an array of an inline schema names its element `<Component>Item`.
+
+**`(fix):`** An inline enum on a query parameter is now named after its own request (e.g. `ListPaymentsRequestStatusItem`) even when a same-named operation in another `x-fern-sdk-group-name` group declares the same parameter, instead of falling back to `StatusItem1`/`StatusItem2`.
+
+**`(fix):`** A discriminated `oneOf` now exposes its tag and variant as public readonly properties, `$union->type` (named after the discriminator's `propertyName`) and `$union->value`. A union whose discriminator is inferred from its members' single-value enums now names its accessors from that value.
+
+**`(fix):`** A component schema now keeps its key name when an inline schema elsewhere carries the same `title`; the inline schema takes its structural name instead.
+
+**`(fix):`** Schema keys with a dot between digits or a leading number are now named consistently: `pricingAgreementUs4.0` becomes `PricingAgreementUs40` and `400` becomes `FourHundred`. Inline children of such schemas (e.g. `FourHundredErrorsItem`) are now named instead of collapsing into one class named `__`.
+
+**`(fix):`** Channel-only and MQTT-only resources are now emitted as classes, and root clients no longer declare resources with no emitted operations, preventing class-not-found errors at construction.
+
+**`(fix):`** With `generateClientInterfaces`, nested endpoint-owning clients now emit accessor methods.
+
+**`(fix):`** With multiple specs, a server that shares an earlier spec's server name but not its URL is now kept and renamed instead of being dropped.
+
+**`(fix):`** With multiple specs, a source whose namespace matches one of several root-level services now reuses that service as the namespace root, fixing a generation crash.
+
+**`(fix):`** Sub-services with duplicate names are now merged when sibling services are nested under a namespace root.
+
+**`(fix):`** AsyncAPI array schemas without an `items` property no longer abort generation.

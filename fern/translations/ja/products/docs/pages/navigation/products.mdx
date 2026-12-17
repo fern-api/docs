@@ -1,0 +1,398 @@
+---
+title: プロダクト
+subtitle: 複数プロダクトのドキュメントサイト向けにプロダクトスイッチャーを追加します
+description: プロダクトスイッチャー、プロダクトごとのナビゲーション、内部プロダクトと外部プロダクトなど、Fern でのマルチプロダクトドキュメントの設定方法を説明します。
+---
+
+
+プロダクトを使用すると、ドキュメントにスイッチャーを追加して、それぞれ異なる製品やサービスをドキュメント化できます。各プロダクトには、独自のナビゲーション、タブ、バージョン、API リファレンスを含めることができ、プロダクト間でコンテンツを共有することもできます。
+
+プロダクトは、内部（サイト上でホスト）または外部（外部 URL へのリンク）のいずれかにできます。
+
+<Frame>
+  <video 
+    style={{ aspectRatio: '16 / 9', width: '100%' }}
+    autoPlay
+    muted
+    loop
+  >
+    <source src="assets/product-switcher.mp4" type="video/mp4" />
+  </video>
+</Frame>
+
+<Card href="https://developers.webflow.com/data/docs/getting-started-apps">
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', height: '1.5em' }}>
+    <img src="logos/webflow-light.svg" alt="Webflow" width="24px" height="24px" class="logo-icon dark:hidden" style={{ marginRight: '10px', marginLeft: '0' }} />
+    <img src="logos/webflow-dark.svg" alt="Webflow" width="24px" height="24px" class="logo-icon hidden dark:block" style={{ marginRight: '10px', marginLeft: '0' }} />
+    <div className="text-body text-base font-semibold" style={{ color: 'var(--grayscale-a12)'}}>Webflow のプロダクトスイッチャーを見る</div>
+  </div>
+</Card>
+
+## ドキュメントにプロダクトを追加する
+
+<Steps toc={true}>
+<Step title="プロダクトを定義する">
+
+`fern` フォルダ内に `products` フォルダを作成します。プロダクトのコンテンツとナビゲーション構造を指定するには、プロダクトごとに `.yml` ファイルを `products` フォルダに追加します。
+該当する場合は、`navigation` プロパティと `tabs` プロパティを含めてください。
+
+<Info title="外部プロダクト">
+外部プロダクトを定義することもできます。外部プロダクトは、サイト内のドキュメントではなく、外部 URL（別のアプリケーション、サードパーティのドキュメント、その他の外部リソース）へのリンクです。プロダクトスイッチャーには表示され、選択するとユーザーを指定した URL に遷移させます。外部プロダクトは `docs.yml` に直接定義します（プロダクト専用の `.yml` ファイルは不要です）。
+</Info>
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="fern.config.json" />
+    <File name="openapi.yml" />
+    <File name="docs.yml" highlighted comment="サイトレベルのコンテンツとナビゲーション" />
+    <Folder name="products" defaultOpen>
+      <File name="product-a.yml" highlighted comment="プロダクト A のコンテンツとナビゲーション" />
+      <File name="product-b.yml" highlighted comment="プロダクト B のコンテンツとナビゲーション" />
+    </Folder>
+  </Folder>
+</Files>
+
+<Tip>
+  エディタで YAML の検証と自動補完を有効にするには、各 `product.yml` ファイルの先頭にスキーマディレクティブを追加します。
+</Tip>
+
+<CodeBlocks>
+<CodeBlock title="products/product-a.yml">
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fern-api/fern/main/product-yml.schema.json
+navigation: 
+  - section: Introduction
+    contents:
+      - page: Shared Resource
+        path: ../pages/shared-resource.mdx
+  - api: API Reference
+```
+</CodeBlock>
+<CodeBlock title="products/product-b.yml">
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fern-api/fern/main/product-yml.schema.json
+tabs: 
+  api: 
+    display-name: API Reference
+    icon: puzzle
+  help:
+    display-name: Help Center
+    icon: home
+    
+navigation:
+  - tab: api
+    layout:
+      - section: Introduction
+        contents: 
+          - page: My Page
+            path: ./latest/pages/my-page.mdx # relative path to the file
+          - page: Shared Resource
+            path: ../pages/shared-resource.mdx
+      - api: API Reference
+  - tab: help
+    layout: 
+      - section: Help Center
+        contents: 
+          - page: Contact Us
+            path: contact-us.mdx
+```
+</CodeBlock>
+</CodeBlocks>
+</Step>
+<Step title="プロダクトの設定を追加する">
+
+プロダクトを定義するには、`docs.yml` の `products` リストに項目を追加し、`display-name` と、`path`（内部プロダクトの場合）または `href`（外部プロダクトの場合）のいずれかを指定します。
+
+内部プロダクトと外部プロダクトのどちらでも、`image`、`icon`、`subtitle` は任意のパラメータです。`image` と `icon` の両方を指定した場合は、`image` が優先されます。内部プロダクトでは、さらに任意のパラメータとして `slug` と `versions` がサポートされています。 
+  
+<Note title="プロダクトのアイコン">
+  <Markdown src="/products/docs/snippets/icons.mdx" />
+</Note>
+
+以下は、2 つの内部プロダクト（プロダクト A とプロダクト B）と 1 つの外部プロダクト（プロダクト C）を持つサイトの `docs.yml` 設定例です。
+
+<CodeBlock title="docs.yml">
+```yaml {2-3, 8-9, 14-15}
+products:
+  - display-name: Product A
+    path: ./products/product-a.yml
+    icon: fa-solid fa-leaf # Font Awesome icon
+    slug: product-a # optional
+    subtitle: Product A subtitle # optional
+
+  - display-name: Product B
+    path: ./products/product-b/versions/latest/latest.yml # <-- default showing latest
+    icon: ./assets/icons/product-b-icon.svg  # Custom image file
+    slug: product-b # optional
+    subtitle: Product B subtitle # optional
+  
+  - display-name: Product C 
+    href: https://dashboard.example.com # External product
+    icon: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='currentColor'><path d='M12 2L2 7v10c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-10-5z'/></svg>"  # Inline SVG
+    subtitle: Product C subtitle
+    target: _blank # Link opens in a new tab
+```
+</CodeBlock>
+
+</Step>
+<Step title="docs.yml から不要なナビゲーションを削除する">
+
+`docs.yml` にトップレベルの `navigation` フィールドまたは `tabs` フィールドが含まれている場合は、削除してください。これらのフィールドは、今後はプロダクト固有の `.yml` ファイルに記述します。トップレベルの `navigation` ブロックは `products` と共存できません。`fern check` は該当の設定を拒否し、そのままだとプロダクトが上書きされて空のサイトが表示されてしまいます。トップレベルの `changelog` キーは例外で、すべてのプロダクトで共有される [サイトレベルの変更履歴](/learn/docs/navigation/changelogs#site-level-changelog-for-multi-product-sites) を `/changelog` に追加します。
+
+<Note>
+ 外部プロダクトは `navigation` フィールドと `tabs` フィールドをサポートしていません。
+</Note>
+
+</Step>
+</Steps>
+
+### サイトレベルのランディングページを追加する
+
+ドキュメントサイトのルートに、プロダクトとは独立したランディングページを追加できます。ユーザーにプロダクトを選択してもらう前に、紹介ページを表示したい場合に便利です。
+
+`docs.yml` で `landing-page` プロパティを設定します。
+
+<CodeBlock title="docs.yml">
+```yaml
+landing-page:
+  page: Welcome
+  path: ./pages/welcome.mdx
+  slug: /welcome # optional
+
+products:
+  - display-name: Product A
+    path: ./products/product-a.yml
+  - display-name: Product B
+    path: ./products/product-b.yml
+```
+</CodeBlock>
+
+ランディングページはどのプロダクトにもリンクされず、ドキュメントサイトのルート URL（または指定したスラッグ）でアクセスできます。
+
+<Note>
+詳細な設定オプションについては、[ランディングページの設定リファレンス](/learn/docs/configuration/site-level-settings#landing-page-configuration)を参照してください。
+</Note>
+
+### プロダクトにバージョン管理を追加する
+
+内部プロダクトには、必要に応じてバージョンを追加できます。バージョン管理されたプロダクトと、されていないプロダクトを同じサイト内に共存させることができます。外部プロダクトではバージョンはサポートされていません。
+
+各バージョンは独自の情報構造を定義するため、同じプロダクトのバージョン間で、コンテンツだけでなく構造も異なっていてかまいません。バージョンは、[プロダクトとは独立して](/learn/docs/configuration/versions)存在させることもできます。
+
+以下の例では、プロダクト A は**バージョン管理なし**、プロダクト B は**バージョン管理あり**です。
+
+<Files>
+  <Folder name="fern" defaultOpen>
+    <File name="fern.config.json" />
+    <File name="openapi.yml" />
+    <File name="docs.yml" />
+    <Folder name="pages" />
+    <Folder name="products" defaultOpen>
+      <File name="product-a.yml" highlighted comment="基本的なバージョン管理なしのプロダクト" />
+      <Folder name="product-b" defaultOpen comment="バージョン管理ありのプロダクト">
+        <File name="product-b.yml" />
+        <Folder name="versions" highlighted defaultOpen>
+          <Folder name="latest" >
+            <File name="latest.yml" />
+            <Folder name="pages" />
+          </Folder>
+          <Folder name="v2">
+            <File name="v2.yml" highlighted />
+            <Folder name="pages" />
+          </Folder>
+        </Folder>
+      </Folder>
+    </Folder>
+  </Folder>
+</Files>
+
+<Steps>
+<Step title="バージョンを定義する">
+バージョン管理したいプロダクトのフォルダ内に `versions` フォルダを作成します。 
+
+1 つのプロダクトの各バージョンには、それぞれ専用の `yml` ファイルがあります。各バージョンのコンテンツを指定するには、`versions` フォルダに `.yml` ファイルを追加して、そのバージョンのナビゲーション構造を定義します。該当する場合は、`navigation` プロパティと `tabs` プロパティを含めてください。
+
+バージョン固有の `yml` ファイル:
+
+<Markdown src="/products/docs/snippets/version-specific-yml-files.mdx" />
+
+</Step>
+<Step title="バージョンの設定を追加する">
+
+トップレベルの `docs.yml` の `versions` リストに項目を追加し、`display-name` と `path` を指定して、バージョンを定義します。 
+
+バージョン管理なしのプロダクトとバージョン管理ありのプロダクトの 2 つを含む Fern Docs ウェブサイトの、トップレベルの `docs.yml` 設定は、次のようになります。
+
+<CodeBlock title="docs.yml">
+```yaml {2, 8, 12-16}
+products:
+  - display-name: Product A # unversioned
+    path: ./products/product-a.yml 
+    icon: fa-solid fa-leaf # optional
+    slug: product-a # optional
+    subtitle: Product A subtitle # optional
+  - display-name: Product B # versioned
+    path: ./products/product-b/versions/latest/latest.yml # <-- default showing latest
+    image: ./images/product-b.png # optional
+    slug: product-b # optional
+    subtitle: Product B subtitle # optional
+    versions: 
+      - display-name: Latest
+        path: ./products/product-b/versions/latest/latest.yml # relative path to the version file
+      - display-name: V2
+        path: ./products/product-b/versions/v2/v2.yml # relative path to the version file
+```
+</CodeBlock>
+
+<Markdown src="/products/docs/snippets/default-version.mdx" />
+
+</Step>
+<Step title="提供状況を示す">
+
+<Markdown src="/products/docs/snippets/version-availability.mdx" />
+
+<CodeBlock title="docs.yml">
+```yaml {4}
+versions: 
+  - display-name: Latest          
+    path: ./products/product-b/versions/latest/latest.yml 
+    availability: beta
+  - display-name: V2
+    path: ./products/product-b/versions/v2/v2.yml
+    availability: stable
+```
+</CodeBlock>
+</Step>
+<Step title="不要なナビゲーションを削除する">
+
+**バージョン管理ありのプロダクト**のプロダクト固有の `.yml` ファイルに `navigation` フィールドまたは `tabs` フィールドが含まれている場合は、削除してください。これらのフィールドは、今後はバージョン固有の `.yml` ファイルに記述します。 
+</Step>
+</Steps>
+
+### インスタンスのオーディエンスを追加する
+
+バージョンやプロダクトにオーディエンスのタグを付けることで、各[ドキュメントインスタンス](/learn/docs/configuration/site-level-settings#instances-configuration)に表示するバージョンやプロダクトを制御できます。これにより、ユーザーグループ（社内開発者、ベータテスター、一般の顧客など）ごとに別々のサイトを運用できます。
+
+コンテンツは、オーディエンスタグに基づいてフィルタリングされます。
+
+- **一致**: インスタンスのオーディエンスと一致するオーディエンスを持つコンテンツは含まれます
+- **不一致**: 一致しないオーディエンスを持つコンテンツは除外されます  
+- **オーディエンスなし**: オーディエンスタグのないコンテンツは、デフォルトで含まれます
+
+`docs.yml` で、インスタンス、プロダクト、バージョンのオーディエンスを定義します。
+
+<CodeBlock title="docs.yml">
+```yaml
+instances:
+  - url: internal.docs.buildwithfern.com
+    audiences:
+      - internal # Only shows content tagged with 'internal'
+  - url: public.docs.buildwithfern.com
+    audiences:
+      - public # Only shows content tagged with 'public'
+products:
+  - display-name: Platform API
+    path: ./products/platform-api.yml
+    audiences:
+      - public
+      - internal # This product appears on both instances
+    versions:
+      - display-name: v3
+        path: ./versions/v3.yml
+        audiences:
+          - public # This version only appears on the public instance
+      - display-name: v2 (Internal)
+        path: ./versions/v2.yml
+        audiences:
+          - internal # This version only appears on the internal instance
+  - display-name: Admin Tools
+    path: ./products/admin-tools.yml
+    audiences:
+      - internal # This product only appears on the internal instance
+```
+</CodeBlock>
+
+<Accordion title="API リファレンスのオーディエンスとの併用">
+
+インスタンスのオーディエンスは、API ドキュメント内のエンドポイントやスキーマをフィルタリングする [API リファレンスのオーディエンス](/learn/docs/api-references/audiences)と組み合わせて使用できます。両方の機能を併用できます。
+
+- **インスタンスのオーディエンス** - 各インスタンスに表示するプロダクトとバージョンを制御します
+- **API リファレンスのオーディエンス** - API リファレンス内に表示するエンドポイントとスキーマを制御します
+
+たとえば、公開プロダクトのみを含む `public` インスタンスがあるとします。それらのプロダクト内では、API リファレンスを `public` としてマークしておくことで、`public` のエンドポイントのみが表示されるようにフィルタリングされます。
+</Accordion>
+
+### コンテンツを条件付きでレンダリングする
+
+現在のプロダクトに基づいてページ内のコンテンツを条件付きでレンダリングするには、[`<If>` コンポーネント](/learn/docs/writing-content/components/if#by-product)を使用します。このコンポーネントは、表示名、スラッグ、または ID でプロダクトを照合します。
+
+```jsx Markdown
+<If products={["orchids"]}>
+  This content only appears when viewing the orchids product.
+</If>
+```
+
+### プロダクトで検索範囲を絞り込む
+
+検索結果は、`docs.yml` の `settings.search` オブジェクトを通じて、[閲覧中のプロダクトに絞り込む](/learn/docs/customization/search#scope-search-by-product-or-version)ことができます。ランキングで優先表示するか、デフォルトでフィルタリングするかを選べます。
+
+## セレクターのスタイルをカスタマイズする
+
+プロダクトセレクターとバージョンセレクターの外観は、CSS クラスを指定することで直接カスタマイズできます。
+
+- `fern-product-selector` - プロダクトセレクターのスタイルを制御します
+- `fern-version-selector` - バージョンセレクターのスタイルを制御します
+
+<Frame>
+  <img src="assets/webflow-dropdown-selector.avif" alt="スタイルを適用したプロダクトセレクターの例" />
+</Frame>
+
+### よく使うスタイル調整
+
+<Markdown src="/products/docs/snippets/common-selector-styling.mdx" />
+
+```css
+.fern-product-selector {
+  transform: translateY(2px);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.fern-version-selector {
+  transform: translateY(1px);
+  border-radius: 1000px;
+  border: 1px solid var(--border);
+}
+```
+
+### ドロップダウンのスタイルをカスタマイズする
+
+プロダクトセレクターとバージョンセレクターのドロップダウンメニューは、次の CSS クラスを使用してカスタマイズできます。
+
+- `fern-product-selector-radio-group` - プロダクトのドロップダウンのスタイルを制御します
+- `fern-version-selector-radio-group` - バージョンのドロップダウンのスタイルを制御します
+
+<Tabs>
+  <Tab title="プロダクトセレクター">
+    <Frame>
+      <img src="assets/webflow-product-selector.avif" alt="スタイルを適用したプロダクトセレクターの例" />
+    </Frame>
+
+    ### よく使うスタイル調整
+
+    **ドロップダウンでグリッドレイアウトを有効にする:**
+    ```css
+    .fern-product-selector-radio-group {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }  
+    ```
+  </Tab>
+  <Tab title="バージョンセレクター">
+    <Frame>
+      <img src="assets/webflow-version-selector.avif" alt="スタイルを適用したバージョンセレクターの例" />
+    </Frame>
+  </Tab>
+</Tabs>

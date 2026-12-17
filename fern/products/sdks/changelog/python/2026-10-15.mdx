@@ -1,0 +1,45 @@
+## 6.8.0
+**`(fix):`** `multipart/form-data` requests with no file attached are now sent as `multipart/form-data` instead of being URL-encoded
+
+**`(fix):`** Sync methods now raise `TypeError` for an unknown keyword argument, as a normal Python call does, instead of `KeyError`
+
+**`(fix):`** Spec constraints (`minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `multipleOf`, `minItems`, `maxItems`, `uniqueItems`) are no longer enforced client-side on models or method parameters and are left to the server; types are still checked
+
+**`(fix):`** Models now map a legacy digit-boundary spelling (for example `office_365`) onto the matching field (`office365`) instead of sending it as an unknown extra field
+
+**`(fix):`** A recursive union whose other member is only imported under `TYPE_CHECKING` no longer builds its `TypeAdapter` at import time; `<Union>_adapter` is built on first use, so these modules import on any supported pydantic
+
+**`(fix):`** A spec regex containing a control character such as NUL is emitted as an escape (`\x00`) instead of a raw byte that made the module a `SyntaxError`, and `pattern=` is dropped for look-ahead, look-behind and backreferences that pydantic-core cannot compile
+
+**`(fix):`** A schema named `BaseModel` in a grouped namespace no longer takes the SDK base class's name, so models inheriting from it extend the real base class
+
+**`(fix):`** Root-client global headers declared with a camelCase `name` now get a snake_case constructor argument (`client_name=` for `clientName`), and the async client accepts `async_token=`, an async token supplier used when `token` is not given
+
+**`(fix):`** Models whose discriminator is a plain required string now default it to the value the union's `discriminator.mapping` assigns, so `Circle(radius=1)` constructs
+
+**`(fix):`** Methods now order path parameters by the path template instead of the spec's `parameters` list, so `loyalty.programs.promotions.get("prog_1", "promo_2")` no longer calls `/programs/promo_2/promotions/prog_1`
+
+**`(fix):`** Methods now take required path parameters positionally and everything else keyword-only (`assign(id, *, roles, request_config=None)`), so `assign("id", roles=[...])` no longer fails with a duplicate-argument error
+
+**`(fix):`** `requestParameterStyle: wrapped` is now honored, keeping a single `request=` object instead of flattening the request body into keyword arguments
+
+**`(fix):`** `id` and `type` method parameters are now kept as-is instead of being renamed to `id_` and `type_`
+
+**`(fix):`** Snake_case names (methods, clients, parameters) now follow the configured smart-casing, so digit runs and acronyms are cased consistently (`v_1_get_...`, `v1transactions`, `get_active_balances_api` instead of `get_active_balances_a_p_i`)
+
+**`(fix):`** Types named with `x-fern-type-name` keep that name (`RerankResponse`, not `RerankOkResponse`), and a bare version path segment no longer produces a `FernRoot` client prefix
+
+**`(fix):`** Bearer tokens supplied via client-level config, per-request config, or `set_access_token()` now take precedence over minted OAuth tokens on operations that accept both; the OAuth token request no longer inherits bearer auth
+
+**`(fix):`** `package_path` is now honored: the SDK is generated under `<package_name>/<package_path>` (for example `acme.management`), and generated imports, snippets and tests use the dotted path
+
+**`(fix):`** An `allOf` schema keeps its own `x-fern-type-name`, so titled `allOf` components no longer lose their names
+
+## 6.7.0
+**`(fix):`** Models in an import cycle can now be validated, not just imported: the batched rebuild in `models/__init__.py` resolves forward references to union aliases on demand, and `<Union>_<Variant>` subclasses are rebuilt along with every other model
+
+**`(fix):`** `<Union>_<Variant>` variant types are now exported from the models package, so `from <sdk>.models import SomeUnion_SomeMember` works instead of raising `ImportError`
+
+**`(fix):`** Declared binary stream responses now return a `Generator[bytes, None, None]` that yields chunks as they arrive instead of blocking until the whole response completes
+
+**`(fix):`** `audio/*` and `video/*` content types are now recognized as binary (`bytes`) instead of `Any`
