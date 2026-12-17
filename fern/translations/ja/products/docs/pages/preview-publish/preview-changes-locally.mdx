@@ -251,9 +251,9 @@ jobs:
   `FERN_TOKEN` を使用するワークフローで、未承認の `pull_request_target`（`opened` や `synchronize`）を使ってフォークのコードをチェックアウトしないでください。信頼できないフォークのコミットによりシークレットが漏洩する恐れがあります。`fern generate --docs --preview` を実行する前にメンテナーの承認ゲートを必須にしてください。
 </Warning>
 
-フォークからのプルリクエストでプレビューをビルドする前に、メンテナーの承認を必須にします。**Required reviewers** を有効にした `docs-preview` GitHub Actions 環境を作成し、メンテナーが差分を確認して `preview-approved` ラベルを付与した後にのみワークフローを実行してください。
+同一リポジトリのプルリクエストには自動プレビュー用の `.github/workflows/preview-docs.yml`（`on: pull_request`）を維持し、フォークからのプルリクエストには別ファイル（`.github/workflows/preview-docs-forks.yml`）を追加します。**Required reviewers** を有効にした `docs-preview` GitHub Actions 環境を作成し、フォークのコミット SHA を確認したうえで `preview-approved` ラベル付与と環境承認を行ってください。
 
-<CodeBlock title = ".github/workflows/preview-docs.yml">
+<CodeBlock title = ".github/workflows/preview-docs-forks.yml">
 ```yaml
 name: Preview Docs (Forks)
 
@@ -265,7 +265,9 @@ on:
 
 jobs:
   run:
-    if: github.event.label.name == 'preview-approved'
+    if: >-
+      github.event.label.name == 'preview-approved' &&
+      github.event.pull_request.head.repo.full_name != github.repository
     environment: docs-preview
     runs-on: ubuntu-latest
     permissions:

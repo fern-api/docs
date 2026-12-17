@@ -223,9 +223,9 @@ jobs:
   在使用 `FERN_TOKEN` 的工作流中，切勿在 `opened` 或 `synchronize` 事件上未经审批就通过 `pull_request_target` 检出 fork 代码，否则不受信任的 fork 提交可能会泄露仓库密钥。请在运行 `fern generate --docs --preview` 之前要求维护者审批。
 </Warning>
 
-为 fork 拉取请求构建预览前，请配置维护者审批机制：创建一个启用了 **Required reviewers** 的 `docs-preview` GitHub Actions 环境，并仅在维护者审查差异并添加 `preview-approved` 标签后触发工作流：
+请保留 `.github/workflows/preview-docs.yml`（`on: pull_request`）用于同仓库 PR 的自动预览，并为 fork PR 添加单独的工作流文件（`.github/workflows/preview-docs-forks.yml`）。创建启用 **Required reviewers** 的 `docs-preview` GitHub Actions 环境，在确认 fork 提交 SHA 后再添加 `preview-approved` 标签并审批部署：
 
-<CodeBlock title = ".github/workflows/preview-docs.yml">
+<CodeBlock title = ".github/workflows/preview-docs-forks.yml">
 ```yaml
 name: Preview Docs (Forks)
 
@@ -237,7 +237,9 @@ on:
 
 jobs:
   run:
-    if: github.event.label.name == 'preview-approved'
+    if: >-
+      github.event.label.name == 'preview-approved' &&
+      github.event.pull_request.head.repo.full_name != github.repository
     environment: docs-preview
     runs-on: ubuntu-latest
     permissions:
