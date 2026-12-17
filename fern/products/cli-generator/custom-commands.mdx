@@ -13,7 +13,7 @@ Custom command support is on by default. The generated repository is a Cargo wor
 
 | Path | Description | Regenerated |
 | --- | --- | --- |
-| `cli/src/commands/custom/mod.rs` | Where you list your commands (`all()`) and hooks (`hooks()`) | No, when protected (see below) |
+| `cli/src/commands/custom/mod.rs` | Where you list your commands (`all()`), edits to generated commands (`edits()`), and hooks (`hooks()`) | No, when protected (see below) |
 | `cli/src/commands/custom/*.rs` | Files you add for your commands | No |
 | `.fernignore` | Lists the custom commands folder so regeneration leaves it alone | Yes |
 | `.agents/skills/custom-commands/SKILL.md` | A guide for coding agents that uses your API's real command names | Yes |
@@ -46,7 +46,9 @@ pub fn hello() -> CustomCommand {
 }
 ```
 
-To call the API, add `use crate::Api;` and call its methods on the client, as the generated commands do.
+To call the API, add `use crate::Api;` and call its methods on the client, as the generated commands do. The client is also the typed client of the Rust SDK crate, so `client.<group>.<method>(...)` sends typed requests and returns typed responses; use `serde_json::to_value` to print one.
+
+To take typed flags, derive a clap `Args` struct and use `CustomCommand::typed::<Args>(parent, command, handler)`. The handler gets the parsed struct instead of the argument matches.
 
 </Step>
 
@@ -88,9 +90,10 @@ The first argument to `CustomCommand::new` names the groups the command sits in:
 
 | Method | Effect |
 | --- | --- |
-| `.hide_flags(&["format", "query"])` | Hides global flags from the command's help. The command still accepts them. |
+| `.flags(Flags::new().off(&["profile"]))` | Turns global flags off for the command. To reuse a flag's long name, give your own flag another id, such as `Arg::new("profile_name").long("profile")`. |
+| `.flags(Flags::new().hidden(&["format", "query"]))` | Hides global flags from the command's help. The command still accepts them. |
+| `.flags(Flags::needs(sets))` | Declares the credentials the command needs, in a CLI that checks credentials. |
 | `.output(fields, columns)` | Declares the result's fields, which `--properties` can pick, and the `--format table` columns. |
-| `.credentials(sets)` | Declares the credentials the command needs, in a CLI that checks credentials. |
 
 Paginated custom commands can reuse the page flags in `crate::paging::PageArgs`.
 
@@ -104,19 +107,64 @@ targets:
       rootGroup: api
 ```
 
-## Hooks
+## Change a generated command
 
-List hooks in `hooks()` to change what commands print or to answer for their errors. A path is the words of a command, where `*` stands for one word and `**` for any number of words. This example assumes the API has a `pets` command group with a `get` command:
+To change a generated command without replacing it, list a `CommandEdit` in `edits()`. Its path is the words of the command, where `*` stands for one word and `**` for any number:
 
 ```rust title="cli/src/commands/custom/mod.rs"
+use crate::custom_command::{CommandEdit, Label};
+
+pub fn edits() -> Vec<CommandEdit> {
+    vec![
+        CommandEdit::new(&["pets", "get-pet"]).rename("fetch"),
+        CommandEdit::new(&["pets", "list"]).alias("ls"),
+        CommandEdit::new(&["pets", "internal"]).hide(),
+        CommandEdit::new(&["pets", "**"]).label(Label::Preview, None),
+        CommandEdit::new(&["pets", "old"]).label(Label::Deprecated, Some("use `pets fetch`")),
+    ]
+}
+```
+
+| Method | Effect |
+| --- | --- |
+| `.rename(name)` | Renames the command. The old name stays as an alias, and hooks and `--debug` use the new name. The path must name one command. |
+| `.alias(name)` | Adds a name the command also answers to, which help doesn't list. |
+| `.describe(text)` | Replaces the text that help shows for the command. |
+| `.long_description(text)` | Replaces the longer text that `--help` shows, where `-h` shows the description. |
+| `.examples(text)` | Adds examples to the command's help. Include the heading in `text`. |
+| `.help_template(template)` | Sets the layout of the command's help screen with [clap's template words](https://docs.rs/clap/latest/clap/struct.Command.html#method.help_template), such as `"{about}{after-help}"`. |
+| `.hide()` | Leaves the command out of help and completions. It still runs. |
+| `.label(label, message)` | Marks the command `Label::Preview` or `Label::Deprecated`. Help shows `[PREVIEW]` or `[DEPRECATED]`, and running the command prints a warning on standard error. Return `false` from `preview_warnings()` to turn the warnings off. |
+
+## Hooks
+
+Hooks change how the CLI behaves without replacing commands. List them in `hooks()`. A hook path uses the same `*` and `**` wildcards as a `CommandEdit`. A hook or restriction whose path matches no command is rejected when the CLI starts.
+
+```rust title="cli/src/commands/custom/mod.rs"
+use crate::hooks::{Feature, Hooks};
+
 pub fn hooks() -> Hooks {
     Hooks::new()
         .transform_response(&["pets", "**"], |value, _path| Ok(value))
         .recover_error(&["pets", "get"], |_error, _path| None)
+        .restrict(Feature::CompletionOffer, &[&["login"]])
 }
 ```
 
-`transform_response` hooks run on the JSON of each matching command, in the order they were added. For `recover_error`, the first hook that returns `Some(value)` prints that value instead of the error. A hook whose path matches no command is rejected.
+| Hook | Effect |
+| --- | --- |
+| `transform_response(path, hook)` | Changes the JSON a matching command prints. Hooks run in the order they were added. |
+| `transform_response_async(path, hook)` | Like `transform_response`, but the hook also gets the client, so it can call the API: `\|client, value, path\| async move { Ok(value) }`. |
+| `recover_error(path, hook)` | Answers for a matching command's error. The first hook that returns `Some(value)` prints that value instead of the error. |
+| `recover_error_async(path, hook)` | Like `recover_error`, but the hook also gets the client, so it can call the API. |
+| `rewrite_args(hook)` | Changes the command line before the parser reads it, for example to run the command an old name moved to. The hook returns `None` to leave the arguments alone, or a `router::Rewritten` with the new arguments and an optional notice for standard error. `router::words(args)` finds the words typed. |
+| `format_error(hook)` | Writes every error your own way. The hook gets an `error::ErrorReport` (kind, message, status, missing flags, exit code) and returns `None` to keep the default, or an `error::Formatted` with the JSON, the text for a person, and the exit code. A part left unset stays as it is. |
+| `restrict(feature, paths)` | Limits a built-in feature to the listed commands, and an empty list turns it off. The feature is `Feature::CompletionOffer`, the first-run prompt to turn on tab completion. A command can still call `completion_setup::offer()` itself. |
+| `text(message, text)` | Replaces one of the CLI's built-in messages, such as `Message::CompletionQuestion`. Words in braces, such as `{shell}`, are filled in when the message prints; a word the message doesn't have is rejected at startup. |
+
+Hooks and command handlers can capture values from their surroundings.
+
+To have Tab complete a command that isn't in the tree yet, for example a feature downloaded on first use, return a stub of it from `completion_stubs()`. A stub never runs.
 
 ## Things to know
 
