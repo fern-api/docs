@@ -1,9 +1,9 @@
 ---
 title: Features
-description: Explore the capabilities of Fern's generated CLIs, including output formatting, pagination, request input, exit codes, and runtime settings.
+description: Explore the capabilities of Fern's generated CLIs, including output formatting, pagination, request input, dry runs, exit codes, and runtime settings.
 ---
 
-Generated CLIs ship with a common set of runtime flags and environment variables: output formatting, pagination, request input, streaming, exit codes, and network settings. The binary name (set with [`binaryName`](/learn/cli-generator/get-started/configuration#binaryname)) determines the environment-variable prefix, written `<NAME>` below: the binary name uppercased, with hyphens mapped to underscores (for example, `CONTOSO`).
+Generated CLIs ship with a common set of runtime flags and environment variables: output formatting, pagination, request input, streaming, dry runs, exit codes, retries, network settings, and debugging. The binary name (set with [`binaryName`](/learn/cli-generator/get-started/configuration#binaryname)) determines the environment-variable prefix, written `<NAME>` below: the binary name uppercased, with hyphens mapped to underscores (for example, `CONTOSO`).
 
 ## Output formatting
 
@@ -17,6 +17,7 @@ Use the `--format` flag to control how responses are displayed. Without it, the 
 | CSV | `--format csv` | Comma-separated values, one row per item. |
 | JSON Lines | `--format jsonl` | One JSON line per item (also accepts `ndjson`). |
 | Raw | `--format raw` | The response as the SDK decoded it, on one line, with no formatting. |
+| HTTP | `--format http` | The status line, headers, and body of the response, like `curl -i`, for a command that sends one request. |
 
 | Flag | Effect |
 | --- | --- |
@@ -48,8 +49,9 @@ For endpoints annotated with [`x-fern-pagination`](/learn/api-definitions/openap
 | `--page-limit <N>` | Maximum number of pages to fetch. | 10 |
 | `--page-delay <MS>` | Delay in milliseconds between page requests. | 100 |
 | `--no-pager` | Skip the pager in an interactive terminal. | Off |
+| `--limit <N>` | Maximum number of records to print. Fetches pages until it has that many, with or without `--page-all`. | None |
 
-In a terminal, paged output goes through the program in `<NAME>_PAGER`, else `PAGER`, else `less`. These flags are registered only on operations whose spec declares pagination.
+In a terminal, paged output goes through the program in `<NAME>_PAGER`, else `PAGER`, else `less`. These flags are registered only on operations whose spec declares pagination. When the operation has its own `limit` parameter, `--limit` sets that parameter instead.
 
 ```bash
 # Fetch all plants, one JSON line per page
@@ -81,6 +83,8 @@ contoso plants create \
   --json '{"name": "Monstera", "species": "Monstera deliciosa", "sunlight": "indirect"}'
 ```
 
+A command whose JSON body is an object also takes one flag for each property of the body: a scalar or enum property takes text, a list property repeats the flag, and any other property takes JSON.
+
 List flags take repeated values or a JSON array, so `--ids 1 --ids 2` and `--ids '[1,2]'` are equivalent. Inputs are checked against the spec before the request is sent; a missing required parameter fails with a validation error (exit code `3`).
 
 Run `contoso <command> --help` to list a command's flags. Add `--format json` (`contoso plants list --help --format json`) to print the same help as JSON for agents and scripts.
@@ -93,6 +97,14 @@ Run `contoso <command> --help` to list a command's flags. Add `--format json` (`
 | `multipart/form-data` request body | One flag per form part. |
 | File response | `-o`/`--output <PATH>` saves the response to a file, or `-` for stdout. |
 | Server-sent events | Events print as they arrive. `--no-stream` buffers the whole stream. |
+
+## Dry run
+
+Pass `--dry-run` to print the request a command would send, without sending it. The command runs as usual against a local server that records the request, so nothing leaves the machine.
+
+```bash
+contoso plants get --plant-id abc --dry-run
+```
 
 ## Exit codes
 
@@ -114,8 +126,9 @@ Errors go to stderr: a JSON object by default, or a line for a person with `--fo
 | Base URL | `--base-url` | `<NAME>_BASE_URL` |
 | User-Agent suffix | `--user-agent-suffix` | `<NAME>_USER_AGENT_SUFFIX` |
 | Request timeout, in whole seconds | — | `<NAME>_TIMEOUT_SECS` |
+| Retries of a failed request | `--retries <N>`, or `--no-retry` for none | `<NAME>_RETRIES` |
 
-A User-Agent suffix is appended after the SDK's `User-Agent` header, so a tool built on top of the CLI can add its own product token. The flag wins over the environment variable.
+A User-Agent suffix is appended after the SDK's `User-Agent` header, so a tool built on top of the CLI can add its own product token. A failed request is retried only when it's safe to repeat. A flag wins over its environment variable.
 
 ```bash
 contoso plants list --user-agent-suffix "partner-app/3.1"
@@ -124,9 +137,29 @@ export CONTOSO_TIMEOUT_SECS=45
 contoso plants list
 ```
 
+When the spec's server URLs have [variables](/learn/api-definitions/openapi/extensions/server-names-and-url-templating), such as `https://{region}.api.example.com`, each variable becomes a global flag with an environment variable. Values from the [`x-fern-global-parameters`](/learn/cli-generator/get-started/openapi-extensions#global-parameters) extension are set the same way.
+
 Headers declared API-wide with [`x-fern-global-headers`](/learn/api-definitions/openapi/extensions/global-headers) are sent on every request. Each header resolves from its hidden flag, then its environment variable, then its default; a required header with no value fails before the request is sent.
 
 At startup, the CLI reads the first `.env` file found from the working directory upwards and sets each variable the environment doesn't already have. Variables that redirect traffic or weaken transport security, such as `HTTPS_PROXY` and `<NAME>_BASE_URL`, are ignored in a `.env` file.
+
+## Network and TLS
+
+| Environment variable | Effect |
+| --- | --- |
+| `<NAME>_PROXY` | An `http` or `https` proxy for this CLI. Without it, the CLI reads `HTTPS_PROXY`, `HTTP_PROXY`, and `ALL_PROXY`. |
+| `<NAME>_NO_PROXY` | Hosts that bypass the proxy, checked before `NO_PROXY`. |
+| `<NAME>_CA_BUNDLE` | A PEM file of certificates to trust as well as the operating system's, checked before `SSL_CERT_FILE`. |
+| `<NAME>_INSECURE` | Set to `1`, `true`, or `yes` to skip server certificate checks. For debugging only. |
+
+## Debugging
+
+`--debug` writes what the CLI decided, such as the base URL, each setting and where it came from, and each retry, to stderr. It never writes a secret.
+
+| Environment variable | Effect |
+| --- | --- |
+| `<NAME>_LOG` | A filter such as `debug` or `app=trace`. The `--debug` lines go to stderr when it names `debug` or `trace`. |
+| `<NAME>_LOG_FILE` | A directory that also receives the `--debug` lines, one JSON object per line and one file per day. |
 
 ## Shell completion and man pages
 

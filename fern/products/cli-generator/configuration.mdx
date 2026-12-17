@@ -91,7 +91,63 @@ targets:
 ```
 </ParamField>
 
-The SDK Config schema also accepts `profiles`, `userAgentSuffixFlag`, `splitTypeCrates`, `oauthTokenEndpoints`, `paginationParameters`, and `skills` on a `cli` target, but the CLI generator doesn't use them yet.
+<ParamField path="skills" type="boolean" default="true" toc={true}>
+Controls whether the generator writes agent skills to `.agents/skills/`: a shared skill that covers authentication, global flags, and output formats, plus one skill for each top-level command group. Set to `false` to leave them out.
+
+```yaml title="sdk-config.yml"
+targets:
+  - language: cli
+    generation:
+      skills: false
+```
+</ParamField>
+
+<ParamField path="profiles" type="object" toc={true}>
+Adds [profiles](/learn/cli-generator/get-started/authentication#profiles): named sets of credentials and request defaults, managed with a `profiles` command group and selected with the global `--profile` / `-p` flag.
+
+```yaml title="sdk-config.yml"
+targets:
+  - language: cli
+    generation:
+      profiles:
+        enabled: true
+        provisionOperation:
+          operation: iam.keys.create
+          credential: { username: sid, password: secret }
+        revokeOperation: iam.keys.remove
+```
+</ParamField>
+<Indent>
+<ParamField path="profiles.enabled" type="boolean" required={true}>
+Turns profiles on. Without `enabled: true`, the CLI has no profiles.
+</ParamField>
+
+<ParamField path="profiles.commandName" type="string" default="profiles">
+Name of the profile command group. It can't be `auth`, `completion`, `man`, `errors`, `generate-skills`, or `help`.
+</ParamField>
+
+<ParamField path="profiles.provisionOperation" type="object">
+Operation that `profiles create --provision` calls to mint a credential for the new profile. `operation` is the dotted command path, and `credential` maps each credential field to the response field that fills it. `flag` renames `--provision`, `parameters` adds request values (`{cli}`, `{profile}`, `{user}`, and `{host}` are substituted), and `profileParameters` copies a credential field into a profile parameter.
+</ParamField>
+
+<ParamField path="profiles.revokeOperation" type="string">
+Dotted command path of the operation that `profiles remove --revoke` calls, such as `iam.keys.remove`.
+</ParamField>
+</Indent>
+
+<ParamField path="specUrls" type="map<string, string>" toc={true}>
+Where you host each OpenAPI spec, keyed by the spec's `id` or `namespace` in `source.specs`. With `specUrls`, the CLI gets a `spec` command that lists the labels, or prints the address of a spec. `spec --schema` fetches the spec itself. The CLI stores only the addresses, so hosting the specs is up to you.
+
+```yaml title="sdk-config.yml"
+targets:
+  - language: cli
+    generation:
+      specUrls:
+        my-api: https://specs.example.com/my-api.yaml
+```
+</ParamField>
+
+The SDK Config schema also accepts `userAgentSuffixFlag`, `splitTypeCrates`, `oauthTokenEndpoints`, `paginationParameters`, `nonInteractive`, `errors`, and the `profiles` fields `updateCommand`, `regions`, `activateRemaining`, `requireCredential`, `listStyle`, and `accountParameter` on a `cli` target, but the CLI generator doesn't use them yet.
 
 ## Package metadata
 
@@ -114,7 +170,7 @@ targets:
 The target's `output` block controls delivery. Use `delivery: files` with `path` to write the generated Rust project locally, or `delivery: github` with `output.github` to push it to a repository that builds and releases the CLI. npm publishing goes in `output.publish`, and Homebrew and Scoop go in `output.distribution`. See [Publishing](/learn/cli-generator/get-started/publishing) for the full setup and the [`sdk-config.yml` reference](/learn/sdks/reference/sdk-config#output) for every `output` field.
 
 <ParamField path="output.distribution" type="object" toc={true} required={false}>
-Configures the release workflow that builds the GitHub Release archives every generated CLI ships, and adds opt-in Homebrew and Scoop publishing on top of them. The release workflow runs from a tagged release, so `distribution` is honored only when the generator delivers to a GitHub repository through `output.delivery: github`; any other target or delivery mode rejects it. Enabling a channel adds a publish job to the release workflow and the matching install command to the generated README. Each job pushes to a public [tap or bucket repository](/learn/cli-generator/get-started/publishing#configure-distribution-channels) you create, authenticating with either a personal access token per channel or a GitHub App whose credentials you store as repository secrets.
+Configures the release workflow that builds the GitHub Release archives every generated CLI ships, and adds opt-in Homebrew and Scoop publishing on top of them. The schema also accepts `docker`, `winget`, `rpm`, and `apt` channels, but the CLI generator doesn't add publish jobs for them yet. The release workflow runs from a tagged release, so `distribution` is honored only when the generator delivers to a GitHub repository through `output.delivery: github`; any other target or delivery mode rejects it. Enabling a channel adds a publish job to the release workflow and the matching install command to the generated README. Each job pushes to a public [tap or bucket repository](/learn/cli-generator/get-started/publishing#configure-distribution-channels) you create, authenticating with either a personal access token per channel or a GitHub App whose credentials you store as repository secrets.
 
 ```yaml title="sdk-config.yml"
 output:

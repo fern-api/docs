@@ -1,6 +1,6 @@
 ---
 title: Authentication
-description: Configure how generated CLIs authenticate with your API using flags, environment variables, a .env file, or the OS keyring.
+description: Configure how generated CLIs authenticate with your API using flags, environment variables, a .env file, OAuth login, profiles, or the OS keyring.
 ---
 
 Each generated CLI reads authentication credentials from the security schemes declared in your OpenAPI spec and the auth schemes in `api.auth` of `sdk-config.yml`. Credentials can come from a flag, an environment variable, or the credential store that `auth login` writes to.
@@ -36,7 +36,9 @@ box users get-current-user
 | Bearer (`http: bearer`) | Sends `Authorization: Bearer <token>`. A `prefix` on the scheme in `api.auth.schemes` replaces `Bearer`. |
 | API key (`apiKey`, in a header) | Sends the key in the configured header (for example, `X-Auth-Token`). A `prefix` on the `api-key` scheme in `api.auth.schemes` is prepended at request time, so the stored credential stays the bare key. |
 | Basic (`http: basic`) | Sends `Authorization: Basic <base64(user:pass)>`. |
-| OAuth 2 client credentials | Exchanges the client ID and secret for a token, configured with the same [`api.auth` fields the SDKs use](/learn/sdks/reference/sdk-config#apiauth). |
+| OAuth 2 client credentials | Exchanges the client ID and secret for a token, configured with the same [`api.auth` fields the SDKs use](/learn/sdks/reference/sdk-config#apiauth). The token is kept in the credential store and reused until it expires. |
+| OAuth 2 authorization code | `auth login` signs the user in with the browser, using Proof Key for Code Exchange (PKCE), and keeps the login. See [OAuth login](#oauth-login). |
+| OAuth 2 device code | `auth login` shows a code that the user enters on another device, and keeps the login. See [OAuth login](#oauth-login). |
 | OpenID Connect | Sends the token as a bearer token. |
 
 The CLI uses the first scheme of each kind. API keys sent in a query parameter or cookie aren't supported, and the generator skips them with a warning.
@@ -61,5 +63,51 @@ my-cli auth logout    # remove stored credentials
 | `--no-verify` | `login` | Store the credential without checking it. |
 
 By default, `login` checks the credential with a read-only `GET` request that takes no arguments and stores nothing the API rejects. The group is named `auth` unless the API already has a command of that name.
+
+## OAuth login
+
+An `oauth2` scheme in `api.auth.schemes` with an `authorization-code` or `device-code` flow makes `auth login` sign the user in. The CLI keeps the access token and refresh token in the credential store, sends the access token as a bearer token, and renews it with the refresh token when it expires.
+
+```yaml title="sdk-config.yml"
+api:
+  auth:
+    schemes:
+      - id: login
+        type: oauth2
+        flows:
+          - type: authorization-code
+            authorizationUrl: https://auth.example.com/authorize
+            tokenUrl: https://auth.example.com/token
+            clientId: acme-cli
+```
+
+| Flow | How the user signs in | Settings |
+| --- | --- | --- |
+| `authorization-code` | In the browser, with PKCE (`S256`) and a callback on the user's machine. | `redirectUri` pins the callback, such as `http://127.0.0.1:8484/callback`. `redirectUriBackupPorts` lists ports to try when that one is busy. `successRedirectUrl` and `errorRedirectUrl` are pages the browser goes to afterwards. |
+| `device-code` | With a code entered on another device, for SSH sessions and containers. | `clientId`, `deviceAuthorizationUrl`, and `tokenUrl` are required. |
+
+Both flows accept `tokenParameters` and `refreshParameters` for extra request parameters, such as `audience`. `authorization-code` also accepts `authorizationParameters`, and `device-code` accepts `deviceAuthorizationParameters`.
+
+## Profiles
+
+With [`profiles.enabled`](/learn/cli-generator/get-started/configuration#profiles) set, the CLI keeps named profiles. A profile holds a credential and request defaults: the base URL or environment, the output format, the retries, values for global parameters and server variables, and defaults for command parameters.
+
+```bash
+acme profiles create prod --with-token --set accountId=AC11 --use   # store a token read from stdin and make prod active
+acme profiles create staging --parent prod --server-var region=eu    # take the settings staging doesn't set from prod
+acme profiles set prod ACME_RETRIES=3                                # change a setting by its environment variable
+acme profiles list                                                   # every profile, with the active one marked
+acme profiles current                                                # the profile this run uses, and why
+acme profiles show staging                                           # a profile with the settings it inherits
+acme profiles use staging                                            # make staging the active profile, or none with -
+acme users list -p prod                                              # run one command with another profile
+acme profiles remove staging                                         # remove the profile and its stored credential
+```
+
+A run takes the profile of `--profile` / `-p`, then of `<NAME>_PROFILE`, then the active profile. Each setting then comes from the flag, then the profile, then the environment variable, then the spec's default. Profiles are kept in `profiles.toml`, in the CLI's settings folder.
+
+With [`profiles.provisionOperation`](/learn/cli-generator/get-started/configuration#profilesprovisionoperation), `profiles create --provision` calls that operation with the credentials already in use and stores the credential it returns. With [`profiles.revokeOperation`](/learn/cli-generator/get-started/configuration#profilesrevokeoperation), `profiles remove --revoke` calls that operation before it removes the profile.
+
+## Credential storage
 
 Credentials go to the OS keyring: the macOS Keychain, the Windows Credential Manager, or the Linux secret service. Set `<NAME>_CREDENTIAL_STORE=file` to store them in a file readable only by the owner instead; the CLI doesn't fall back to a file on its own. Builds without a keyring, such as static Linux builds, require the file store.
