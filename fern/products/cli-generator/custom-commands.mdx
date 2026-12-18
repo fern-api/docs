@@ -5,55 +5,69 @@ description: Add your own Rust commands to a generated CLI, such as workflows th
 
 Custom commands are subcommands you write in Rust and compile into the generated CLI alongside the commands derived from your API spec. Use them for anything that doesn't map to a single endpoint: a workflow that chains several API calls, a shortcut for a common task, or a local utility such as verifying a webhook signature.
 
-Custom commands call your API through a typed SDK client that Fern generates with the CLI. That client uses the CLI's own auth, retries, base URL, TLS settings, and global headers, so a handler doesn't need to set any of these up.
+Custom commands get the same SDK client the generated commands use, with the credentials from flags, environment variables, and `auth login`. What a custom command returns is printed like a generated command's result, so `--format`, `--query`, and the error output work on it.
 
 ## Generated files
 
-Custom command support is on by default. Each `fern generate` run produces these files in the CLI repository:
+Custom command support is on by default. The generated repository is a Cargo workspace with the CLI crate in `cli/` and the Rust SDK crate beside it in `<binaryName>-sdk/`.
 
 | Path | Description | Regenerated |
 | --- | --- | --- |
-| `cli/<binaryName>/custom.rs` | Where you register and write your commands | No (listed in `.fernignore`) |
-| `cli/<binaryName>/sdk.rs` | Helpers that connect your handlers to the SDK client: `client()` and `block_on()` | Yes |
-| `cli/<binaryName>/main.rs` | CLI entry point, which calls `custom::register(app)` at startup | Yes |
-| `<binaryName>-sdk/` | Typed Rust SDK for your API | Yes |
-| `<binaryName>-types/` | Typed Rust models for your API's request and response bodies | Yes |
+| `cli/src/commands/custom/mod.rs` | Where you list your commands (`all()`), edits to generated commands (`edits()`), and hooks (`hooks()`) | No, when protected (see below) |
+| `cli/src/commands/custom/*.rs` | Files you add for your commands | No |
+| `.fernignore` | Lists the custom commands folder so regeneration leaves it alone | Yes |
+| `.agents/skills/custom-commands/SKILL.md` | A guide for coding agents that uses your API's real command names | Yes |
+
+With GitHub delivery, the generated `.fernignore` protects `cli/src/commands/custom/`. With `files` delivery, nothing reads `.fernignore`: list `cli/src/commands/custom/mod.rs` in `generation.ignoreFiles` of the CLI target instead.
 
 <Tip>
-The generated repository also includes an agent skill in `.agents/skills/custom-commands/`, a guide written for coding agents that uses your API's real endpoint and client names. Point an agent such as Claude Code at it to have it write custom commands for you.
+Point a coding agent such as Claude Code at `.agents/skills/custom-commands/SKILL.md` to have it write custom commands for you.
 </Tip>
 
 ## Add a command
 
 <Steps>
 
-<Step title="Register the command in custom.rs">
+<Step title="Write the command">
 
-Open `cli/<binaryName>/custom.rs`. The generated file contains a `register` function with a commented-out example. Add each command with `app.command(...)`: a [clap](https://docs.rs/clap) `Command` that defines the name, help text, and arguments, plus a handler wrapped in `OpenApiBinding::handler(...)`.
+Add a file to `cli/src/commands/custom/` and build a `CustomCommand` from a [clap](https://docs.rs/clap) `Command` and a handler. The handler gets the SDK client and the command's argument matches, and returns what the CLI prints.
 
-```rust title="cli/plant/custom.rs"
-use fern_cli_sdk::app::CliApp;
-use fern_cli_sdk::openapi::OpenApiBinding;
+```rust title="cli/src/commands/custom/hello.rs"
+use clap::Command;
+use serde_json::json;
 
-pub fn register(app: CliApp) -> CliApp {
-    app.command(
-        clap::Command::new("get-plant")
-            .about("Fetch a plant by its ID")
-            .arg(clap::Arg::new("plant-id").required(true)),
-        OpenApiBinding::handler(|matches, ctx| {
-            let plant_id = matches.get_one::<String>("plant-id").unwrap();
-            let client = super::sdk::client(ctx);
-            let plant = super::sdk::block_on(
-                client.plants.get_plant(plant_id, None),
-            )?;
-            println!("{}", serde_json::to_string_pretty(&plant).unwrap());
-            Ok(())
-        }),
-    )
+use crate::Output;
+use crate::custom_command::CustomCommand;
+
+pub fn hello() -> CustomCommand {
+    CustomCommand::new(&[], Command::new("hello").about("Say hello"), |_client, _matches| {
+        Box::pin(async move { Ok(Output::Json(json!({ "hello": "world" }))) })
+    })
 }
 ```
 
-The handler must be wrapped in `OpenApiBinding::handler(...)`. Passing a bare closure doesn't compile.
+To call the API, add `use crate::Api;` and call its methods on the client, as the generated commands do. The client is also the typed client of the Rust SDK crate, so `client.<group>.<method>(...)` sends typed requests and returns typed responses; use `serde_json::to_value` to print one.
+
+To take typed flags, derive a clap `Args` struct and use `CustomCommand::typed::<Args>(parent, command, handler)`. The handler gets the parsed struct instead of the argument matches.
+
+</Step>
+
+<Step title="List it in mod.rs">
+
+```rust title="cli/src/commands/custom/mod.rs"
+mod hello;
+
+use crate::custom_command::CustomCommand;
+use crate::hooks::Hooks;
+
+pub fn all() -> Vec<CustomCommand> {
+    vec![hello::hello()]
+}
+
+pub fn hooks() -> Hooks {
+    Hooks::new()
+}
+```
 
 </Step>
 
@@ -61,85 +75,98 @@ The handler must be wrapped in `OpenApiBinding::handler(...)`. Passing a bare cl
 
 ```bash
 cargo build
-./target/debug/plant get-plant 123
+./target/debug/plant hello
 ```
 
-The new command shows up in `plant --help` next to the spec-derived commands. Pass `--debug` to print the full HTTP request and response for every SDK call the handler makes.
+The new command shows up in `plant --help` next to the spec-derived commands.
 
 </Step>
 
 </Steps>
 
-## Call your API from a handler
-
-Two helpers in the generated `sdk.rs` cover most handlers:
-
-- **`super::sdk::client(ctx)`** returns the typed SDK client, with one field per resource in your API (for example, `client.plants`). Requests go through the CLI's own HTTP stack, so the user's credentials, `--base-url`, retries, and global headers all apply.
-- **`super::sdk::block_on(future)`** runs an async SDK call from inside the handler and converts SDK errors into CLI errors, so `?` works as expected.
-
-Typed models are available from `<binary_name>_sdk::api::*` (for a CLI named `plant`, `use plant_sdk::api::*;`). To chain calls, use the result of one SDK call as the input to the next inside the same handler.
-
 ## Choose where the command appears
 
-| Method | Result |
+The first argument to `CustomCommand::new` names the groups the command sits in: `&[]` for a top-level command, `&["plants"]` for `plant plants <command>`. A missing group is created. A custom command with the same path as a generated one replaces it; `completion` and `man` can't be replaced.
+
+| Method | Effect |
 | --- | --- |
-| `app.command(cmd, handler)` | Top-level command, such as `plant get-plant` |
-| `app.command_under(&["plants"], cmd, handler)` | Nested under an existing command group, such as `plant plants verify` |
-| `app.command_typed("adopt", "Adopt a plant", handler)` | Top-level command whose arguments come from a `#[derive(clap::Args)]` struct instead of manual `ArgMatches` parsing |
-| `app.command_under_typed(&["plants"], "find", "Find plants by name", handler)` | Typed version of `command_under` |
+| `.flags(Flags::new().off(&["profile"]))` | Turns global flags off for the command. To reuse a flag's long name, give your own flag another id, such as `Arg::new("profile_name").long("profile")`. |
+| `.flags(Flags::new().hidden(&["format", "query"]))` | Hides global flags from the command's help. The command still accepts them. |
+| `.flags(Flags::needs(sets))` | Declares the credentials the command needs, in a CLI that checks credentials. |
+| `.output(fields, columns)` | Declares the result's fields, which `--properties` can pick, and the `--format table` columns. |
 
-`command_under` creates any missing intermediate groups with an empty description. Set one with `app.describe(&["serverless", "env"], "Manage environment variables")`. To hide root global flags that don't apply to a custom subtree, such as `--dry-run` on a command that never calls the API, use `app.hide_global_flags(&["serverless"], &["dry-run"])`. The flags are still accepted there; they only disappear from `--help`.
+Paginated custom commands can reuse the page flags in `crate::paging::PageArgs`.
 
-To keep your own commands at the top level and the API commands under a single group, set `rootGroup` in `generators.yml`. With the following config, `plant plants list` becomes `plant api plants list`:
+To keep your own commands at the top level and the API commands under a single group, set `rootGroup` in the CLI target's `generation` block. With the following config, `plant plants list` becomes `plant api plants list`:
 
-```yaml title="generators.yml"
-config:
-  binaryName: plant
-  rootGroup: api
+```yaml title="sdk-config.yml"
+targets:
+  - language: cli
+    generation:
+      binaryName: plant
+      rootGroup: api
 ```
 
-## Keep hand-written code across regenerations
+## Change a generated command
 
-`fern generate` overwrites every generated file and deletes any file that isn't listed in `.fernignore`. The generator writes a `.fernignore` that lists `cli/<binaryName>/custom.rs`.
+To change a generated command without replacing it, list a `CommandEdit` in `edits()`. Its path is the words of the command, where `*` stands for one word and `**` for any number:
 
-To split your commands across several files, put them in a `cli/<binaryName>/custom/` directory, declare them with `mod <name>;` in `custom.rs`, and list the directory in `.fernignore`:
+```rust title="cli/src/commands/custom/mod.rs"
+use crate::custom_command::{CommandEdit, Label};
 
-```text title=".fernignore"
-cli/plant/custom.rs
-cli/plant/custom/
-```
-
-Commit these files before running `fern generate`: paths in `.fernignore` are restored from the last commit, so uncommitted files there are lost.
-
-`main.rs`, `sdk.rs`, and everything under `src/` are regenerated. Listing one of them in `.fernignore` keeps your edits but also stops it from picking up generator changes, such as new auth or spec wiring.
-
-<Warning>
-If the repository already has a `.fernignore`, `fern generate` uses it as-is instead of the generator's. Keep the `cli/<binaryName>/custom.rs` line in it, or regeneration resets `custom.rs` to the generated stub.
-</Warning>
-
-## Validate server variables
-
-Each variable in your spec's server URLs, such as `{region}` in `https://api.{region}.example.com`, becomes a global flag and environment variable (`--region`, `PLANT_REGION`). Before sending a request, the CLI rejects a value that isn't in the variable's `enum`, or a host value with characters that would change the host, such as `/ ? # @ :` or whitespace.
-
-For rules an `enum` can't express, register a resolver in `custom.rs`. `app.server_var` adds a variable that has no placeholder in the spec, and `app.server_url_resolver` sees every server URL with the variables the user set. It returns `Ok(None)` to keep the URL, `Ok(Some(url))` to replace it, or `Err(message)` to fail the command before anything is sent:
-
-```rust title="cli/plant/custom.rs"
-pub fn register(app: CliApp) -> CliApp {
-    app.server_var("region", Some("PLANT_REGION"), Some("Region: us1 or eu1"))
-        .server_url_resolver(|server| match server.vars.get("region").map(String::as_str) {
-            None => Ok(None),
-            Some(r @ ("us1" | "eu1")) => Ok(Some(server.url.replacen("https://api.", &format!("https://api.{r}."), 1))),
-            Some(other) => Err(format!("unknown region {other:?}")),
-        })
+pub fn edits() -> Vec<CommandEdit> {
+    vec![
+        CommandEdit::new(&["pets", "get-pet"]).rename("fetch"),
+        CommandEdit::new(&["pets", "list"]).alias("ls"),
+        CommandEdit::new(&["pets", "internal"]).hide(),
+        CommandEdit::new(&["pets", "**"]).label(Label::Preview, None),
+        CommandEdit::new(&["pets", "old"]).label(Label::Deprecated, Some("use `pets fetch`")),
+    ]
 }
 ```
 
-Named servers (`x-fern-server-name`) don't add a `--server <name>` flag. Use `--base-url` or a server variable to choose a host.
+| Method | Effect |
+| --- | --- |
+| `.rename(name)` | Renames the command. The old name stays as an alias, and hooks and `--debug` use the new name. The path must name one command. |
+| `.alias(name)` | Adds a name the command also answers to, which help doesn't list. |
+| `.describe(text)` | Replaces the text that help shows for the command. |
+| `.long_description(text)` | Replaces the longer text that `--help` shows, where `-h` shows the description. |
+| `.examples(text)` | Adds examples to the command's help. Include the heading in `text`. |
+| `.help_template(template)` | Sets the layout of the command's help screen with [clap's template words](https://docs.rs/clap/latest/clap/struct.Command.html#method.help_template), such as `"{about}{after-help}"`. |
+| `.hide()` | Leaves the command out of help and completions. It still runs. |
+| `.label(label, message)` | Marks the command `Label::Preview` or `Label::Deprecated`. Help shows `[PREVIEW]` or `[DEPRECATED]`, and running the command prints a warning on standard error. Return `false` from `preview_warnings()` to turn the warnings off. |
+
+## Hooks
+
+Hooks change how the CLI behaves without replacing commands. List them in `hooks()`. A hook path uses the same `*` and `**` wildcards as a `CommandEdit`. A hook or restriction whose path matches no command is rejected when the CLI starts.
+
+```rust title="cli/src/commands/custom/mod.rs"
+use crate::hooks::{Feature, Hooks};
+
+pub fn hooks() -> Hooks {
+    Hooks::new()
+        .transform_response(&["pets", "**"], |value, _path| Ok(value))
+        .recover_error(&["pets", "get"], |_error, _path| None)
+        .restrict(Feature::CompletionOffer, &[&["login"]])
+}
+```
+
+| Hook | Effect |
+| --- | --- |
+| `transform_response(path, hook)` | Changes the JSON a matching command prints. Hooks run in the order they were added. |
+| `transform_response_async(path, hook)` | Like `transform_response`, but the hook also gets the client, so it can call the API: `\|client, value, path\| async move { Ok(value) }`. |
+| `recover_error(path, hook)` | Answers for a matching command's error. The first hook that returns `Some(value)` prints that value instead of the error. |
+| `recover_error_async(path, hook)` | Like `recover_error`, but the hook also gets the client, so it can call the API. |
+| `rewrite_args(hook)` | Changes the command line before the parser reads it, for example to run the command an old name moved to. The hook returns `None` to leave the arguments alone, or a `router::Rewritten` with the new arguments and an optional notice for standard error. `router::words(args)` finds the words typed. |
+| `format_error(hook)` | Writes every error your own way. The hook gets an `error::ErrorReport` (kind, message, status, missing flags, exit code) and returns `None` to keep the default, or an `error::Formatted` with the JSON, the text for a person, and the exit code. A part left unset stays as it is. |
+| `restrict(feature, paths)` | Limits a built-in feature to the listed commands, and an empty list turns it off. The feature is `Feature::CompletionOffer`, the first-run prompt to turn on tab completion. A command can still call `completion_setup::offer()` itself. |
+| `text(message, text)` | Replaces one of the built-in messages of the CLI, such as `Message::CompletionQuestion`. Words in braces, such as `{shell}`, are filled in when the message prints; a word the message doesn't have is rejected at startup. |
+
+Hooks and command handlers can capture values from their surroundings.
+
+To have Tab complete a command that isn't in the tree yet, for example a feature downloaded on first use, return a stub of it from `completion_stubs()`. A stub never runs.
 
 ## Things to know
 
-- **Regeneration doesn't touch `custom.rs`**, but everything it calls is regenerated from your spec. If a spec change renames an endpoint or resource, update `custom.rs` to match. `cargo build` reports every call that no longer exists.
-- **Handlers control their own output.** Response transforms and error-recovery hooks configured on the CLI only apply to spec-derived commands, so print results however suits the command.
-- **Extra Rust crates go in `generators.yml`.** If a handler imports a crate the CLI doesn't already depend on, add it with [`extraDependencies`](/learn/cli-generator/get-started/configuration#extradependencies) instead of editing `Cargo.toml`, which is regenerated.
-- **Wire tests don't cover custom commands.** The optional [`generateWireTests`](/learn/cli-generator/get-started/configuration#generatewiretests) suite only tests spec-derived commands, so add your own tests for custom ones.
-- **You can turn custom commands off.** Set [`customCommands: false`](/learn/cli-generator/get-started/configuration#customcommands) to generate a spec-only CLI without `custom.rs` or the SDK and types crates.
+- **Your commands call regenerated code.** If a spec change renames an endpoint or resource, update your commands to match. `cargo build` reports every call that no longer exists.
+- **You can turn custom commands off.** Set [`customCommands: false`](/learn/cli-generator/get-started/configuration#customcommands) to generate a spec-only CLI without the custom commands folder or the agent skill.
