@@ -16,7 +16,7 @@ These commands build, preview, and publish a Fern documentation site, and valida
 | [`fern docs diff`](#fern-docs-diff) <Badge intent="warning" minimal>Beta</Badge> | Generate visual diffs between preview and production docs |
 | [`fern docs export`](#fern-docs-export) | Download your live docs site as HTML, Markdown, or a PDF |
 | [`fern generate --docs`](#fern-generate---docs) | Build & publish documentation updates |
-| [`fern docs preview list`](#fern-docs-preview-list) | List all preview deployments |
+| [`fern docs preview list`](#fern-docs-preview-list) | List preview deployments |
 | [`fern docs preview delete`](#fern-docs-preview-delete) | Delete a preview deployment |
 | [`fern docs md check`](#fern-docs-md-check) | Validate MDX syntax in documentation files |
 | [`fern docs md generate`](#fern-docs-md-generate) | Generate MDX pages from library source code |
@@ -367,28 +367,37 @@ These commands build, preview, and publish a Fern documentation site, and valida
 
   <Accordion title="fern docs preview list">
 
-    Use `fern docs preview list` to list all [preview deployments](/learn/docs/preview-publish/preview-changes#manage-preview-links) for your organization.
+    Use `fern docs preview list` to list [preview deployments](/learn/docs/preview-publish/preview-changes#manage-preview-links) for your organization, newest first. By default, the command shows up to 100 preview deployments. When more deployments exist past those shown, the output reports the shown range and total count (for example, `Showing 1-100 of 250 preview deployment(s).`) and suggests running with `--limit none` or `--page <next>`.
 
     <CodeBlock title="terminal">
     ```bash
-    fern docs preview list [--limit <number>] [--page <number>]
+    fern docs preview list [--limit <number | none>] [--page <number>]
     ```
     </CodeBlock>
 
     ### limit
 
-    Use `--limit` to specify the number of preview deployments to display per page.
+    Use `--limit` to set the maximum number of preview deployments to display (default: `100`). Accepts a positive integer or `none`:
+
+    - `--limit <number>` fetches up to `<number>` preview deployments, paging across multiple server pages when needed (including counts greater than 1,000).
+    - `--limit none` paginates through all pages, streams every preview deployment (deduplicating across pages), and prints `Showing all <N> preview deployment(s).`.
+
+    Non-positive or non-integer values return a configuration error.
 
     ```bash
     fern docs preview list --limit 20
+    fern docs preview list --limit none
     ```
 
     ### page
 
-    Use `--page` to specify which page of results to display.
+    Use `--page` to display a single page of preview deployments (starts at `1`). Combine with `--limit <number>` to set the page size. If `--limit` exceeds the server's per-page cap, the CLI warns that the page size is capped.
+
+    `--page` cannot be combined with `--limit none`, and non-positive or non-integer values return a configuration error.
 
     ```bash
     fern docs preview list --page 2
+    fern docs preview list --page 2 --limit 50
     ```
 
   </Accordion>
