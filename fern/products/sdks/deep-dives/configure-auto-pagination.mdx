@@ -172,3 +172,26 @@ paths:
 </CodeBlocks>
 
 For full configuration details, see [Pagination in OpenAPI](/learn/api-definitions/openapi/extensions/pagination).
+
+## Offset pagination termination
+
+In C#, TypeScript, Go, Python, Java, Ruby, and PHP SDKs, offset pagers decide whether to fetch another page in this order:
+
+1. **Explicit `has-next-page`:** When configured, the boolean response property takes precedence.
+2. **Empty page:** Pagination stops when a page returns no items.
+3. **`total` and `start` metadata:** When both `total` and `start` are configured and present in the response, pagination stops once `start + items.length >= total`.
+4. **Short page:** Pagination stops when `items.length` is smaller than the effective page size, using the caller-supplied `step` or the `step` parameter's declared schema `default` when omitted.
+
+Page advancement remains separate from continuation checks.
+
+Endpoints that configure `total` and `start` get this termination behavior automatically. For existing step-only endpoints (without `total` and `start`), each generator gates the new behavior behind a default-off option in `generators.yml` to preserve backwards compatibility:
+
+| Language | Option (`generators.yml`) | Behavior when enabled |
+| --- | --- | --- |
+| C# | [`stop-offset-pagination-on-short-page`](/learn/sdks/legacy/generators/csharp/configuration#stop-offset-pagination-on-short-page) | Stops on short pages using the caller `step` or its schema `default` |
+| Java | [`stop-offset-pagination-on-short-page`](/learn/sdks/legacy/generators/java/configuration#stop-offset-pagination-on-short-page) | Stops on short pages using the caller `step` or its schema `default` |
+| Python | [`stop_offset_pagination_on_short_page`](/learn/sdks/legacy/generators/python/configuration#stop_offset_pagination_on_short_page) | Stops on short pages using the caller `step` or its schema `default` |
+| Go | [`stopOffsetPaginationOnShortPage`](/learn/sdks/legacy/generators/go/configuration#stopoffsetpaginationonshortpage) | Stops on short pages using the caller `step` or its schema `default` |
+| PHP | [`stopOffsetPaginationOnShortPage`](/learn/sdks/legacy/generators/php/configuration#stopoffsetpaginationonshortpage) | Stops on short pages using the caller `step` or its schema `default` |
+| Ruby | [`stopOffsetPaginationOnShortPage`](/learn/sdks/legacy/generators/ruby/configuration#stopoffsetpaginationonshortpage) | Stops on short pages using the caller `step` or its schema `default` |
+| TypeScript | [`useOffsetPaginationStepDefault`](/learn/sdks/legacy/generators/typescript/configuration#useoffsetpaginationstepdefault) | Falls back to the `step` parameter's schema `default` when `step` is omitted |
