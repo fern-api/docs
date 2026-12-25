@@ -424,6 +424,63 @@ js:
   Opts a remote script out of [Subresource Integrity (SRI)](https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity). By default, Fern adds an `integrity` attribute (and `crossorigin`) to remote scripts, so the browser only runs a script whose content matches the expected hash. Set to `true` for scripts that update in place, such as auto-updating or CDN-rolled scripts, which SRI would otherwise block.
 </ParamField>
 
+### Client runtime API
+
+Fern automatically exposes a `window.fern` client runtime API on every docs site. Use it in custom JavaScript to navigate between pages, react to route changes, read or update API Explorer server variables, open [Ask Fern](/learn/docs/ai-features/ask-fern/overview), and inspect the signed-in user.
+
+#### Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `window.fern.version` | `string` (read-only) | Client runtime API version (for example, `"1.0.0"`). |
+| `window.fern.user` | `{ email?: string; name?: string; roles?: readonly string[] } \| null` (read-only) | Metadata for the authenticated visitor, or `null` when unauthenticated. |
+
+#### Methods
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `window.fern.navigate(to)` | `boolean` | Navigates to a path or URL, prepending the site's basepath for relative paths. Returns `false` and blocks `javascript:`, `vbscript:`, `data:`, protocol-relative (`//`), and backslash (`\`) targets. Dispatches `fern:navigate`. |
+| `window.fern.onNavigate(listener)` | `() => void` | Subscribes to `fern:navigate` events with `{ from, to }` and returns an unsubscribe function. |
+| `window.fern.setServerVariables(variables)` | `void` | Merges string key-value pairs into the active API Playground server variables and dispatches `fern:server-variables`. |
+| `window.fern.getServerVariables()` | `Record<string, string>` | Returns a shallow copy of the current server variables. |
+| `window.fern.onServerVariablesChange(listener)` | `() => void` | Subscribes to `fern:server-variables` events with the updated variable map and returns an unsubscribe function. |
+| `window.fern.askAi(prompt, context?)` | `void` | Opens Ask Fern with `prompt` and optional `context` (`{ selectedText?, code?, language?, pageUrl?, pageTitle? }`). `pageUrl` and `pageTitle` default to the current page. Dispatches `fern:ask-ai`. |
+| `window.fern.onAskAi(listener)` | `() => void` | Subscribes to `fern:ask-ai` events with `{ prompt, context }` and returns an unsubscribe function. |
+
+#### Events
+
+Every state change also dispatches a `CustomEvent` on `window` so scripts can listen directly with `window.addEventListener`:
+
+- `fern:navigate`: `event.detail` is `{ from: string, to: string }`
+- `fern:server-variables`: `event.detail` is `Record<string, string>`
+- `fern:ask-ai`: `event.detail` is `{ prompt: string, context?: { selectedText?, code?, language?, pageUrl?, pageTitle? } }`
+
+#### Example
+
+<CodeBlock title="custom.js">
+```js
+// Read authenticated user metadata and configure playground server variables
+if (window.fern?.user?.email) {
+  window.fern.setServerVariables({ region: "us-east-1" });
+}
+
+// Subscribe to client navigations
+const unsubscribe = window.fern?.onNavigate(({ from, to }) => {
+  console.log(`Navigated from ${from} to ${to}`);
+});
+
+// Open Ask Fern programmatically
+function openAiHelp(topic) {
+  window.fern?.askAi(`How do I configure ${topic}?`);
+}
+
+// Navigate using a basepath-aware path
+function goToQuickstart() {
+  window.fern?.navigate("/docs/getting-started/quickstart");
+}
+```
+</CodeBlock>
+
 ### Common use cases
 
 - **Third-party integrations:** For tools not natively supported in `docs.yml`, add analytics, session recording, support widgets, or tag managers by pasting their embed snippets into your custom JS file. See [Integrating third-party tools](/learn/docs/integrations/overview#connect-other-integrations-via-custom-javascript) for supported tools and examples.
