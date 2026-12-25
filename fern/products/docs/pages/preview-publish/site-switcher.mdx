@@ -113,3 +113,59 @@ export default function CustomHeader({ Fern }) {
   );
 }
 ```
+
+## Read site data with `useFernSites`
+
+To build your own site switcher, cross-site navigation, or current-site indicator, import `useFernSites` from the `"fern"` virtual module. The hook works in [custom headers and footers](/learn/docs/customization/header-and-footer), [custom React components](/learn/docs/customization/custom-react-components), and MDX pages across server-side rendering, client hydration, and [`toMarkdown`](/learn/docs/customization/custom-react-components#define-markdown-output-with-tomarkdown).
+
+```tsx components/SiteNav.tsx
+import { useFernSites } from "fern";
+
+export default function SiteNav() {
+  const { currentSite, sites } = useFernSites();
+
+  if (sites.length === 0) {
+    return null;
+  }
+
+  return (
+    <nav aria-label="Documentation sites">
+      {sites.map((site) => (
+        <a
+          key={site.basepath}
+          href={site.href}
+          aria-current={
+            currentSite?.basepath === site.basepath ? "page" : undefined
+          }
+        >
+          {site.title}
+        </a>
+      ))}
+    </nav>
+  );
+}
+```
+
+`useFernSites()` applies `theme.site-switcher` curation (`order`, `hide`, `labels`, `show-products`) when configured, without requiring `theme.site-switcher.enabled: true`. Leave `enabled` off to hide the built-in dropdown while keeping a curated site list for custom components.
+
+On single-site domains and preview URLs, `useFernSites()` returns `{ currentSite: null, sites: [] }`. When a reader visits a hidden root site (`/`), `currentSite` is `null` and `sites` contains the sibling sites.
+
+### Return value
+
+`useFernSites()` returns a `FernSitesData` object:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `currentSite` | `FernSite \| null` | The active site when it appears in `sites`, or `null` on a hidden root site, single-site domain, or preview URL. |
+| `sites` | `FernSite[]` | Ordered, curated list of non-root sibling sites on the same host. |
+
+Each `FernSite` entry contains:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `basepath` | `string` | Leading-slash basepath (for example, `"/product-a"`). |
+| `title` | `string` | Display title, respecting `theme.site-switcher.labels` overrides before falling back to the published title or humanized leaf segment. |
+| `href` | `string` | Absolute href to the site root (for example, `"/product-a/"`). |
+| `depth` | `number` | Nesting depth in the basepath tree (`0` for top-level sites). |
+| `parentLabel` | `string` (optional) | Display title of the enclosing site when nested under a published ancestor. |
+| `products` | `SiteSwitcherProduct[]` (optional) | Products of the site when `theme.site-switcher.show-products` is enabled. Each product has `label` (`string`), `href` (`string`, absolute host href or external URL), and optional `subtitle` (`string`). |
