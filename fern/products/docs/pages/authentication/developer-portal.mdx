@@ -5,7 +5,7 @@ description: Add a self-serve developer portal to your Fern docs where readers r
 availability: beta
 ---
 
-The developer portal adds a page to your docs site where each signed-in reader manages their own credentials for your API. Readers register apps, create, rotate, and revoke API keys, register OAuth clients, and view usage, without leaving your docs. Fern issues every credential through the API gateway you connect (Apigee, Azure API Management, or AWS API Gateway), so a new key works against your API right away, and a revoked key is rejected by the gateway.
+The developer portal adds a page to your docs site where each signed-in reader manages their own credentials for your API. Readers register apps, create, rotate, and revoke API keys, register OAuth clients, and view usage, without leaving your docs. Fern issues every credential through the API gateway you connect (Apigee, Azure API Management, AWS API Gateway, or a custom adapter for your own backend), so a new key works against your API right away, and a revoked key is rejected by the gateway.
 
 The portal complements [API key injection](/learn/docs/authentication/features/api-key-injection): key injection pre-fills keys your own login system already issued into the [API Explorer](/learn/docs/api-references/api-explorer), while the developer portal lets readers issue keys themselves.
 
@@ -33,13 +33,13 @@ The portal shows each new key or client secret once, in the response to the crea
 
 - **Fern doesn't store issued secrets.** For each credential, Fern keeps only the gateway's identifier for it (for Apigee keys, a SHA-256 hash), so the portal can list, rotate, and revoke it.
 - **Each reader sees only their own records.** Apps, keys, and clients are scoped to the signed-in reader.
-- **Gateway credentials are write-only.** The service account key, client secret, or access key you save in the Dashboard is never shown again, and it's removed from any error message the gateway returns.
+- **Gateway credentials are write-only.** The service account key, client secret, access key, or adapter secret you save in the Dashboard is never shown again, and it's removed from any error message the gateway returns.
 - **Changes come from your site only.** The portal rejects requests that change data when they come from another origin.
 
 ## Prerequisites
 
 - **Per-reader login.** Readers sign in with [SSO](/learn/docs/authentication/setup/sso), [JWT](/learn/docs/authentication/setup/jwt), or [OAuth](/learn/docs/authentication/setup/oauth). The portal identifies each reader by the token's `sub` claim, or by their email when there is no `sub`. [Password protection](/learn/docs/authentication/setup/password-protection) has no per-reader identity, so password-only sites can't use the portal.
-- **An API gateway** that issues the credentials for your API, plus a gateway account with permission to manage them. Use the **Mock** gateway to try the portal before connecting one.
+- **An API gateway or custom backend** that issues the credentials for your API, plus a gateway account (or shared secret for a custom adapter) with permission to manage them. Use the **Mock** gateway to try the portal before connecting one.
 
 ## Set up the developer portal
 
@@ -81,12 +81,12 @@ layout:
 
 ## Supported gateways
 
-| | Mock | Apigee | Azure API Management | AWS API Gateway |
-|---|---|---|---|---|
-| **API keys** | Test keys | Developer app credentials | Product subscriptions | API keys in a usage plan |
-| **Scopes** | Sample scopes | The API product's scopes | None | None |
-| **OAuth clients** | Yes | Client credentials grant only | No | No |
-| **Usage** | Sample data | No | Yes | Calls and quota (no error counts) |
+| | Mock | Apigee | Azure API Management | AWS API Gateway | Custom adapter |
+|---|---|---|---|---|---|
+| **API keys** | Test keys | Developer app credentials | Product subscriptions | API keys in a usage plan | Your backend |
+| **Scopes** | Sample scopes | The API product's scopes | None | None | When configured |
+| **OAuth clients** | Yes | Client credentials grant only | No | No | When configured |
+| **Usage** | Sample data | No | Yes | Calls and quota (no error counts) | When configured |
 
 <Tabs>
 <Tab title="Mock">
@@ -142,6 +142,124 @@ Each key is an API Gateway API key added to one usage plan, which sets the stage
 | **Secret access key** | The secret for that access key. |
 
 OAuth clients and scopes aren't available, so the **OAuth clients** section and the scope picker are hidden. Usage shows the calls each key made against the usage plan; API Gateway doesn't report errors per key, so the error rate shows as zero.
+</Tab>
+
+<Tab title="Custom adapter">
+
+Connect your own HTTPS backend to manage apps, API keys, OAuth clients, scopes, and usage. Fern verifies each reader's login and authenticates requests to your backend with a shared adapter secret. Login cookies and tokens are never sent to your backend, and Fern doesn't store or cache your backend's records.
+
+| Field | Value |
+|---|---|
+| **Backend origin** | A public HTTPS origin, such as `https://api.example.com`, with no path, query string, or IP address. Outbound calls don't follow redirects and send `Cache-Control: no-store`. |
+| **Custom variables (JSON)** | Optional. For [JWT](/learn/docs/authentication/setup/jwt) login, map variable names to verified JWT claims using JSON Pointers, such as `{"team": "/account/team"}` for `{{custom.team}}`. Escape `/` as `~1` and `~` as `~0`. Don't map claims that contain credentials. |
+| **Adapter secret** | Required on first save. A write-only shared secret stored separately from settings. By default, Fern sends `Authorization: Bearer {{secret}}` unless the endpoint defines its own `Authorization` header. |
+
+### Request templates
+
+Configure **List apps** and **List keys** (both required). All other operations are optional: **Register an app**, **Delete an app**, **Create a key**, **Rotate a key**, **Revoke a key**, **List OAuth clients**, **Register an OAuth client**, **Rotate an OAuth client secret**, **Revoke an OAuth client**, **Get usage**, and **List scopes**.
+
+- Leave mutations blank for a read-only integration. Attempting an unconfigured mutation returns HTTP `501`.
+- Sections for unconfigured optional features (**OAuth clients**, **Usage**, and the scope picker) are hidden automatically.
+- For each configured operation, set an HTTP **Method** (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, or `HEAD` for delete and revoke operations), a **Path** starting with `/`, and optional JSON objects for **Headers (JSON)** (string values), **Query parameters (JSON)** (string values), and **Body (JSON)** (not allowed on `GET` or `HEAD`).
+- Store credentials only in **Adapter secret**, not in request templates.
+
+### Template variables
+
+Use double-brace placeholders in paths, headers, query parameters, and JSON bodies:
+
+- **Viewer identity**: `{{user.id}}`, `{{user.email}}`, `{{user.name}}`, and `{{user.roles}}` (JSON array).
+- **Verified JWT claims** (when present): `{{claims.sub}}`, `{{claims.iss}}`, `{{claims.aud}}`, `{{claims.iat}}`, `{{claims.exp}}`, `{{claims.nbf}}`, and `{{claims.jti}}`.
+- **Custom claim variables**: `{{custom.<name>}}` for each entry in **Custom variables (JSON)** (JWT login only).
+- **Operation inputs**: `{{input.id}}` for delete, rotate, and revoke routes; `{{input.days}}` for usage (`7`, `30`, or `90`); and create form fields:
+  - Register an app: `{{input.name}}`, `{{input.type}}`, `{{input.environment}}`, `{{input.description}}`
+  - Create a key: `{{input.app_id}}`, `{{input.name}}`, `{{input.scopes}}`
+  - Register an OAuth client: `{{input.app_id}}`, `{{input.name}}`, `{{input.grant_type}}`, `{{input.redirect_uris}}`, `{{input.scopes}}`
+- **Adapter secret**: `{{secret}}` is allowed only in headers, not in paths, query parameters, or bodies.
+
+In a JSON body, a string containing only a placeholder preserves its JSON type. For example, `{"scopes": "{{input.scopes}}"}` sends a JSON array rather than a string. Referencing a variable that isn't available fails the operation with HTTP `422` without calling your backend.
+
+### Expected response shapes
+
+The custom adapter doesn't map response fields. Your backend must return the portal's JSON shapes:
+
+| Operation | Successful response |
+|---|---|
+| List apps, keys, OAuth clients, or scopes | `{ "apps": [...] }`, `{ "keys": [...] }`, `{ "clients": [...] }`, or `{ "scopes": [...] }` |
+| Register an app | `{ "app": { ... } }` |
+| Create or rotate a key | `{ "key": { ... }, "secret": "..." }` |
+| Register or rotate an OAuth client | `{ "client": { ... }, "secret": "..." }` (`secret` can be `null` for public clients) |
+| Delete or revoke | Any `2xx` status; no response body required |
+| Get usage | The `Usage` object directly |
+
+Record IDs must start with `app_`, `key_`, or `client_` followed by alphanumeric characters (`[A-Za-z0-9]+`). Return API key and OAuth client secrets only from create and rotate endpoints, never from list endpoints.
+
+<Accordion title="Response object schemas">
+
+```ts
+interface App {
+  id: string; // app_<alphanumeric>
+  name: string;
+  type: "web" | "spa" | "service" | "native";
+  environment: "sandbox" | "production";
+  description: string;
+  created_at: string;
+  created_by: string;
+}
+
+interface KeyMetadata {
+  id: string; // key_<alphanumeric>
+  app_id: string; // app_<alphanumeric>
+  name: string;
+  prefix: string;
+  last4: string;
+  scopes: string[];
+  status: "active" | "revoked";
+  created_at: string;
+  created_by: string;
+  rotated_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+}
+
+interface OAuthClient {
+  id: string; // client_<alphanumeric>
+  app_id: string; // app_<alphanumeric>
+  name: string;
+  client_id: string;
+  grant_type: "authorization_code" | "client_credentials";
+  redirect_uris: string[];
+  scopes: string[];
+  secret_last4: string | null; // null for public clients
+  status: "active" | "revoked";
+  created_at: string;
+  created_by: string;
+  rotated_at: string | null;
+  revoked_at: string | null;
+}
+
+interface Usage {
+  range_days: 7 | 30 | 90;
+  totals: { calls: number; errors: number };
+  quota: {
+    plan: string;
+    monthly_calls: number;
+    used_this_month: number;
+    rate_limit_per_minute: number;
+  } | null;
+  daily: { date: string; calls: number; errors: number }[];
+  by_app: { app_id: string; calls: number; errors: number }[];
+  by_key: { key_id: string; calls: number; errors: number }[];
+}
+```
+
+</Accordion>
+
+### Security requirements
+
+- Validate the adapter secret on every request before trusting any templated viewer identity headers or fields.
+- Enforce authorization and scope every read and write to the authenticated viewer or tenant.
+- Don't cache sensitive responses, and redact secrets from backend logs.
+- Fern surfaces HTTP error statuses from your backend without forwarding backend error bodies to the browser.
 </Tab>
 </Tabs>
 
