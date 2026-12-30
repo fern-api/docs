@@ -131,16 +131,26 @@ If you use GitHub Workflows to trigger docs generation, the environment variable
 
 ## Require visitor consent
 
-Set `settings.require-analytics-consent` in `docs.yml` to keep PostHog analytics off until a visitor consents through a consent manager such as Ketch or OneTrust. The setting covers Fern's built-in PostHog analytics and your own [PostHog integration](/learn/docs/integrations/analytics/posthog); other analytics providers aren't gated by it. Unlike `settings.disable-analytics`, which turns analytics off for every visitor, this setting keeps analytics on for visitors who consent. Requires Fern CLI version `5.169.0` or later.
+Set `settings.require-analytics-consent` in `docs.yml` to hold analytics and support scripts until a visitor consents through your consent manager. The setting gates Fern's built-in PostHog analytics and your configured [PostHog](/learn/docs/integrations/analytics/posthog), [Google Analytics 4 and Google Tag Manager](/learn/docs/integrations/analytics/google), [Segment](/learn/docs/integrations/analytics/segment), [FullStory](/learn/docs/integrations/analytics/fullstory), and [Intercom](/learn/docs/integrations/support/intercom) integrations. Unlike `settings.disable-analytics`, which turns analytics off for every visitor, this setting keeps analytics on for visitors who consent. Requires Fern CLI version `5.169.0` or later.
 
 ```yaml docs.yml
 settings:
   require-analytics-consent: true
 ```
 
-Until the visitor consents, PostHog doesn't load: no cookies or browser storage, no feature flag requests, no session recording, and no events. Events triggered before consent are dropped, not queued.
+Until the visitor consents, none of these providers or their DNS prefetches load: no cookies or browser storage, no feature flag requests, no session recording, and no events. Events triggered before consent are dropped, not queued.
 
-Your page reports consent by setting `window.fernAnalyticsConsent` and dispatching a `fern-analytics-consent` event on `window`, typically from your consent manager's callback in a [custom JavaScript](/learn/docs/customization/custom-css-js#custom-javascript) file loaded with `strategy: beforeInteractive`. This example uses Ketch:
+### Built-in consent manager bridges
+
+When `settings.require-analytics-consent` is enabled, Fern automatically reads analytics consent from three consent management platforms without extra JavaScript:
+
+- **OneTrust:** Grants consent when `window.OnetrustActiveGroups` includes performance and analytics group `C0002`, and listens for `OneTrustGroupsUpdated`.
+- **Osano:** Grants consent when `window.Osano.cm.getConsent().ANALYTICS === "ACCEPT"`, and listens for `osano-cm-consent-changed`.
+- **Transcend:** Grants consent when `window.transcend.getConsent().purposes.Analytics === true`, and listens for `transcend-consent-updated` and `window.airgap`'s `consent-change` event.
+
+### Custom consent managers
+
+For other consent managers (such as Ketch), report consent by setting `window.fernAnalyticsConsent` and dispatching a `fern-analytics-consent` event on `window` from your consent manager's callback in a [custom JavaScript](/learn/docs/customization/custom-css-js#custom-javascript) file loaded with `strategy: beforeInteractive`. Setting `window.fernAnalyticsConsent` explicitly takes precedence over the built-in bridges.
 
 ```js custom.js
 window.fernAnalyticsConsent = false;
@@ -156,10 +166,12 @@ js:
     strategy: beforeInteractive
 ```
 
-- **Grant:** Setting `window.fernAnalyticsConsent` to `true` and dispatching the event starts PostHog and records a page view for the current page.
-- **Revoke:** Setting it to any other value and dispatching the event turns PostHog off for the rest of the page and removes PostHog's `ph_*` and `__ph_*` cookies and storage keys. A later grant on the same page is ignored, and consent is read again on the next full page load. If the visitor revokes before PostHog has started, the next grant starts it as usual.
+### Grant and revoke behavior
 
-Sites without `require-analytics-consent` ignore `window.fernAnalyticsConsent` and the `fern-analytics-consent` event.
+- **Grant:** When consent is granted (on initial load or later on the page), Fern loads and starts the configured analytics scripts, bootstraps GA4 and GTM client-side if they weren't injected in `<head>`, and records a page view for PostHog.
+- **Revoke:** When consent is revoked, Fern turns PostHog off for the rest of the page and removes its `ph_*` and `__ph_*` cookies and storage keys, updates `gtag` consent to `denied`, shuts down FullStory and Intercom, resets Segment, and removes the GA4 and GTM init scripts. For PostHog, a later grant on the same page is ignored and consent is read again on the next full page load (unless the visitor revoked before PostHog started).
+
+Sites without `require-analytics-consent` ignore `window.fernAnalyticsConsent`, the `fern-analytics-consent` event, and consent manager signals.
 
 ## Connect other integrations via custom JavaScript
 
