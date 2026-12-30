@@ -4,10 +4,10 @@ subtitle: Build SDKs and publish docs over HTTP, without installing the Fern CLI
 description: Use the Fern API to build SDKs, publish docs, and read Ask AI analytics from CI jobs and coding agents.
 ---
 
-{/* Draft. Source of truth: the live beta spec at https://api-dev2.buildwithfern.com/v1/openapi.yaml (version 1.0.0-draft), copied to fern/apis/fern-api/openapi.yaml. */}
+{/* Draft. Source of truth: the production spec at https://api.buildwithfern.com/v1/openapi.yaml (version 1.0.0-draft), copied to fern/apis/fern-api/openapi.yaml. */}
 
-<Warning title="Beta">
-The Fern API is in beta at `https://api-dev2.buildwithfern.com`. The contract (`1.0.0-draft`) may change before general availability. Production isn't live yet.
+<Warning title="Draft">
+The Fern API is at `https://api.buildwithfern.com`. The contract (`1.0.0-draft`) may change before general availability.
 </Warning>
 
 The Fern API is an HTTP API for the same work as the Fern CLI and dashboard: building SDKs, publishing docs sites and previews, and reading Ask AI analytics. A CI job or coding agent can call it directly with a token, so it doesn't need the `fern` CLI installed. The server compiles your `fern/` folder and runs the generators.
@@ -30,12 +30,12 @@ You need:
 <Steps>
 <Step title="Find your organization">
 
-Call `GET /v1/authentication/me` (`getMe`) to get your organization ID. If you use a user token, send it as the `X-Fern-Organization-Id` header on every later call. An organization key or a guest token can leave the header out.
+Call `GET /v1/auth/me` (`getMe`) to get your organization ID. If your token has more than one organization, send the ID as the `X-Fern-Organization-Id` header on every later call. A token with one organization (an organization key, a guest token, or a user in one organization) can leave the header out.
 
 </Step>
 <Step title="Write your SDK config">
 
-Write your SDK config as JSON (SDK Config v1). Its schema is at `https://api-dev2.buildwithfern.com/v1/schemas/sdk-config-v1.json`. It needs `schemaVersion`, `sdkName`, `output.delivery`, and a `language` for each target:
+Write your SDK config as JSON (SDK Config v1). Its schema is at `https://api.buildwithfern.com/v1/schemas/sdk-config-v1.json`. It needs `schemaVersion`, `sdkName`, `output.delivery`, and a `language` for each target:
 
 ```json sdk-config.json
 {
@@ -54,7 +54,7 @@ Write your SDK config as JSON (SDK Config v1). Its schema is at `https://api-dev
 Send your specs and SDK config to `POST /v1/apis/{publicApiName}/sdks` (`createApiSdkBuild`) as multipart form data, with an `Idempotency-Key`:
 
 ```bash
-curl -X POST https://api-dev2.buildwithfern.com/v1/apis/plant-store/sdks \
+curl -X POST https://api.buildwithfern.com/v1/apis/plant-store/sdks \
   -H "Authorization: Bearer $FERN_TOKEN" \
   -H "Idempotency-Key: $(uuidgen)" \
   -F specs=@openapi.yaml \
@@ -89,7 +89,7 @@ With an organization API key (`FERN_TOKEN`), a target can publish directly or de
 
 ## Publish docs
 
-Docs files go straight to storage, not through the API. A docs build takes three calls:
+A docs build takes three calls:
 
 <Steps>
 <Step title="Declare the build">
@@ -110,7 +110,9 @@ The `201` response is a `pending` build with an `uploads` list. The list only in
 </Step>
 <Step title="Upload the files">
 
-For each upload, `PUT` the file's raw bytes to its `url` before `expiresAt`. Don't send an `Authorization` header or any other headers.
+For each upload, `PUT` the file's raw bytes to its `url` (`uploadApiDocsBuildFile`). Send the same `Authorization` and `X-Fern-Organization-Id` headers as for the create call, and a `Content-Length` equal to the file's `sizeBytes`. Chunked uploads are refused.
+
+If every file is already stored, the create call commits the build itself and answers `202` with nothing to upload or commit. Skip to polling `listApiDocs`.
 
 </Step>
 <Step title="Commit the build">
@@ -124,7 +126,7 @@ A build that isn't committed within 24 hours fails with `buildExpired`.
 </Step>
 </Steps>
 
-To start a new project, `POST /v1/apis/{publicApiName}/starter-archive` (`generateStarterArchive`) returns a starter `fern/` folder, as a `.tar.gz`, built from your specs.
+To start a new project, `POST /v1/apis/{publicApiName}/starter-template` (`generateStarterTemplate`) returns a starter `fern/` folder, as a `.tar.gz`, built from your specs.
 
 ## Conventions
 
@@ -141,12 +143,13 @@ These conventions apply to every operation:
 
 | Area | Operations |
 | --- | --- |
-| Authentication | `getMe`, `createDeviceAuthorization`, `exchangeDeviceCode`, `createGuestSession`, `getGuestSession`, `claimGuestSession` |
-| APIs | `listApis`, `getApi`, `generateStarterArchive` |
+| Auth | `getMe`, `createDeviceAuthorization`, `exchangeDeviceCode`, `createGuestSession`, `getGuestSession`, `claimGuestSession` |
+| APIs | `listApis`, `getApi`, `generateStarterTemplate` |
 | SDKs | `createApiSdkBuild`, `listApiSdks`, `listLatestApiSdks`, `listSdkGenerators`, `getSdkGenerator` |
-| Docs | `createApiDocsBuild`, `commitApiDocsBuild`, `listApiDocs`, `listLatestApiDocs`, `deleteApiDocsPreview` |
-| Ask AI | `getAskAiSettings`, `updateAskAiSettings`, `createAskAiReindex`, `getAskAiReindexStatus`, `listAskAiReindexLogs`, `createAskAiAnswer`, `listAskAiQueries`, `getLatestAskAiInsights`, `getAskAiResolutionRate`, `getAskAiQuestionVolume`, `getAskAiQueryRetentionPolicy`, `listConversationFeedback` |
+| Docs | `createApiDocsBuild`, `uploadApiDocsBuildFile`, `commitApiDocsBuild`, `listApiDocs`, `listLatestApiDocs`, `deleteApiDocsPreview` |
+| Ask AI | `getAskAi`, `getAskAiSettings`, `updateAskAiSettings`, `createAskAiReindex`, `getAskAiReindexStatus`, `listAskAiReindexLogs`, `createAskAiAnswer`, `listConversationFeedback` |
+| Analytics | `listAskAiQueries`, `getLatestAskAiInsights`, `getAskAiResolutionRate`, `getAskAiQuestionVolume` |
 | Usage and limits | `getLimits`, `getUsageReport` |
 | Logs | `listApiLogs` |
 
-See the [API Reference](/learn/cli-api-reference/fern-api/reference) for every operation's parameters, request bodies, responses, and errors. Agents can start from `https://api-dev2.buildwithfern.com/llms.txt`.
+See the [API Reference](/learn/cli-api-reference/fern-api/reference) for every operation's parameters, request bodies, responses, and errors. Agents can start from `https://api.buildwithfern.com/llms.txt`.
