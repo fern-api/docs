@@ -1,0 +1,24 @@
+## 6.33.0
+**`(break):`** Header parameters named after the client's authentication scheme (such as `Authorization`) are no longer exposed as method arguments or request fields, unless the operation disables authentication with `security: []`. Callers that passed these parameters must remove them and configure credentials on the client instead.
+
+**`(break):`** A namespace's types are now defined in `<namespace>/types/`, as in legacy Fern. Module paths such as `<sdk>.types.<module>` for them no longer exist, and a class name that several namespaces define (e.g. `Message`) is no longer exported from `<sdk>.types` or the package root; import it from `<sdk>.<namespace>.types`
+
+**`(break):`** `source.apiImportSettings.errorResponses` now applies, as `error-responses` does in legacy Fern. Every 4xx and 5xx response an operation declares uses the configured body type, which replaces the spec's own error types on those responses, and the `ensure` status codes are added to the listed methods. The body type is exported from the package root; a spec's own schema with the same name is replaced by it, so it is no longer exported per namespace (SDK-3810)
+
+**`(break):`** POST and PATCH are no longer retried on 5xx by default; list them in `client.retry.methods` to restore it. `client.retry.methods` is now used as written. An unlisted POST or PATCH is still retried on 408, 429, a connection that was never opened, or when it carries the idempotency key header its operation declares. Once a server has answered it with a redirect it counts as sent, so only the idempotency key still allows a retry. Any other unlisted method is not retried. The SDK's own OAuth token and token refresh requests are retried like a safe request, whatever `methods` lists; `enabled`, `maxAttempts`, and retry delays still apply, and a call's own retry settings win over the client's, for the call and for the token request it makes. Token refresh requests were never retried before, and failures now raise `ApiError` instead of `TypeError`
+
+**`(break):`** A successful response that cannot be read now raises, as legacy Fern does: `ApiError` for an empty or non-JSON body, and `core.parse_error.ParsingError` for a body that does not match the declared type. `ParsingError` is not a subclass of `ApiError`. Before, these returned `None`, an empty list or the raw body, or raised pydantic's `ValidationError`. With response validation off, only empty and non-JSON bodies raise. Operations that return nothing, and empty bodies on optional responses, are unchanged.
+
+**`(feat):`** Client options now accept `_token_getter_override` and `max_retries` for credential and retry customization
+
+**`(feat):`** Token passed in code now works on operations with Bearer, Basic, header API key, and OAuth authentication
+
+**`(feat):`** Namespace clients are now imported only when first accessed, reducing initial SDK load time
+
+**`(fix):`** A call's own retry settings now work when sdk-config turns retries off; the client's retry settings have no effect there. With retries off, a dropped stream is reconnected only when retries are off for the client and that call itself sets a reconnection option. Waits named by `Retry-After-Ms`, `Retry-After` and `X-RateLimit-Reset` are now honoured on ordinary requests. Token fetch and refresh requests now use the client timeout.
+
+**`(fix):`** Credential precedence now matches legacy Fern: token passed in code beats environment variables; async token beats sync token; API key beats OAuth beats Basic
+
+**`(fix):`** Credential values that are functions are now called at request time instead of sent as text
+
+**`(fix):`** Types with the same name in different API namespaces no longer shadow each other, so client methods return their own namespace's model
