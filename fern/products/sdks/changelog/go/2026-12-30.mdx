@@ -1,0 +1,14 @@
+## 2.28.0
+**`(break):`** POST and PATCH are no longer retried on 5xx by default; list them in `client.retry.methods` to restore it. `client.retry.methods` is now honoured as written. An unlisted POST or PATCH is still retried on 408, 429, a connection that was never opened, or when it carries the idempotency key header its operation declares, but not on 408 or 429 once the server has answered with a redirect. Any other unlisted method is not retried. The SDK's own OAuth and inferred-auth token requests are still retried like a safe request, whatever `methods` lists.
+
+**`(fix):`** Turning retries off now means one attempt: `WithoutRetries()` set on the client is honoured, and a token request the SDK sends for a call uses the retry settings of the client and of that call. A call's own setting wins over the client's, so `WithMaxAttempts(3)` on a call gives it three attempts on a client built with `WithoutRetries()`.
+
+**`(fix):`** With retries off, a dropped resumable stream is no longer reconnected unless the call sets `WithMaxStreamReconnectAttempts` or its own attempts.
+
+**`(fix):`** With retries off on the client, `WithMaxStreamReconnectAttempts` on a call reconnects a dropped stream. The same setting on the client, or on a call that also turns retries off, does not.
+
+**`(fix):`** When sdk-config turns retries off, a retry setting on the client has no effect; only a setting on a call turns retries on.
+
+**`(fix):`** A request body that can be read only once is no longer sent again after a retryable status or connection error.
+
+**`(fix):`** `Retry-After-Ms` is read, and `Retry-After` may be zero or fractional. `X-RateLimit-Reset` waits no longer get jitter.

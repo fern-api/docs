@@ -1,0 +1,32 @@
+## 5.26.0
+**`(break):`** Header parameters named after the client's authentication scheme (such as `Authorization`) are no longer exposed as method arguments or request fields, unless the operation disables authentication with `security: []`. Callers that passed these parameters must remove them and configure credentials on the client instead.
+
+**`(break):`** POST and PATCH are no longer retried on 5xx by default; list them in client.retry.methods to restore it. They are still retried on 408 and 429, when the connection was never opened, and when the request carries the operation's idempotency key header. Once a server has answered one with a redirect it counts as sent, so only the idempotency key still allows a retry. `client.retry.methods` is now used as written. The SDK's own token requests (client credentials, refresh token and inferred auth) are always retried in full, whatever the list says; inferred-auth requests were not retried at all before. DPoP token requests are unchanged. A call's own `maxRetries` wins over the client's, for the call and for the token requests it makes.
+
+**`(break):`** In SDKs with both Basic and client-credentials OAuth, `Client.builder().credentials(a, b)` now takes an OAuth client ID and secret, as in legacy Fern, instead of a Basic username and password. Existing code still compiles, so Basic callers must switch to `new <Client>Builder().credentials(username, password)`.
+
+**`(break):`** `source.apiImportSettings.errorResponses` now applies, as `error-responses` does in legacy Fern. Every 4xx and 5xx response an operation declares uses the configured body type, which replaces the spec's own error types on those responses, and the `ensure` status codes are added to the listed methods. `body()` of those typed exceptions returns the configured type, and a spec's own schema with the same name is replaced by it (SDK-3810)
+
+**`(break):`** Integers in the `body()` map of an error with no typed body are now `Integer` (`Long` only when they do not fit), as in legacy Fern, instead of `Long`. Code that casts them, such as `(Long) body.get("code")`, must cast to `Number` (SDK-3810)
+
+**`(break):`** A successful response with an empty, non-JSON or mismatched body now throws the SDK's base exception (`<Name>Exception`), as legacy Fern does, instead of returning `null`. This includes a 204 from an operation that also declares a response body. Operations that return nothing are unchanged.
+
+**`(fix):`** An error response whose body cannot be read as the error type its status declares (HTML, an empty body, or JSON of another shape) now throws the API exception with the body text or parsed JSON, as legacy Fern does, instead of the status-named exception with a `null` body. A status-named `catch` no longer matches these responses; the API exception is their parent class. An empty body on the API exception is now `""` instead of `null` (SDK-3810)
+
+**`(fix):`** Generated tests no longer fail to compile when a model is named like another model's test class (`Foo` and `FooTest`); the test of `Foo` is then `FooModelTest` (SDK-3810)
+
+**`(fix):`** A call's `maxRetries` now works when sdk-config turns retries off (the client's retry settings have no effect there) and keeps the client's delays and retry status codes. `maxRetries(0)` is one attempt even with `retryDelays`. With retries off, a dropped stream is reconnected only when retries are off for the client and that call itself sets a reconnection option. A one-time request body is never sent twice. The inferred-auth token request uses the client timeout.
+
+**`(fix):`** `client.retry` settings are now used as written. `maxAttempts` includes the first request, the delays default to 150 ms and 5 s with 50 ms of jitter, and `maxRetries` defaults to `maxAttempts - 1`. A request that gets no response, including a timeout, is retried for the methods in `client.retry.methods` (by default GET, HEAD, OPTIONS, PUT and DELETE). The SDK's own `OkHttpClient` no longer resends requests itself (`retryOnConnectionFailure(false)`), and its call timeout is one second longer than its socket timeouts.
+
+**`(fix):`** Legacy credential entry points `Client.withToken()`, `Client.withCredentials()`, and `Builder.builder()` are now available.
+
+**`(fix):`** A client with no credentials configured sends no authentication; the token endpoint is not called.
+
+**`(fix):`** OAuth credentials passed in code now override the client's default Basic authentication on OAuth-protected operations.
+
+**`(fix):`** OAuth grant parameters like `code` and `redirectUri` are now available on the credentials builder for use in authorization code flows.
+
+**`(fix):`** Credentials set on a built client with `setAccessToken()`, `setApiKey()` or `setBasicAuthCredentials()` now follow the same order of precedence as credentials passed to the builder, and replace credentials read from environment variables.
+
+**`(fix):`** The exception for a status with no typed body now keeps the response body (parsed JSON, or the text) instead of `null` (SDK-3810)

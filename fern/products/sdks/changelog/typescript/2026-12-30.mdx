@@ -1,0 +1,32 @@
+## 4.30.0
+**`(break):`** Header parameters named after the client's authentication scheme (such as `Authorization`) are no longer exposed as method arguments or request fields, unless the operation disables authentication with `security: []`. Callers that passed these parameters must remove them and configure credentials on the client instead.
+
+**`(break):`** POST and PATCH are no longer retried on 5xx by default; list them in `client.retry.methods` to restore it. `client.retry.methods` is now used as written. An unlisted POST or PATCH is still retried on 408 or 429 when no redirect came before it, or when it carries the idempotency key header its operation declares. It is not retried on a connection error. `client.fetch()` and `core.fetcher` follow the same rule. Any other unlisted method is not retried. The SDK's own OAuth token requests are still retried like a safe request, whatever `methods` lists.
+
+**`(break):`** `source.apiImportSettings.errorResponses` now applies, as `error-responses` does in legacy Fern. Every 4xx and 5xx response an operation declares uses the configured body type, which replaces the spec's own error types on those responses, and the `ensure` status codes are added to the listed methods. `error.body` on those error classes is typed as the configured type instead of `unknown` or the spec's type, and a spec's own schema with the same name is replaced by it (SDK-3810)
+
+**`(fix):`** With retries off, a dropped resumable stream is no longer reconnected unless the request sets its own stream reconnection options or retries. The first connection of such a stream now follows the retry rules of any request, and a POST or PATCH without an event id is not sent again.
+
+**`(fix):`** With retries off on the client, `stream.reconnectionEnabled` or `stream.maxReconnectionAttempts` on a call reconnects a dropped stream. The same setting on the client, or on a call that also turns retries off, does not.
+
+**`(fix):`** When sdk-config turns retries off, a retry setting on the client has no effect; only a setting on a call turns retries on.
+
+**`(fix):`** `client.fetch()` now uses the client's `retry` settings and respects `Retry-After-Ms`, `Retry-After`, and `X-RateLimit-Reset` headers.
+
+**`(fix):`** `core.makePassthroughRequest` now follows the same POST and PATCH rule as the SDK's methods.
+
+**`(fix):`** A request body that can be read only once is not retried after any HTTP status or connection error.
+
+**`(fix):`** Turning retries off now also holds for the OAuth token request made by `client.fetch()`, and `maxRetries` on a request wins over a `retry.attempts` set on the client.
+
+**`(fix):`** With the axios client, errors and `withRawResponse()` now carry the raw response, so `Retry-After` is honoured.
+
+**`(fix):`** A path parameter that is missing, empty, `.` or `..` is now rejected before any request is sent. Such a value could send the request to a different endpoint. Callers that passed one now get an error.
+
+**`(fix):`** Retry and timeout settings from the config now apply as written. Retry delays default to 150 ms up to 5 s instead of 1 s up to 60 s, `enabled: false` makes one attempt, `jitterMs` never pushes a wait past `maxDelayMs`, `client.fetch()` and the axios client use the configured values, and `abortSignal` ends a retry wait.
+
+**`(fix):`** A request that gets no response (timeout or network failure) is retried for the methods in `client.retry.methods`. `client.fetch()` no longer retries a POST or PATCH that timed out.
+
+**`(fix):`** File uploads and streamed request bodies are now safely handled on retry.
+
+**`(fix):`** Credential handling now accepts all legacy ways of passing authentication, including inline `{ token }` for OAuth, credential objects in the `auth` field, and respects the correct precedence: code beats environment variables, `auth: false` disables all authentication headers, and OAuth environment variables are now properly read.
