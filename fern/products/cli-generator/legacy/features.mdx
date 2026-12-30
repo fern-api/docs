@@ -58,6 +58,15 @@ An `Idempotency-Key` header is generated automatically for POST, PUT, and PATCH 
 contoso plants create --json '{"name": "Monstera"}' --no-retry
 ```
 
+To cap how long an OpenAPI-backed CLI waits on a `Retry-After` header, set `max_retry_after_ms` (or `max-retry-after-ms`) to a non-negative integer in milliseconds under [`x-fern-retries`](/learn/api-definitions/openapi/extensions/retry-behavior) at the spec root or on an individual operation:
+
+```yaml title="openapi.yml"
+x-fern-retries:
+  max_retry_after_ms: 30000
+```
+
+When a retryable response returns a valid `Retry-After` delay greater than `max_retry_after_ms`, the CLI skips the retry and returns the original error response immediately without waiting. Delays at or below the limit are honored. Operation-level settings override the spec root; if the root sets `disabled: true` alongside `max_retry_after_ms`, an operation that re-enables retries still inherits `max_retry_after_ms`. When unset, there is no upper bound on `Retry-After` delays. Passing `--retries` changes only the attempt count, not this delay limit.
+
 ## Pagination
 
 For endpoints annotated with [`x-fern-pagination`](/learn/api-definitions/openapi/extensions/pagination), the CLI auto-paginates when the `--page-all` flag is set.
