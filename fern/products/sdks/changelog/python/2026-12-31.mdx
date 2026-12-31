@@ -1,0 +1,22 @@
+## 6.34.0
+**`(feat):`** `client.idempotencyKeyGeneration` is supported: when enabled, each POST and PUT request (or the configured methods) carries a new UUID in the `Idempotency-Key` header (or the configured name), whatever its body and whether or not the operation declares the header. A value you set wins, retries of a call send the same key, and a generated key makes a write retryable only where the operation declares the header or is marked `x-fern-idempotent`.
+
+**`(feat):`** String fields with `format: date`, `date-time` or `date-time-rfc-2822` are now typed as `datetime.date`, `datetime.datetime` or `Rfc2822DateTime` (SDK-4002). Response dates parse into values with a timezone: ISO 8601 for all three, and RFC 2822 (`Fri, 22 Aug 2022 18:03:22 GMT`) for `date-time-rfc-2822`; a value that does not parse raises `ParsingError`. A `date` or `datetime` passed as a parameter or request body field is sent as `YYYY-MM-DD` or ISO 8601 (UTC as `Z`; a naive datetime is read as local time), and a plain string is still accepted. `typeDatesAsStrings: true` keeps `date` as `str`. Code that read these fields as strings needs `.isoformat()`.
+
+**`(feat):`** A field or parameter named `dt` is now generated as `dt_` (the wire name is unchanged) so it cannot shadow the `datetime` import (SDK-4002). Code that used `.dt` or `dt=` needs `dt_`.
+
+**`(feat):`** The generator now reads the `xml` settings in OpenAPI specs, in preparation for XML builder support; generated SDKs do not change yet.
+
+**`(fix):`** Naive datetimes now serialize with their local UTC offset detected automatically, ensuring round-trip tests and request bodies preserve timezone information correctly (SDK-4002).
+
+**`(fix):`** WebSocket channels now generate correctly (SDK-4002).
+
+**`(fix):`** A dictionary passed to a parameter that accepts either a dictionary or a model is no longer resolved to an unrelated model that allows extra fields and defaults some of its own. Before, a plain dictionary next to a marker model that defaults a flag was sent with that flag added to it.
+
+**`(fix):`** Access token refresh: a client with only a refresh token now shares the new token with every resource, calls rejected at the same time share one refresh, each client keeps its own tokens, and a call that carries its own token is not refreshed. A failed or timed-out refresh raises the SDK's API errors, and a 401 from the refresh endpoint is returned as it is. The README documents it (SDK-3976).
+
+**`(fix):`** `errorResponses` with a schema file the generator cannot read (a hosted build) is no longer dropped: the error body the Fern CLI wrote into the specs stays one shared type named by `name`, instead of a copy per namespace.
+
+**`(fix):`** A timeout while reading a response body now raises `ApiTimeoutError`, as a timeout before the headers does. Before, it raised `ApiConnectionError`. Retries are unchanged.
+
+**`(fix):`** Generated idempotency keys now count toward retry safety only where the operation declares the header, the API names it as an idempotency header, or the API names none; this prevents spurious retries when the server ignores a generated key under a different header than the API's.

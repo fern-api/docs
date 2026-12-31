@@ -1,0 +1,16 @@
+## 2.25.0
+**`(feat):`** The generator now reads the `xml` settings in OpenAPI specs, in preparation for XML builder support; generated SDKs do not change yet.
+
+**`(feat):`** SDKs generated with `client.idempotencyKeyGeneration` enabled change. Until now only JSON and multipart requests to operations that do not declare the header got a key. Now every operation whose method is listed gets one: with no body, a form or raw body, a declared header the caller leaves out, a paginated page, and operations on the root client.
+
+**`(feat):`** With that setting, a key passed in `additional_headers` is now sent; before, the generated key replaced it.
+
+**`(feat):`** With that setting, the SDK's token requests no longer carry a key; a JSON token request did before.
+
+**`(feat):`** With that setting, some writes are now retried after a 5xx or a lost connection: those marked `x-fern-idempotent` where the API names a different idempotency header, and those that declare the configured header.
+
+**`(fix):`** Access token refresh now works: a 401 or 403 gets a new token with the refresh token, shared by every resource, and sends the call again once. `token:` is now optional, so a client can start with only a refresh token. The refresh request is retried and timed like other token requests and does not send the old token; if it fails, the call raises the API error. The README documents it.
+
+**`(fix):`** A paginated operation now sends its request body on every page, the first included; this includes form and multipart bodies. Before, the body fields passed to a paginated method were dropped.
+
+**`(fix):`** Generated idempotency keys now count toward retry safety only where the operation declares the header, the API names it as an idempotency header, or the API names none; this prevents spurious retries when the server ignores a generated key under a different header than the API's.
