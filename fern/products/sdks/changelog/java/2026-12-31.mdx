@@ -1,0 +1,12 @@
+## 5.27.0
+**`(feat):`** `client.idempotencyKeyGeneration` is supported: when enabled, each POST and PUT request (or the configured methods) carries a new UUID in the `Idempotency-Key` header (or the configured name), whatever its body and whether or not the operation declares the header. A value you set wins, retries of a call send the same key, and a generated key makes a write retryable only where the operation declares the header or is marked `x-fern-idempotent`.
+
+**`(feat):`** The generator now reads the `xml` settings in OpenAPI specs, in preparation for XML builder support; generated SDKs do not change yet.
+
+**`(fix):`** Access token refresh: a call that carries its own token is no longer refreshed, a failed refresh raises `AuthenticationException` as a subclass of the SDK's API exception, a failure from the refresh endpoint is not refreshed again, and calls rejected at the same time share one refresh. The README documents it (SDK-3976).
+
+**`(fix):`** `errorResponses` with a schema file the generator cannot read (a hosted build) is no longer dropped: the error body the Fern CLI wrote into the specs stays one shared type named by `name`, instead of a copy per namespace.
+
+**`(fix):`** A reply whose body stalls or breaks off now fails with the SDK's network error instead of a deserialization error, and is retried like any other network error. Streams and downloads are read as before.
+
+**`(fix):`** Generated idempotency keys now count toward retry safety only where the operation declares the header, the API names it as an idempotency header, or the API names none; this prevents spurious retries when the server ignores a generated key under a different header than the API's.

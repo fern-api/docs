@@ -1,0 +1,22 @@
+## 2.29.0
+**`(feat):`** `client.idempotencyKeyGeneration` is honoured: every operation whose method is listed (POST and PUT by default) sends a new UUID v4 under the configured header (`Idempotency-Key` by default), whatever its body. A key you pass wins. With key generation on, a header you set under a non-canonical key (`http.Header{"idempotency-key": ...}`) is now sent; before, it was dropped. One call sends one key on every attempt and stream reconnect. Token requests carry none. A generated key makes a write retryable only where the operation declares the header or has `x-fern-idempotent`.
+
+**`(feat):`** The generator now reads the `xml` settings in OpenAPI specs, in preparation for XML builder support; generated SDKs do not change yet.
+
+**`(fix):`** Access token refresh now works. The new client option `option.WithRefreshToken` (also `client.WithRefreshToken`) takes the refresh token; a 401 or 403 gets a new token, shared by every service, and sends the call again once. The refresh request is retried like other token requests and does not send the old token; if it fails, the call returns that error. A token passed for a single call is not refreshed. The README documents it.
+
+**`(fix):`** Idempotency keys are now generated correctly over empty declared headers, and renamed token methods are properly excluded from key generation.
+
+**`(fix):`** Idempotency key generation no longer fails when an authentication flow has no token endpoint.
+
+**`(fix):`** A paginated operation is now sent with its own HTTP method and request body on every page. Before, every page of a paginated POST was sent as a GET with no body. Because the page is now a POST, it is retried like any other POST: not on a 5xx unless the method is listed in `client.retry.methods` or the request carries the operation's idempotency key.
+
+**`(fix):`** Paginated operations now send the header parameters they declare, and a multipart body on every page. A paginated operation with `x-fern-idempotent` or a multipart body now generates code that compiles.
+
+**`(fix):`** A header set on a call under a non-canonical name (`http.Header{"x-my-header": ...}`) is now sent. Before, it was dropped unless idempotency key generation was on.
+
+**`(fix):`** `WithoutStreamReconnection` and `WithMaxStreamReconnectAttempts` set on the client now apply to its streams. A call's own attempt count wins over the client's. With retries off on the client, its attempt count still does not reconnect.
+
+**`(fix):`** A stream reconnect now asks for the access token again, so it no longer sends one that has expired.
+
+**`(fix):`** Generated idempotency keys now count toward retry safety only where the operation declares the header, the API names it as an idempotency header, or the API names none; this prevents spurious retries when the server ignores a generated key under a different header than the API's.

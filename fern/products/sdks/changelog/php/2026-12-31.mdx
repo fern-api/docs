@@ -1,0 +1,10 @@
+## 3.27.0
+**`(feat):`** `client.idempotencyKeyGeneration` is supported: when enabled, each POST and PUT request (or the configured methods) carries a new UUID in the `Idempotency-Key` header (or the configured name), whatever its body and whether or not the operation declares the header. A value you set wins, retries of a call send the same key, and a generated key makes a write retryable only where the operation declares the header or is marked `x-fern-idempotent`.
+
+**`(feat):`** The generator now reads the `xml` settings in OpenAPI specs, in preparation for XML builder support; generated SDKs do not change yet.
+
+**`(fix):`** Access token refresh now works: a 401 or 403 gets a new token with the refresh token, shared by every service, and sends the call again once. The refresh request is retried and timed like other token requests and does not send the old token; if it fails, the call raises that error. A token passed for a single call is not refreshed. The README documents it.
+
+**`(fix):`** A call's retry settings now work when sdk-config turns retries off, on OAuth-scoped operations too (the client's and a service's retry settings have no effect there). With retries off, a dropped stream is reconnected only when retries are off for the client and that call itself sets a reconnection option. A body that cannot be rewound is never resent. Ordinary operations now honor `Retry-After-Ms`, and wait as told by a zero or fractional `Retry-After` or a past date.
+
+**`(fix):`** Generated idempotency keys now count toward retry safety only where the operation declares the header, the API names it as an idempotency header, or the API names none; this prevents spurious retries when the server ignores a generated key under a different header than the API's.

@@ -1,0 +1,12 @@
+## 4.31.0
+**`(feat):`** `client.idempotencyKeyGeneration` is honoured: every operation whose method is listed (POST and PUT by default) sends a new UUID v4 under the configured header (`Idempotency-Key` by default), whatever its body. A key you pass wins. One call sends one key on every attempt and stream reconnect, and each page gets its own. Token requests carry none. A generated key makes a write retryable only where the operation declares the header or has `x-fern-idempotent`.
+
+**`(feat):`** The generator now reads the `xml` settings in OpenAPI specs, in preparation for XML builder support; generated SDKs do not change yet.
+
+**`(fix):`** `errorResponses` with a schema file the generator cannot read (a hosted build) is no longer dropped: the error body the Fern CLI wrote into the specs stays one shared type named by `name`, instead of a copy per namespace.
+
+**`(fix):`** A streaming method whose error response stalls part way no longer hangs. Reading the error body is now covered by the timeout, so the call fails with the SDK's timeout error and is retried like any other timeout. A stream that opens successfully runs as before.
+
+**`(fix):`** Every page of a paginated operation that pages through the query now sends the same request body as the first. Before, the second and later pages of a paginated POST sent the JSON body encoded twice, as a string.
+
+**`(fix):`** Generated idempotency keys now count toward retry safety only where the operation declares the header, the API names it as an idempotency header, or the API names none; this prevents spurious retries when the server ignores a generated key under a different header than the API's.
