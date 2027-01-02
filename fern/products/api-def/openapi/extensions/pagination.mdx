@@ -128,6 +128,51 @@ The `x-fern-pagination` extension supports the following properties:
 
 <Markdown src="/products/api-def/snippets/pagination-properties.mdx"/>
 
+### Offset pagination with `total` and `start`
+
+For offset-paginated endpoints that return response metadata, set `total` and `start` alongside `offset` and `results`. Generated SDKs stop paginating once `start + items.length >= total`, preventing an extra empty trailing request after the final page. `fern check` validates that `total` and `start` resolve to numeric response properties (`integer` or `number`).
+
+```yaml title="Offset pagination with total and start" {5-10}
+paths:
+  /plants:
+    get:
+      operationId: list_plants
+      x-fern-pagination:
+        offset: $request.offset
+        step: $request.limit
+        results: $response.results
+        total: $response.total
+        start: $response.start
+      parameters:
+        - name: offset
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 25
+      responses:
+        '200':
+          description: List of plants
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Plant'
+                  total:
+                    type: integer
+                  start:
+                    type: integer
+```
+
+See [offset pagination termination](/learn/sdks/deep-dives/auto-pagination#offset-pagination-termination) for how generated SDKs combine `total`, `start`, `step` defaults, and `has-next-page`.
+
 <Info title="Finding the location of your `results`">
 
 If your results are nested within the response object, use dot-access notation to specify the path. For example, if results are located in `my_nested_object.inner_list`, the `results` path would be `$response.my_nested_object.inner_list`.
